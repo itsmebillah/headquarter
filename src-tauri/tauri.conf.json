@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AccountHub",
+  "productName": "Headquarter",
   "version": "0.9.5",
   "identifier": "com.example.accounthub",
   "build": {

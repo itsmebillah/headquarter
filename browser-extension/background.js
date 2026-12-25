@@ -63,14 +63,14 @@ const pendingNoteRpc = new Map();
 function callNoteRpc(payload, timeoutMs = 12000) {
   if (connectionStatus !== "connected") {
     return Promise.reject(
-      new Error(trBg("尚未连接到本地AccountHub桌面端", "Not connected to AccountHub Desktop"))
+      new Error(trBg("尚未连接到本地Headquarter桌面端", "Not connected to Headquarter Desktop"))
     );
   }
   const requestId = `note_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pendingNoteRpc.delete(requestId);
-      reject(new Error(trBg("请求AccountHub笔记本超时", "Notebook request timed out")));
+      reject(new Error(trBg("请求Headquarter笔记本超时", "Notebook request timed out")));
     }, timeoutMs);
     pendingNoteRpc.set(requestId, { resolve, reject, timer });
     if (!sendWs({ ...payload, requestId })) {
@@ -442,7 +442,7 @@ async function connectWs(force = false) {
     for (const entry of pendingNoteRpc.values()) {
       clearTimeout(entry.timer);
       entry.reject(
-        new Error(trBg("与AccountHub桌面端的连接已断开", "Disconnected from AccountHub Desktop"))
+        new Error(trBg("与Headquarter桌面端的连接已断开", "Disconnected from Headquarter Desktop"))
       );
     }
     pendingNoteRpc.clear();
@@ -459,7 +459,7 @@ async function connectWs(force = false) {
         pendingUserPrompt: null,
         error:
           ev?.reason ||
-          trBg("与AccountHub桌面端的连接已断开", "Disconnected from AccountHub Desktop"),
+          trBg("与Headquarter桌面端的连接已断开", "Disconnected from Headquarter Desktop"),
       };
     }
     void cleanupAutomationSession();
@@ -472,7 +472,7 @@ async function connectWs(force = false) {
   socket.addEventListener("error", () => {
     if (ws !== socket) return;
     if (connectionStatus === "connecting") {
-      lastError = trBg("无法连接到本地AccountHub桌面端", "Unable to connect to AccountHub Desktop");
+      lastError = trBg("无法连接到本地Headquarter桌面端", "Unable to connect to Headquarter Desktop");
     }
   });
 }
@@ -590,7 +590,7 @@ async function cleanupAutomationSession() {
   takeoverPaused = false;
   activeEngine = "";
   await Promise.allSettled([
-    self.AccountHubCdpEngine ? self.AccountHubCdpEngine.detachAll() : Promise.resolve(),
+    self.HeadquarterCdpEngine ? self.HeadquarterCdpEngine.detachAll() : Promise.resolve(),
     syncManagedTabNetworkGuard(),
     ...ids.map((id) => hideTabOverlay(id)),
   ]);
@@ -603,8 +603,8 @@ function currentOverlayLabel(actionDetail) {
   const who = acc ? acc.alias : "AI";
   const engineTag = activeEngine === "cdp" ? "CDP" : "DOM";
   return actionDetail
-    ? trBg(`AccountHub (${engineTag}) · ${who}：${actionDetail}`, `AccountHub (${engineTag}) · ${who}: ${actionDetail}`)
-    : trBg(`AccountHub (${engineTag}) · ${who} 正在操控页面…`, `AccountHub (${engineTag}) · ${who} controlling page…`);
+    ? trBg(`Headquarter (${engineTag}) · ${who}：${actionDetail}`, `Headquarter (${engineTag}) · ${who}: ${actionDetail}`)
+    : trBg(`Headquarter (${engineTag}) · ${who} 正在操控页面…`, `Headquarter (${engineTag}) · ${who} controlling page…`);
 }
 
 chrome.webNavigation?.onCommitted?.addListener((details) => {
@@ -704,9 +704,9 @@ async function collectTabSnapshot(tabId, opts = {}) {
 
   const preferCdp = Boolean(opts.preferCdp) && !takeoverPaused;
   let snapshot = null;
-  if (preferCdp && self.AccountHubCdpEngine) {
+  if (preferCdp && self.HeadquarterCdpEngine) {
     try {
-      snapshot = await self.AccountHubCdpEngine.collectSnapshotCdp(tab.id, opts);
+      snapshot = await self.HeadquarterCdpEngine.collectSnapshotCdp(tab.id, opts);
     } catch {
       snapshot = null;
     }
@@ -858,11 +858,11 @@ async function executeBrowserAction(tabId, action, opts = {}) {
   const usesElementId = Boolean(action?.elementId || action?.element_id);
   const cdpActive =
     preferCdp &&
-    self.AccountHubCdpEngine &&
-    (activeEngine === "cdp" || self.AccountHubCdpEngine.isAttached(tab.id));
+    self.HeadquarterCdpEngine &&
+    (activeEngine === "cdp" || self.HeadquarterCdpEngine.isAttached(tab.id));
   if (cdpActive) {
     try {
-      actRes = await self.AccountHubCdpEngine.performActionCdp(tab.id, action);
+      actRes = await self.HeadquarterCdpEngine.performActionCdp(tab.id, action);
     } catch (err) {
       actRes = usesElementId ? { ok: false, error: String(err?.message || err) } : null;
     }
@@ -909,8 +909,8 @@ async function triggerUserTakeover() {
   if (activeTask.status !== "running" && activeTask.status !== "waiting_approval") return;
 
   takeoverPaused = true;
-  if (typeof activeAgentTabId === "number" && self.AccountHubCdpEngine) {
-    await self.AccountHubCdpEngine.detach(activeAgentTabId);
+  if (typeof activeAgentTabId === "number" && self.HeadquarterCdpEngine) {
+    await self.HeadquarterCdpEngine.detach(activeAgentTabId);
   }
   activeTask = {
     ...activeTask,
@@ -1142,8 +1142,8 @@ async function handleServerMessage(msg) {
   if (type === "user_intervention_required") {
     if (activeTask && activeTask.taskId === msg.taskId) {
       takeoverPaused = true;
-      if (typeof activeAgentTabId === "number" && self.AccountHubCdpEngine) {
-        await self.AccountHubCdpEngine.detach(activeAgentTabId);
+      if (typeof activeAgentTabId === "number" && self.HeadquarterCdpEngine) {
+        await self.HeadquarterCdpEngine.detach(activeAgentTabId);
       }
       activeTask = {
         ...activeTask,
@@ -1277,7 +1277,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (connectionStatus !== "connected") {
       sendResponse({
         ok: false,
-        error: trBg("尚未连接到本地AccountHub桌面端", "Not connected to AccountHub Desktop"),
+        error: trBg("尚未连接到本地Headquarter桌面端", "Not connected to Headquarter Desktop"),
       });
       return false;
     }
@@ -1596,7 +1596,7 @@ async function readGoogleCookiesForTab(tab) {
       }
     }
   } else {
-    throw new Error("扩展缺少 cookies 权限，请在 chrome://extensions 中重新加载「AccountHub浏览器伴侣」");
+    throw new Error("扩展缺少 cookies 权限，请在 chrome://extensions 中重新加载「Headquarter浏览器伴侣」");
   }
 
   const dedup = new Map();

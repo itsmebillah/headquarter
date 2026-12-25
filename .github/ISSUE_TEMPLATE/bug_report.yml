@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug or crash in AccountHub
+description: Report a bug or crash in Headquarter
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -33,7 +33,7 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Open AccountHub
+        1. Open Headquarter
         2. Click '...'
         3. See error
     validations:

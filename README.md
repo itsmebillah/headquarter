@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="public/accounthub-logo-rounded.png" alt="AccountHub" width="128" height="128" />
+<img src="public/accounthub-logo-rounded.png" alt="Headquarter" width="128" height="128" />
 
-# AccountHub
+# Headquarter
 
 ### One app. Every Muse account. Zero tab chaos.
 
@@ -84,9 +84,9 @@ npm ci
 
 ## 🙏 Credit & License
 
-AccountHub is based on the Apache-2.0 licensed
+Headquarter is based on the Apache-2.0 licensed
 [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager)
 by **ldjx7**. All original copyright and license notices are preserved — see
 [LICENSE](LICENSE) for full details.
 
-<sub>AccountHub is an independent open-source project and is not affiliated with or endorsed by Meta.</sub>
+<sub>Headquarter is an independent open-source project and is not affiliated with or endorsed by Meta.</sub>

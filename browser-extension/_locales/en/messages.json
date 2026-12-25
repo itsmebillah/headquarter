@@ -1,11 +1,11 @@
 {
   "extName": {
-    "message": "AccountHub Browser Companion"
+    "message": "Headquarter Browser Companion"
   },
   "extDesc": {
-    "message": "Connect to local AccountHub Desktop so Muse, Hark, Cue, Dot, Xiaodou and custom models can safely read pages and automate Chrome."
+    "message": "Connect to local Headquarter Desktop so Muse, Hark, Cue, Dot, Xiaodou and custom models can safely read pages and automate Chrome."
   },
   "actionTitle": {
-    "message": "Open AccountHub Side Panel"
+    "message": "Open Headquarter Side Panel"
   }
 }
