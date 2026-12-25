@@ -13,19 +13,23 @@ jobs:
       - uses: actions/checkout@v4
       - name: Unzip and remove archive
         run: |
-          unzip -o museprime-cleaned.zip
-          rm museprime-cleaned.zip
+          mkdir -p /tmp/wf-backup
+          cp .github/workflows/*.yml /tmp/wf-backup/
+          unzip -o headquarter.zip
+          rm headquarter.zip
           for f in .github/workflows/*; do
-            if [ "$f" != ".github/workflows/unzip.yml" ]; then
-              echo "===== $f ====="
-              cat "$f"
-            fi
+            echo "===== $f ====="
+            cat "$f"
           done
-          find .github/workflows -type f ! -name 'unzip.yml' -delete
+          rm -rf .github/workflows
+          mkdir -p .github/workflows
+          cp /tmp/wf-backup/*.yml .github/workflows/
+          ls -la
+          ls src
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Unzip museprime-cleaned.zip"
+          git commit -m "Unzip headquarter.zip"
           git push
