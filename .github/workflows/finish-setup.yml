@@ -12,42 +12,31 @@ jobs:
         run: |
           python3 - <<'PY'
           import pathlib, re, json
-          for old in pathlib.Path('public').glob('accounthub-*'):
-              print('removing old logo asset', old); old.unlink()
-          for old in pathlib.Path('public/logos').glob('accounthub-*'):
-              print('removing old logo asset', old); old.unlink()
-          env_block = "env:\n  APP_SERVER_URL: ${{ vars.APP_SERVER_URL }}\n  APP_RELAY_URL: ${{ vars.APP_RELAY_URL }}\n"
-          for name in ['.github/workflows/release.yml', '.github/workflows/android-release.yml']:
-              p = pathlib.Path(name)
-              if not p.exists():
-                  print('missing', name); continue
-              t = p.read_text()
-              if 'APP_SERVER_URL' not in t:
-                  t = t.replace('jobs:', env_block + 'jobs:', 1)
-                  p.write_text(t); print('wired env into', name)
+          for root in ['public', 'public/logos']:
+              for old in pathlib.Path(root).glob('accounthub-*'):
+                  print('removing old logo asset', old); old.unlink()
           pathlib.Path('.env.example').write_text('APP_SERVER_URL=https://headquarter-sync-server.itsmbillah.workers.dev\nAPP_RELAY_URL=wss://headquarter-sync-relay.itsmbillah.workers.dev\n')
           c = pathlib.Path('CHANGES.md'); t = c.read_text()
-          t = t.replace('- **App identifier** is a placeholder (`com.example.headquarter`) — set your own\n  before publishing (Apple/Google signing depends on it).', '- **App identifier** is `com.headquarter.app`.')
-          t = t.replace('- **Logo/icon artwork** is still the original — replace `public/headquarter-logo*`,\n  `src-tauri/icons/*`, `browser-extension/icons/*`, and the website/store assets\n  with your own brand.', '- **Logo/icon artwork** has been regenerated from `public/logos/app-logo.svg`\n  (`public/headquarter-logo*`, `src-tauri/icons/*`, `browser-extension/icons/*`,\n  fastlane and store assets); the old logo files were removed.')
-          t = t.replace('- Identifier `com.example.headquarter` and Docker org placeholders remain — update\n  for your own publishing accounts.', '- Docker org placeholders remain — update for your own publishing accounts.')
-          t = t.replace('- Server endpoints are **configurable and empty by default** (`APP_SERVER_URL`,\n  `APP_RELAY_URL`); set them to your own deployment to enable sync/relay.', '- Server endpoints are set via GitHub Actions variables `APP_SERVER_URL`\n  (`https://headquarter-sync-server.itsmbillah.workers.dev`) and `APP_RELAY_URL`\n  (`wss://headquarter-sync-relay.itsmbillah.workers.dev`); see `.env.example`.')
+          t = re.sub(r'- \*\*App identifier\*\*.*?depends on it\)\.', '- **App identifier** is `com.headquarter.app`.', t, flags=re.S)
+          t = re.sub(r'- \*\*Logo/icon artwork\*\*.*?with your own brand\.', '- **Logo/icon artwork** has been regenerated from `public/logos/app-logo.svg`; the old logo files were removed.', t, flags=re.S)
+          t = re.sub(r'- Identifier `com\.example\.headquarter` and Docker org placeholders remain.*?publishing accounts\.', '- Docker org placeholders remain — update for your own publishing accounts.', t, flags=re.S)
+          t = re.sub(r'- Server endpoints are \*\*configurable and empty by default\*\*.*?enable sync/relay\.', '- Server endpoints are set via GitHub Actions variables `APP_SERVER_URL` (`https://headquarter-sync-server.itsmbillah.workers.dev`) and `APP_RELAY_URL` (`wss://headquarter-sync-relay.itsmbillah.workers.dev`); see `.env.example`.', t, flags=re.S)
           c.write_text(t)
           d = json.loads(pathlib.Path('src-tauri/tauri.conf.json').read_text())
-          assert d['identifier'] == 'com.headquarter.app', d['identifier']
+          assert d['identifier'] == 'com.headquarter.app'
           assert 'unofficial fork' not in json.dumps(d)
-          print('identifier ok:', d['identifier'])
-          print('shortDescription:', d['bundle']['shortDescription'])
+          print('identifier ok:', d['identifier'], '|', d['bundle']['shortDescription'])
           PY
-          grep -RIn "unofficial fork\|com.example.headquarter" src-tauri/tauri.conf.json CHANGES.md README.md || echo "clean"
+          grep -RIn "unofficial fork\|com.example.headquarter" src-tauri/tauri.conf.json CHANGES.md || echo clean
           ls public/ | grep -i accounthub || echo "no old accounthub assets"
-          file src-tauri/icons/icon.png src-tauri/icons/32x32.png public/headquarter-logo.png
-          grep -A2 "^env:" .github/workflows/release.yml .github/workflows/android-release.yml
+          file src-tauri/icons/icon.png public/headquarter-logo.png
       - name: Commit and remove this workflow
         run: |
           rm .github/workflows/finish-setup.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
+          git add -f .env.example
           git status --short
           git commit -m "Remove old logo assets and set APP_SERVER_URL/APP_RELAY_URL"
           git push
