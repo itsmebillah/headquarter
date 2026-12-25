@@ -1,0 +1,228 @@
+name: Android Release (APK)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  version:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - name: Compute monotonic semver
+        id: ver
+        run: |
+          PATCH=$((8 + GITHUB_RUN_NUMBER))
+          VERSION="0.9.${PATCH}"
+          TAG="v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Releasing Headquarter Android ${VERSION} (${TAG})"
+
+  android:
+    name: Android Universal (ARM64 + ARMv7a Signed APK)
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Android SDK/NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Stamp version ${{ needs.version.outputs.version }}
+        env:
+          VER: ${{ needs.version.outputs.version }}
+        run: |
+          node -e '
+          const fs = require("fs");
+          const ver = process.env.VER;
+          for (const p of ["package.json", "src-tauri/tauri.conf.json"]) {
+            const j = JSON.parse(fs.readFileSync(p, "utf8"));
+            j.version = ver;
+            fs.writeFileSync(p, JSON.stringify(j, null, 2) + "\n");
+          }
+          const cargo = fs.readFileSync("src-tauri/Cargo.toml", "utf8");
+          fs.writeFileSync("src-tauri/Cargo.toml", cargo.replace(/^version = "[^"]+"/m, `version = "${ver}"`));
+          '
+          grep -n '"productName"' src-tauri/tauri.conf.json || true
+      - run: npm ci
+      - run: npm run tauri -- android init --ci --skip-targets-install
+      - name: Patch Gradle release signing & compressed jniLibs
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib
+          f = pathlib.Path("src-tauri/gen/android/app/build.gradle.kts")
+          s = f.read_text()
+          if "keystore.properties" not in s:
+              assert "import java.util.Properties" in s, "Expected import java.util.Properties in build.gradle.kts"
+              assert "android {" in s, "Expected 'android {' block in build.gradle.kts"
+              assert 'getByName("release") {' in s, 'Expected getByName("release") block in build.gradle.kts'
+              s = s.replace("android {", '''android {
+              packaging {
+                  jniLibs {
+                      useLegacyPackaging = true
+                  }
+              }
+              signingConfigs {
+                  create("release") {
+                      val props = Properties()
+                      val pf = rootProject.file("keystore.properties")
+                      if (pf.exists()) { pf.inputStream().use { props.load(it) } }
+                      storeFile = file(props.getProperty("storeFile") ?: "release.keystore")
+                      storePassword = props.getProperty("storePassword")
+                      keyAlias = props.getProperty("keyAlias")
+                      keyPassword = props.getProperty("keyPassword")
+                  }
+              }''', 1)
+              s = s.replace('getByName("release") {', 'getByName("release") { signingConfig = signingConfigs.getByName("release")', 1)
+              f.write_text(s)
+          text = f.read_text()
+          assert 'signingConfig = signingConfigs.getByName("release")' in text, "Release signingConfig patch failed"
+          assert 'useLegacyPackaging = true' in text, "useLegacyPackaging patch failed"
+          PYEOF
+      - name: Configure signing keystore
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          STORE_PASS="${KEY_STORE_PASSWORD:-headquarter}"
+          KEY_PASS="${KEY_PASSWORD:-headquarter}"
+          KEY_ALIAS="${ALIAS:-headquarter}"
+          if [ -n "$SIGNING_KEY" ]; then
+            echo "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::SIGNING_KEY secret is missing - generating a keystore for this build. Future updates signed with a different key will require uninstall/reinstall."
+            keytool -genkeypair -v -keystore "$RUNNER_TEMP/release.jks" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -storepass "$STORE_PASS" -keypass "$KEY_PASS" -dname "CN=Headquarter, O=Headquarter, C=BD"
+          fi
+          cat > src-tauri/gen/android/keystore.properties <<EOF
+          storeFile=$RUNNER_TEMP/release.jks
+          storePassword=$STORE_PASS
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASS
+          EOF
+      - name: Build universal signed APK (ARM64 + ARMv7a)
+        env:
+          SINGBOX_ANDROID_ABIS: arm64-v8a,armeabi-v7a
+        run: npm run tauri -- android build --apk --target aarch64 --target armv7 --ci
+      - name: Collect & verify signed universal APK
+        env:
+          VER: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p out
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*universal*.apk' ! -name '*-unsigned.apk' | head -n 1)
+          if [ -z "$apk" ]; then
+            apk=$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' ! -name '*-unsigned.apk' | head -n 1)
+          fi
+          if [ -z "$apk" ]; then
+            echo "::error::No signed APK found under build/outputs/apk"
+            find src-tauri/gen/android/app/build/outputs/apk -type f
+            exit 1
+          fi
+          echo "Using signed APK: $apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          unzip -l "$apk" | grep -E "lib/(arm64-v8a|armeabi-v7a)/lib(accounthub_lib|accounthub_sing_box)\.so" || true
+          cp "$apk" "out/Headquarter_${VER}_android.apk"
+          ls -lh out
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: headquarter-android-apk
+          path: out/Headquarter_*_android.apk
+          if-no-files-found: error
+
+  publish:
+    name: Publish Android GitHub Release + latest.json
+    needs: [version, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+      - name: Download Android artifact
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate latest.json manifest & release notes
+        env:
+          VER: ${{ needs.version.outputs.version }}
+          TAG: ${{ needs.version.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          ls -lh dist
+          git log -n 6 --pretty=format:"- %s" > release_notes.txt
+          python3 - <<'PY'
+          import datetime, hashlib, json, os, pathlib
+          ver = os.environ["VER"]
+          tag = os.environ["TAG"]
+          repo = os.environ["REPO"]
+          dist = pathlib.Path("dist")
+          notes = pathlib.Path("release_notes.txt").read_text(encoding="utf-8").strip()
+          base = f"https://github.com/{repo}/releases/download/{tag}"
+          def asset_info(filename):
+              p = dist / filename
+              h = hashlib.sha256()
+              with p.open("rb") as fh:
+                  for chunk in iter(lambda: fh.read(1 << 20), b""):
+                      h.update(chunk)
+              return {"url": f"{base}/{filename}", "sha256": h.hexdigest(), "filename": filename, "size": p.stat().st_size}
+          apk_name = f"Headquarter_{ver}_android.apk"
+          manifest = {
+              "version": ver,
+              "notes": notes,
+              "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "release_page_url": f"https://github.com/{repo}/releases/tag/{tag}",
+              "platforms": {"android": asset_info(apk_name)},
+          }
+          (dist / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          print((dist / "latest.json").read_text(encoding="utf-8"))
+          PY
+      - name: Publish Android Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ needs.version.outputs.version }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          {
+            echo "### Headquarter v${VER} (Android)"
+            echo ""
+            cat release_notes.txt
+            echo ""
+            echo "### Download"
+            echo ""
+            echo "| Platform | Package |"
+            echo "| :--- | :--- |"
+            echo "| Android (Universal ARM64 + ARMv7a) | \`Headquarter_${VER}_android.apk\` |"
+          } > release_body.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --latest --notes-file release_body.md
+          else
+            gh release create "$TAG" dist/* --latest --target "$GITHUB_SHA" --title "Headquarter v${VER}" --notes-file release_body.md
+          fi
