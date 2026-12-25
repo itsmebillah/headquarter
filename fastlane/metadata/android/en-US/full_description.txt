@@ -1,0 +1,11 @@
+AccountHub is a clean, free, and open-source multi-account client for Muse — built with Tauri 2, Rust, and React.
+
+Features:
+• One-Click Account Switching: Manage multiple Muse accounts in one clean workspace without logging out or juggling browser tabs.
+• Isolated Sessions: Each account runs in its own isolated storage profile so logins and workspace data stay separate and private.
+• Fast & Lightweight: Native Android & Windows app with zero ads and zero telemetry.
+• Built-in GitHub Auto-Updater: Check and install the latest signed releases right inside the app.
+
+Note: AccountHub is an independent, unofficial open-source client and is not affiliated with or endorsed by Meta.
+
+License: Apache-2.0.
