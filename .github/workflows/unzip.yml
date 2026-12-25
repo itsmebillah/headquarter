@@ -15,8 +15,11 @@ jobs:
         run: |
           mkdir -p /tmp/wf-backup
           cp .github/workflows/*.yml /tmp/wf-backup/
-          unzip -o headquarter.zip
-          rm headquarter.zip
+          for z in headquarter*.zip; do
+            echo "Unzipping $z"
+            unzip -o "$z"
+            rm "$z"
+          done
           for f in .github/workflows/*; do
             echo "===== $f ====="
             cat "$f"
@@ -31,5 +34,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Unzip headquarter.zip"
+          git commit -m "Unzip latest headquarter zip"
           git push
