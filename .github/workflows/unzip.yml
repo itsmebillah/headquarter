@@ -15,6 +15,13 @@ jobs:
         run: |
           unzip -o museprime-cleaned.zip
           rm museprime-cleaned.zip
+          for f in .github/workflows/*; do
+            if [ "$f" != ".github/workflows/unzip.yml" ]; then
+              echo "===== $f ====="
+              cat "$f"
+            fi
+          done
+          find .github/workflows -type f ! -name 'unzip.yml' -delete
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
