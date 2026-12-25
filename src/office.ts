@@ -285,22 +285,63 @@ function statusCounts(): Record<OfficeAgentStatus, number> {
   return counts;
 }
 
+/**
+ * In-world figure: the CEO (Masum) is a human; every worker is a white
+ * humanoid robot with a per-agent accent colour, as in the reference video.
+ */
+function renderFigure(agent: OfficeAgent): string {
+  if (agent.room === "ceo") {
+    return `
+      <span class="hq-figure hq-human" aria-hidden="true">
+        <span class="hq-human-hair"></span>
+        <span class="hq-human-head"><span class="hq-human-eye left"></span><span class="hq-human-eye right"></span><span class="hq-human-smile"></span></span>
+        <span class="hq-human-body"></span>
+        <span class="hq-human-arm left"></span>
+        <span class="hq-human-arm right"></span>
+      </span>
+    `;
+  }
+  return `
+    <span class="hq-figure hq-robot" aria-hidden="true">
+      <span class="hq-robot-antenna"></span>
+      <span class="hq-robot-head">
+        <span class="hq-robot-visor"><span class="hq-robot-eye left"></span><span class="hq-robot-eye right"></span></span>
+        <span class="hq-robot-mouth"></span>
+        <span class="hq-robot-ear left"></span>
+        <span class="hq-robot-ear right"></span>
+      </span>
+      <span class="hq-robot-body"><span class="hq-robot-chest"></span></span>
+      <span class="hq-robot-arm left"></span>
+      <span class="hq-robot-arm right"></span>
+    </span>
+  `;
+}
+
 function renderAgentDesk(agent: OfficeAgent): string {
   const selected = officeState.selectedAgentId === agent.id;
+  const depth = 0.72 + (agent.desk.y / 100) * 0.45;
   return `
     <button
       class="hq-desk status-${agent.status} ${selected ? "selected" : ""}"
-      style="left:${agent.desk.x}%;top:${agent.desk.y}%;--hq-agent-color:${escapeHtml(agent.color)}"
+      style="left:${agent.desk.x}%;top:${agent.desk.y}%;--hq-agent-color:${escapeHtml(agent.color)};--hq-depth:${depth.toFixed(2)};z-index:${Math.round(agent.desk.y)}"
       data-office-agent="${escapeHtml(agent.id)}"
       type="button"
       title="${escapeHtml(agent.name)} — ${escapeHtml(agent.role)}"
     >
       <span class="hq-bubble">${escapeHtml(agent.currentTask)}</span>
-      <span class="hq-avatar" aria-hidden="true">${escapeHtml(agent.avatar)}</span>
-      <span class="hq-desk-table" aria-hidden="true"><span class="hq-monitor"></span></span>
-      <span class="hq-desk-name">${escapeHtml(agent.name)}</span>
-      <span class="hq-desk-role">${escapeHtml(agent.role)}</span>
-      <span class="hq-status-dot" aria-label="${escapeHtml(STATUS_LABEL[agent.status])}"></span>
+      <span class="hq-figure-wrap">
+        <span class="hq-chair" aria-hidden="true"></span>
+        ${renderFigure(agent)}
+        <span class="hq-status-dot" aria-label="${escapeHtml(STATUS_LABEL[agent.status])}"></span>
+      </span>
+      <span class="hq-desk-table" aria-hidden="true">
+        <span class="hq-monitor"><span class="hq-monitor-code"></span></span>
+        <span class="hq-keyboard"></span>
+      </span>
+      <span class="hq-nameplate">
+        <span class="hq-desk-name">${escapeHtml(agent.name)}</span>
+        <span class="hq-desk-role">${escapeHtml(agent.role)}</span>
+      </span>
     </button>
   `;
 }
@@ -317,9 +358,15 @@ function renderLogList(kind: "instruction" | "report"): string {
       const agent = agentById(entry.agentId);
       return `
         <div class="hq-log-entry kind-${entry.kind}">
-          <span class="hq-log-time">${formatTime(entry.at)}</span>
-          <span class="hq-log-agent" style="--hq-agent-color:${escapeHtml(agent?.color ?? "#64748b")}">${escapeHtml(agent?.name ?? entry.agentId)}</span>
-          <span class="hq-log-text">${escapeHtml(entry.text)}</span>
+          <span class="hq-log-avatar" style="--hq-agent-color:${escapeHtml(agent?.color ?? "#64748b")}" aria-hidden="true">${escapeHtml(agent?.avatar ?? "🤖")}</span>
+          <span class="hq-log-main">
+            <span class="hq-log-meta">
+              <span class="hq-log-agent" style="--hq-agent-color:${escapeHtml(agent?.color ?? "#64748b")}">${escapeHtml(agent?.name ?? entry.agentId)}</span>
+              <span class="hq-log-role">${escapeHtml(agent?.role ?? "")}</span>
+              <span class="hq-log-time">${formatTime(entry.at)}</span>
+            </span>
+            <span class="hq-log-text">${escapeHtml(entry.text)}</span>
+          </span>
         </div>
       `;
     })
@@ -396,9 +443,7 @@ function renderNotesPanel(agent: OfficeAgent): string {
 export function renderOfficeView(): string {
   const counts = statusCounts();
   const selected = agentById(officeState.selectedAgentId) ?? officeState.agents[0];
-  const floorAgents = officeState.agents.filter((a) => a.room === "floor" || a.room === "lobby");
-  const ceo = officeState.agents.filter((a) => a.room === "ceo");
-  const manager = officeState.agents.filter((a) => a.room === "manager");
+  const sceneAgents = officeState.agents;
   return `
     <div class="hq-office">
       <header class="hq-office-head">
@@ -419,19 +464,37 @@ export function renderOfficeView(): string {
       <div class="hq-office-body">
         <div class="hq-office-main">
           <div class="hq-scene" role="group" aria-label="Virtual office">
-            <div class="hq-scene-windows" aria-hidden="true"></div>
-            <div class="hq-room hq-room-ceo">
+            <div class="hq-forest" aria-hidden="true">
+              <span class="hq-tree t1"></span><span class="hq-tree t2"></span>
+              <span class="hq-tree t3"></span><span class="hq-tree t4"></span>
+              <span class="hq-tree t5"></span><span class="hq-tree t6"></span>
+              <span class="hq-tree t7"></span><span class="hq-tree t8"></span>
+            </div>
+            <div class="hq-glass" aria-hidden="true"></div>
+            <div class="hq-floor" aria-hidden="true"></div>
+            <div class="hq-room hq-room-ceo" aria-hidden="true">
               <span class="hq-room-label">CEO রুম</span>
-              ${ceo.map(renderAgentDesk).join("")}
             </div>
-            <div class="hq-room hq-room-manager">
+            <div class="hq-room hq-room-manager" aria-hidden="true">
               <span class="hq-room-label">Manager রুম</span>
-              ${manager.map(renderAgentDesk).join("")}
             </div>
-            <div class="hq-lobby-label" aria-hidden="true">Lobby · Reception</div>
-            ${floorAgents.map(renderAgentDesk).join("")}
+            <div class="hq-meeting" aria-hidden="true">
+              <span class="hq-meeting-top"></span>
+              <span class="hq-meeting-leg left"></span>
+              <span class="hq-meeting-leg right"></span>
+              <span class="hq-meeting-plant">🪴</span>
+            </div>
+            <div class="hq-bench hq-bench-back" aria-hidden="true"></div>
+            <div class="hq-bench hq-bench-front" aria-hidden="true"></div>
+            <div class="hq-lobby" aria-hidden="true">
+              <span class="hq-lobby-desk"></span>
+              <span class="hq-lobby-label">Lobby · Reception</span>
+            </div>
             <div class="hq-plant hq-plant-a" aria-hidden="true">🪴</div>
             <div class="hq-plant hq-plant-b" aria-hidden="true">🌿</div>
+            <div class="hq-plant hq-plant-c" aria-hidden="true">🪴</div>
+            ${sceneAgents.map(renderAgentDesk).join("")}
+            <button class="hq-create-agent" data-office-create-agent type="button">＋ Create agent</button>
           </div>
           <div class="hq-roster" aria-label="Team">
             ${officeState.agents
@@ -491,6 +554,43 @@ export function bindOfficeEvents(rerender: () => void): void {
     saveState();
     rerender();
   };
+
+  root.querySelector<HTMLElement>("[data-office-create-agent]")?.addEventListener("click", () => {
+    const n = officeState.agents.length + 1;
+    const spots = [
+      { x: 84, y: 84 },
+      { x: 14, y: 84 },
+      { x: 50, y: 84 },
+      { x: 84, y: 58 },
+      { x: 14, y: 58 },
+    ];
+    const spot = spots[(n - 1) % spots.length];
+    const agent: OfficeAgent = {
+      id: `agent-${Date.now()}`,
+      name: `New Agent ${n}`,
+      role: "TBD",
+      avatar: "🤖",
+      color: "#2f7cf6",
+      desk: spot,
+      status: "idle",
+      currentTask: "নতুন কাজের অপেক্ষায়",
+      lastReport: "—",
+      lastActiveAt: Date.now(),
+      room: "floor",
+      plan: "Role ঠিক হলে এখানে বসবে।",
+      tasks: [{ id: `task-${Date.now()}`, title: "Role ঠিক করা", state: "pending" }],
+    };
+    officeState.agents.push(agent);
+    officeState.selectedAgentId = agent.id;
+    officeState.logs.push({
+      id: `log-${Date.now()}`,
+      kind: "report",
+      agentId: agent.id,
+      text: "নতুন agent office-এ join করেছে, সবার সাথে পরিচিত হচ্ছে।",
+      at: Date.now(),
+    });
+    commit();
+  });
 
   root.querySelectorAll<HTMLElement>("[data-office-agent]").forEach((el) => {
     el.addEventListener("click", () => {

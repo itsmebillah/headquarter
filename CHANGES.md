@@ -77,3 +77,43 @@ Reach it from the **🏢 Office** chip in the desktop top bar, or the
 - Internal protocol/storage identifiers from upstream (e.g. Android/iOS
   plugin package `com.ldjx.accountmanager`, `MAAM_SYNC`/`maam_*` keys)
   were intentionally left unchanged for compatibility; they send no data.
+
+## v2: Office restyle — forest glasshouse (reference video style)
+
+The in-app Office scene was restyled to match the OpenHQ virtual-office
+reference video. Static CSS/DOM edits only (`src/office.ts`,
+`src/office.css`); no code was run or built.
+
+- **Forest glasshouse:** floor-to-ceiling glass walls with thin black
+  mullions and a daylight sheen, dense layered green trees/foliage as the
+  backdrop on every side, indoor potted plants, bright even daylight.
+- **Dollhouse 3D feel:** CSS perspective floor plane (light wood planks),
+  depth-scaled desks with soft shadows, glass-partition CEO/manager rooms,
+  central meeting table, lobby/reception desk, long light-oak bench desks
+  (`#D9B98F`–`#E8D3AC`) with black ergonomic chairs and black monitors
+  showing dark code screens (animated while an agent is working).
+- **Characters:** CEO **Masum is a human figure** (hair, face, suit);
+  **all workers are white humanoid robots** (visor eyes, antenna with
+  accent-coloured light, chest core, articulated arms) with per-agent
+  accent colours. Robots sway idle, type with moving arms while working,
+  shake while blocked, and dim/grey while offline. Small white speech
+  bubbles with tails above heads show each agent's current task, with
+  floating navy name/role nameplates and status dots.
+- **Dark navy UI chrome** over the bright scene (`#0A1929`–`#10233A`
+  translucent panels, white text, blue `#2F7CF6` / green accents): header
+  counters, agent roster cards, notes panel, and the right-hand
+  chat/activity feed (circular avatars, name, role, time, message) for the
+  separate instructions/reports logs. A blue pill **Create agent** button
+  sits at the lower-left of the scene and actually adds a new robot agent
+  to the store (selected, logged as a join report, editable like the rest).
+- **Functionality unchanged:** agent model (`id`, `name`, `role`,
+  `avatar`, `color`, `desk {x, y}`, six statuses, `currentTask`,
+  `lastReport`, `lastActiveAt`), full roster, manager/CEO rooms, live
+  counters computed from data, chronological instructions/reports logs,
+  dynamic local store with editing, click-employee notes
+  (plan/tasks/done/pending/running), Bangla+English labels, synchronous
+  reliable load. Rename, configurable/empty endpoints, disabled donation
+  and `LICENSE` attribution are untouched.
+- Caveat unchanged: not build-tested — verify the Office view on desktop
+  and mobile layouts before release. Reduced-motion preferences disable
+  the scene animations.
