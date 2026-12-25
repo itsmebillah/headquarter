@@ -16,6 +16,13 @@ jobs:
               for old in pathlib.Path(root).glob('accounthub-*'):
                   print('removing old logo asset', old); old.unlink()
           pathlib.Path('.env.example').write_text('APP_SERVER_URL=https://headquarter-sync-server.itsmbillah.workers.dev\nAPP_RELAY_URL=wss://headquarter-sync-relay.itsmbillah.workers.dev\n')
+          defaults = {'APP_SERVER_URL': 'https://headquarter-sync-server.itsmbillah.workers.dev', 'APP_RELAY_URL': 'wss://headquarter-sync-relay.itsmbillah.workers.dev'}
+          for f in pathlib.Path('src-tauri/src').rglob('*.rs'):
+              s = f.read_text(); orig = s
+              for var, url in defaults.items():
+                  s = re.sub(r'(option_env!\("' + var + r'"\) \{[^}]*?None => )""', r'\g<1>"' + url + '"', s, flags=re.S)
+              if s != orig:
+                  f.write_text(s); print('set URL defaults in', f)
           c = pathlib.Path('CHANGES.md'); t = c.read_text()
           t = re.sub(r'- \*\*App identifier\*\*.*?depends on it\)\.', '- **App identifier** is `com.headquarter.app`.', t, flags=re.S)
           t = re.sub(r'- \*\*Logo/icon artwork\*\*.*?with your own brand\.', '- **Logo/icon artwork** has been regenerated from `public/logos/app-logo.svg`; the old logo files were removed.', t, flags=re.S)
@@ -28,6 +35,7 @@ jobs:
           print('identifier ok:', d['identifier'], '|', d['bundle']['shortDescription'])
           PY
           grep -RIn "unofficial fork\|com.example.headquarter" src-tauri/tauri.conf.json CHANGES.md || echo clean
+          grep -RIn "headquarter-sync-" src-tauri/src .env.example
           ls public/ | grep -i accounthub || echo "no old accounthub assets"
           file src-tauri/icons/icon.png public/headquarter-logo.png
       - name: Commit and remove this workflow
