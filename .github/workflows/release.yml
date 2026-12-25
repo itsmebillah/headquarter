@@ -34,7 +34,7 @@ jobs:
           TAG="v${VERSION}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Releasing AccountHub ${VERSION} (${TAG})"
+          echo "Releasing Headquarter ${VERSION} (${TAG})"
 
   windows:
     name: Windows x64 (NSIS)
@@ -74,7 +74,7 @@ jobs:
       - run: npm ci
       - name: Fetch sing-box sidecar binaries
         run: node scripts/fetch-sing-box.mjs --targets x86_64-pc-windows-msvc
-      - name: Build AccountHub (Tauri, MSI + NSIS installers)
+      - name: Build Headquarter (Tauri, MSI + NSIS installers)
         run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis,msi --config src-tauri/tauri.desktop.conf.json
       - name: Collect Windows packages (MSI, NSIS, Portable ZIP)
         env:
@@ -88,22 +88,22 @@ jobs:
           sing_bin="src-tauri/binaries/sing-box-x86_64-pc-windows-msvc.exe"
           if [ -z "$exe" ]; then echo "::error::No NSIS *-setup.exe found"; exit 1; fi
           if [ -z "$msi" ]; then echo "::error::No WiX *.msi found"; exit 1; fi
-          if [ ! -f "$app_bin" ]; then echo "::error::Compiled accounthub.exe not found at $app_bin"; exit 1; fi
-          cp "$exe" "out/AccountHub_${VER}_x64-setup.exe"
-          cp "$msi" "out/AccountHub_${VER}_x64.msi"
-          mkdir -p "portable_stage/AccountHub_${VER}_x64"
-          cp "$app_bin" "portable_stage/AccountHub_${VER}_x64/AccountHub.exe"
-          if [ -f "$sing_bin" ]; then cp "$sing_bin" "portable_stage/AccountHub_${VER}_x64/sing-box.exe"; fi
-          powershell.exe -NoProfile -Command "Compress-Archive -Path 'portable_stage/AccountHub_${VER}_x64' -DestinationPath 'out/AccountHub_${VER}_x64-portable.zip' -Force"
+          if [ ! -f "$app_bin" ]; then echo "::error::Compiled app executable not found at $app_bin"; exit 1; fi
+          cp "$exe" "out/Headquarter_${VER}_x64-setup.exe"
+          cp "$msi" "out/Headquarter_${VER}_x64.msi"
+          mkdir -p "portable_stage/Headquarter_${VER}_x64"
+          cp "$app_bin" "portable_stage/Headquarter_${VER}_x64/Headquarter.exe"
+          if [ -f "$sing_bin" ]; then cp "$sing_bin" "portable_stage/Headquarter_${VER}_x64/sing-box.exe"; fi
+          powershell.exe -NoProfile -Command "Compress-Archive -Path 'portable_stage/Headquarter_${VER}_x64' -DestinationPath 'out/Headquarter_${VER}_x64-portable.zip' -Force"
           ls -lh out
       - name: Upload Windows packages artifact
         uses: actions/upload-artifact@v4
         with:
-          name: accounthub-windows-x64
+          name: headquarter-windows-x64
           path: |
-            out/AccountHub_*_x64.msi
-            out/AccountHub_*_x64-setup.exe
-            out/AccountHub_*_x64-portable.zip
+            out/Headquarter_*_x64.msi
+            out/Headquarter_*_x64-setup.exe
+            out/Headquarter_*_x64-portable.zip
           if-no-files-found: error
 
   android:
@@ -191,14 +191,14 @@ jobs:
           ALIAS: ${{ secrets.ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          STORE_PASS="${KEY_STORE_PASSWORD:-accounthub}"
-          KEY_PASS="${KEY_PASSWORD:-accounthub}"
-          KEY_ALIAS="${ALIAS:-accounthub}"
+          STORE_PASS="${KEY_STORE_PASSWORD:-headquarter}"
+          KEY_PASS="${KEY_PASSWORD:-headquarter}"
+          KEY_ALIAS="${ALIAS:-headquarter}"
           if [ -n "$SIGNING_KEY" ]; then
             echo "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/release.jks"
           else
             echo "::warning::SIGNING_KEY secret is missing - generating a keystore for this build. Future updates signed with a different key will require uninstall/reinstall."
-            keytool -genkeypair -v -keystore "$RUNNER_TEMP/release.jks" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -storepass "$STORE_PASS" -keypass "$KEY_PASS" -dname "CN=AccountHub, O=AccountHub, C=BD"
+            keytool -genkeypair -v -keystore "$RUNNER_TEMP/release.jks" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -storepass "$STORE_PASS" -keypass "$KEY_PASS" -dname "CN=Headquarter, O=Headquarter, C=BD"
           fi
           cat > src-tauri/gen/android/keystore.properties <<EOF
           storeFile=$RUNNER_TEMP/release.jks
@@ -227,13 +227,13 @@ jobs:
           echo "Using signed APK: $apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
           unzip -l "$apk" | grep -E "lib/(arm64-v8a|armeabi-v7a)/lib(accounthub_lib|accounthub_sing_box)\.so" || true
-          cp "$apk" "out/AccountHub_${VER}_android.apk"
+          cp "$apk" "out/Headquarter_${VER}_android.apk"
           ls -lh out
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: accounthub-android-apk
-          path: out/AccountHub_*_android.apk
+          name: headquarter-android-apk
+          path: out/Headquarter_*_android.apk
           if-no-files-found: error
 
   publish:
@@ -272,8 +272,8 @@ jobs:
                   for chunk in iter(lambda: fh.read(1 << 20), b""):
                       h.update(chunk)
               return {"url": f"{base}/{filename}", "sha256": h.hexdigest(), "filename": filename, "size": p.stat().st_size}
-          exe_name = f"AccountHub_{ver}_x64-setup.exe"
-          apk_name = f"AccountHub_{ver}_android.apk"
+          exe_name = f"Headquarter_{ver}_x64-setup.exe"
+          apk_name = f"Headquarter_{ver}_android.apk"
           manifest = {
               "version": ver,
               "notes": notes,
@@ -291,7 +291,7 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           {
-            echo "### AccountHub v${VER}"
+            echo "### Headquarter v${VER}"
             echo ""
             cat release_notes.txt
             echo ""
@@ -299,14 +299,14 @@ jobs:
             echo ""
             echo "| Platform | Package |"
             echo "| :--- | :--- |"
-            echo "| Windows x64 (MSI Installer) | \`AccountHub_${VER}_x64.msi\` |"
-            echo "| Windows x64 (Portable ZIP) | \`AccountHub_${VER}_x64-portable.zip\` |"
-            echo "| Windows x64 (NSIS Setup) | \`AccountHub_${VER}_x64-setup.exe\` |"
-            echo "| Android (Universal ARM64 + ARMv7a) | \`AccountHub_${VER}_android.apk\` |"
+            echo "| Windows x64 (MSI Installer) | \`Headquarter_${VER}_x64.msi\` |"
+            echo "| Windows x64 (Portable ZIP) | \`Headquarter_${VER}_x64-portable.zip\` |"
+            echo "| Windows x64 (NSIS Setup) | \`Headquarter_${VER}_x64-setup.exe\` |"
+            echo "| Android (Universal ARM64 + ARMv7a) | \`Headquarter_${VER}_android.apk\` |"
           } > release_body.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
             gh release edit "$TAG" --latest --notes-file release_body.md
           else
-            gh release create "$TAG" dist/* --latest --target "$GITHUB_SHA" --title "AccountHub v${VER}" --notes-file release_body.md
+            gh release create "$TAG" dist/* --latest --target "$GITHUB_SHA" --title "Headquarter v${VER}" --notes-file release_body.md
           fi
