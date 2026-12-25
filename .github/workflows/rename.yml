@@ -1,0 +1,57 @@
+name: Rename app to Headquarter
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rename AccountHub to Headquarter in app sources
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          roots = ["src", "fastlane", "browser-extension", "website", ".github/ISSUE_TEMPLATE"]
+          files = [pathlib.Path(p) for p in ["README.md", "index.html", "package.json", "src-tauri/tauri.conf.json", "src-tauri/tauri.desktop.conf.json", "src-tauri/tauri.android.conf.json", "src-tauri/Cargo.toml"]]
+          for r in roots:
+              rp = pathlib.Path(r)
+              if rp.exists():
+                  files += [p for p in rp.rglob("*") if p.is_file()]
+          changed = []
+          for p in files:
+              if not p.exists() or p.suffix.lower() in {".png", ".jpg", ".jpeg", ".ico", ".icns", ".webp", ".woff", ".woff2", ".ttf"}:
+                  continue
+              try:
+                  s = p.read_text(encoding="utf-8")
+              except Exception:
+                  continue
+              orig = s
+              s = s.replace("AccountHub", "Headquarter")
+              if p.name == "package.json":
+                  s = s.replace('"name": "accounthub"', '"name": "headquarter"')
+              if s != orig:
+                  p.write_text(s, encoding="utf-8")
+                  changed.append(str(p))
+          lock = pathlib.Path("package-lock.json")
+          if lock.exists():
+              s = lock.read_text(encoding="utf-8")
+              s2 = s.replace('"name": "accounthub"', '"name": "headquarter"', 2)
+              if s2 != s:
+                  lock.write_text(s2, encoding="utf-8")
+                  changed.append("package-lock.json")
+          print("Changed files:")
+          print("\n".join(changed))
+          PY
+          grep -n '"productName"' src-tauri/tauri.conf.json || true
+          grep -rn "AccountHub" src-tauri/tauri.conf.json package.json index.html || echo "No AccountHub left in key files"
+      - name: Commit and push rename
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Rename app to Headquarter"
+          git push
