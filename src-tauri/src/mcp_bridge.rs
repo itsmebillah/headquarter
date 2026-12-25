@@ -260,7 +260,7 @@ impl StdioMcpSession {
       "params": {
         "protocolVersion": "2024-11-05",
         "capabilities": {},
-        "clientInfo": { "name": "accounthub", "version": env!("CARGO_PKG_VERSION") }
+        "clientInfo": { "name": "headquarter", "version": env!("CARGO_PKG_VERSION") }
       }
     });
     let notify_init = json!({
@@ -362,7 +362,7 @@ async fn http_initialize_session(
       "params": {
         "protocolVersion": "2024-11-05",
         "capabilities": {},
-        "clientInfo": { "name": "accounthub", "version": env!("CARGO_PKG_VERSION") }
+        "clientInfo": { "name": "headquarter", "version": env!("CARGO_PKG_VERSION") }
       }
     }),
     None,
@@ -1057,7 +1057,7 @@ async fn handle_local_mcp_http(
     let _ = write_http_response(
       &mut stream,
       "200 OK",
-      &json!({ "ok": true, "server": "accounthub-desktop", "protocol": "mcp-jsonrpc-2.0" }).to_string(),
+      &json!({ "ok": true, "server": "headquarter-desktop", "protocol": "mcp-jsonrpc-2.0" }).to_string(),
     )
     .await;
     return Ok(());
@@ -1091,7 +1091,7 @@ async fn handle_local_mcp_http(
       "result": {
         "protocolVersion": "2024-11-05",
         "capabilities": { "tools": {} },
-        "serverInfo": { "name": "accounthub-desktop", "version": env!("CARGO_PKG_VERSION") }
+        "serverInfo": { "name": "headquarter-desktop", "version": env!("CARGO_PKG_VERSION") }
       }
     }),
     "tools/list" => json!({
@@ -1108,13 +1108,13 @@ async fn handle_local_mcp_http(
           "jsonrpc": "2.0",
           "id": id,
           "result": {
-            "content": [{ "type": "text", "text": "AccountHub中尚未开启「允许 AI 助手控制当前电脑」开关。" }],
+            "content": [{ "type": "text", "text": "Headquarter中尚未开启「允许 AI 助手控制当前电脑」开关。" }],
             "isError": true
           }
         })
       } else if let Some(policy_err) = match (classify_tool_risk(tool_name, &tool_args), cu_settings.approval_mode) {
         (DesktopToolRisk::ReadOnly, _) => None,
-        (_, ComputerUseApprovalMode::AlwaysAsk) => Some("本地 MCP 通道处于「每次询问」安全模式，仅允许只读工具，请在AccountHub设置中调整权限策略后再调用。"),
+        (_, ComputerUseApprovalMode::AlwaysAsk) => Some("本地 MCP 通道处于「每次询问」安全模式，仅允许只读工具，请在Headquarter设置中调整权限策略后再调用。"),
         (DesktopToolRisk::HighRisk, ComputerUseApprovalMode::AutoGuiAskShell) => Some("本地 MCP 通道当前仅允许只读与常规桌面操作，高危操作（Shell/写文件）需要开启「完全自动」模式。"),
         _ => None,
       } {

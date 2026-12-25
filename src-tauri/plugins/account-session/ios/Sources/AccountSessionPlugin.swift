@@ -1413,17 +1413,17 @@ public class AccountSessionPlugin: Plugin {
             IosMediaSaver.saveImageFileToPhotoLibrary(fileUrl: destination) { savedToPhotos in
               if savedToPhotos {
                 invoke.resolve(SaveDownloadResult(
-                  location: AccountSessionLanguage.text("相册 & 文件/AccountHub/Downloads/\(finalName)", "Photos & Files/AccountHub/Downloads/\(finalName)")
+                  location: AccountSessionLanguage.text("相册 & 文件/Headquarter/Downloads/\(finalName)", "Photos & Files/Headquarter/Downloads/\(finalName)")
                 ))
               } else {
                 if let presenter = self?.resolvePresenterViewController() {
                   IosMediaSaver.presentShareSheet(fileUrl: destination, from: presenter)
                 }
-                invoke.resolve(SaveDownloadResult(location: "AccountHub/Downloads/\(finalName)"))
+                invoke.resolve(SaveDownloadResult(location: "Headquarter/Downloads/\(finalName)"))
               }
             }
           } else {
-            invoke.resolve(SaveDownloadResult(location: "AccountHub/Downloads/\(finalName)"))
+            invoke.resolve(SaveDownloadResult(location: "Headquarter/Downloads/\(finalName)"))
           }
         } catch {
           invoke.reject(AccountSessionLanguage.text(

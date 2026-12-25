@@ -247,7 +247,7 @@
         "支持。iOS 与 Android 均已内置原生 sing-box 引擎，可导入机场订阅、单账号绑定独立节点或配置 HTTP / HTTPS / SOCKS5 代理。",
       faq_4_q: "如何自建零知识跨端实时同步？",
       faq_4_a:
-        "支持 Docker 一键运行 ghcr.io/YOUR_ORG/accounthub-sync-server:latest，或点击上方按钮一键部署到 Cloudflare Workers；也支持局域网扫码直传与 WebDAV。",
+        "支持 Docker 一键运行 ghcr.io/YOUR_ORG/headquarter-sync-server:latest，或点击上方按钮一键部署到 Cloudflare Workers；也支持局域网扫码直传与 WebDAV。",
       faq_5_q: "遇到 Bug 或想许愿新平台怎么反馈？",
       faq_5_a: "欢迎加入右侧交流群反馈，或在 GitHub Issues 提交版本号、系统信息与复现步骤。",
       comm_title: "交流群",
@@ -387,7 +387,7 @@
         "Yes. Both iOS and Android embed native sing-box for Clash/Base64 subscriptions, per-account nodes, and HTTP / HTTPS / SOCKS5 proxies.",
       faq_4_q: "How do I self-host zero-knowledge realtime sync?",
       faq_4_a:
-        "Run ghcr.io/YOUR_ORG/accounthub-sync-server:latest via Docker or click Deploy CF Sync Worker above. LAN QR and WebDAV are also built in.",
+        "Run ghcr.io/YOUR_ORG/headquarter-sync-server:latest via Docker or click Deploy CF Sync Worker above. LAN QR and WebDAV are also built in.",
       faq_5_q: "Where can I report bugs or request new platforms?",
       faq_5_a: "Join the community groups on the right or open an issue on GitHub with your version, OS, and repro steps.",
       comm_title: "Community",
@@ -466,7 +466,7 @@
   function applyTheme(theme) {
     if (theme === "dark" || theme === "light") {
       document.documentElement.setAttribute("data-theme", theme);
-      safeStorageSet("accounthub-theme", theme);
+      safeStorageSet("headquarter-theme", theme);
     }
   }
 
@@ -574,7 +574,7 @@
 
   function applyLanguage(lang) {
     currentLang = lang === "en" ? "en" : "zh";
-    safeStorageSet("accounthub-lang", currentLang);
+    safeStorageSet("headquarter-lang", currentLang);
     document.documentElement.lang = currentLang === "en" ? "en" : "zh-CN";
     document.title =
       currentLang === "en"
@@ -665,10 +665,10 @@
   }
 
   function init() {
-    const savedTheme = safeStorageGet("accounthub-theme");
+    const savedTheme = safeStorageGet("headquarter-theme");
     if (savedTheme) applyTheme(savedTheme);
 
-    const savedLang = safeStorageGet("accounthub-lang");
+    const savedLang = safeStorageGet("headquarter-lang");
     if (savedLang) {
       currentLang = savedLang === "en" ? "en" : "zh";
     } else if (navigator.language && !navigator.language.toLowerCase().startsWith("zh")) {

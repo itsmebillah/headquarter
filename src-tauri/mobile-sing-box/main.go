@@ -34,8 +34,8 @@ func writeError(buf *C.char, capacity C.size_t, msg string) {
 	s[n] = 0
 }
 
-//export AccountHubSingBoxStart
-func AccountHubSingBoxStart(config *C.char, errorBuffer *C.char, errorCapacity C.size_t) (handle C.size_t) {
+//export HeadquarterSingBoxStart
+func HeadquarterSingBoxStart(config *C.char, errorBuffer *C.char, errorCapacity C.size_t) (handle C.size_t) {
 	defer func() {
 		if recover() != nil {
 			writeError(errorBuffer, errorCapacity, "sing-box 初始化异常")
@@ -69,8 +69,8 @@ func AccountHubSingBoxStart(config *C.char, errorBuffer *C.char, errorCapacity C
 	return C.size_t(cgo.NewHandle(instance))
 }
 
-//export AccountHubSingBoxStop
-func AccountHubSingBoxStop(rawHandle C.size_t) {
+//export HeadquarterSingBoxStop
+func HeadquarterSingBoxStop(rawHandle C.size_t) {
 	if rawHandle == 0 {
 		return
 	}

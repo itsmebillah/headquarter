@@ -238,18 +238,18 @@ pub fn build_desktop_control_prompt_with_hosts(
   format!(
     "[电脑控制协议]\n\
 {host_section}\n\
-重要：严禁只口头回复「我来看看/我来查一下」就结束！只要用户要求查看或操作电脑，必须在本次回复中直接输出 ```accounthub-desktop 代码块，否则AccountHub不会执行任何工具。\n\
+重要：严禁只口头回复「我来看看/我来查一下」就结束！只要用户要求查看或操作电脑，必须在本次回复中直接输出 ```headquarter-desktop 代码块，否则Headquarter不会执行任何工具。\n\
 查看目录或读写文件优先使用 desktop_file，仅在必要时使用与目标系统匹配的 desktop_shell。\n\
-你已连接用户授权的「AccountHub桌面控制器」，仅当用户明确要求查看或操作电脑时使用。如需调用工具，请在回复中输出一个或多个 ```accounthub-desktop 代码块（每块内为 JSON，支持对象或对象数组），系统会自动执行并把结果/截图回传给你继续完成任务；普通问答请勿输出该代码块。\n\
+你已连接用户授权的「Headquarter桌面控制器」，仅当用户明确要求查看或操作电脑时使用。如需调用工具，请在回复中输出一个或多个 ```headquarter-desktop 代码块（每块内为 JSON，支持对象或对象数组），系统会自动执行并把结果/截图回传给你继续完成任务；普通问答请勿输出该代码块。\n\
 非侵入优先原则：\n\
 - 能用后台工具（desktop_file、desktop_shell / CLI / AppleScript、desktop_clipboard、desktop_send_file）完成时，优先后台完成，尽量不抢占用户当前窗口焦点、鼠标和键盘。\n\
-- 严禁通过截屏、鼠标或键盘去操作「AccountHub」自身聊天窗口！需要将电脑文件/图片发回当前对话（或手机端）时，直接调用 desktop_send_file(path=\"...\")。\n\
+- 严禁通过截屏、鼠标或键盘去操作「Headquarter」自身聊天窗口！需要将电脑文件/图片发回当前对话（或手机端）时，直接调用 desktop_send_file(path=\"...\")。\n\
 - 仅在目标应用无后台/CLI 接口时才调用 desktop_open / desktop_mouse / desktop_keyboard，尽量用最少的快捷键步骤完成操作。\n\
 发送附件/图片说明：\n\
-- 用户的当前消息即明确指令（无需因截图中出现AccountHub聊天窗口而二次索要确认）。若消息附带 [本地附件文件路径]，表示用户发送的图片/文件已保存在这些绝对路径。\n\
+- 用户的当前消息即明确指令（无需因截图中出现Headquarter聊天窗口而二次索要确认）。若消息附带 [本地附件文件路径]，表示用户发送的图片/文件已保存在这些绝对路径。\n\
 - 向微信/聊天软件发送图片时：先调用 desktop_clipboard(action=\"write_image\", path=\"本地图片路径\") 将图片写入系统剪贴板，再用 desktop_open 打开应用并用快捷键（如 cmd+f 搜索联系人并回车）进入目标会话，最后粘贴（cmd+v / ctrl+v）并回车发送。\n\
 格式：\n\
-```accounthub-desktop\n\
+```headquarter-desktop\n\
 {{\"tool\":\"工具名\",\"target\":\"可选目标设备名或ID\",\"args\":{{参数}}}}\n\
 ```\n\
 可用工具（屏幕坐标统一使用 0..1000 归一化坐标）：\n\
@@ -310,10 +310,10 @@ pub fn build_webview_desktop_bridge_js(
     var hosts = {hosts_json};
     var protocolHint = {protocol_json};
     var isDesktop = {desktop_flag};
-    window.__accounthubDesktopHosts = hosts;
-    window.__accounthubDesktopProtocolHint = protocolHint;
-    if (window.__accounthubUpdateHosts) {{
-      window.__accounthubUpdateHosts(hosts, protocolHint);
+    window.__headquarterDesktopHosts = hosts;
+    window.__headquarterDesktopProtocolHint = protocolHint;
+    if (window.__headquarterUpdateHosts) {{
+      window.__headquarterUpdateHosts(hosts, protocolHint);
       return;
     }}
 
@@ -452,7 +452,7 @@ pub fn build_webview_desktop_bridge_js(
       if (!el || isEditable(el)) return null;
       var txt = (el.innerText || el.textContent || '').trim();
       if (!txt || txt.length > 20000) return null;
-      txt = txt.replace(/^(accounthub[-_]desktop|jsonc?|javascript|txt)\s*\n+/i, '').trim();
+      txt = txt.replace(/^(headquarter[-_]desktop|jsonc?|javascript|txt)\s*\n+/i, '').trim();
       var startIdx = -1;
       for (var i = 0; i < txt.length; i++) {{
         var ch = txt[i];
@@ -512,7 +512,7 @@ pub fn build_webview_desktop_bridge_js(
     function postToNative(requestId, rawJson, approved) {{
       if (isDesktop) {{
         try {{
-          var url = 'accounthub-desktop://action?id=' + encodeURIComponent(requestId)
+          var url = 'headquarter-desktop://action?id=' + encodeURIComponent(requestId)
             + '&approved=' + (approved ? '1' : '0')
             + '&payload=' + encodeURIComponent(toUrlSafeB64(rawJson));
           window.location.href = url;
@@ -524,12 +524,12 @@ pub fn build_webview_desktop_bridge_js(
         rawJson: rawJson,
         approved: !!approved
       }});
-      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.accounthubDesktop) {{
-        window.webkit.messageHandlers.accounthubDesktop.postMessage(payloadStr);
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.headquarterDesktop) {{
+        window.webkit.messageHandlers.headquarterDesktop.postMessage(payloadStr);
         return true;
       }}
-      if (window.__accounthubDesktop && typeof window.__accounthubDesktop.postAction === 'function') {{
-        window.__accounthubDesktop.postAction(requestId, rawJson, !!approved);
+      if (window.__headquarterDesktop && typeof window.__headquarterDesktop.postAction === 'function') {{
+        window.__headquarterDesktop.postAction(requestId, rawJson, !!approved);
         return true;
       }}
       return false;
@@ -574,7 +574,7 @@ pub fn build_webview_desktop_bridge_js(
       if (!postToNative(reqId, info.rawJson, approved)) {{
         pendingRequests.delete(reqId);
         inFlightJson.delete(info.rawJson);
-        card.textContent = '❌ 无法连接AccountHub原生控制桥';
+        card.textContent = '❌ 无法连接Headquarter原生控制桥';
       }}
     }}
 
@@ -607,7 +607,7 @@ pub fn build_webview_desktop_bridge_js(
     }}
 
     function handleBlock(el, isInitialScan) {{
-      if (!window.__accounthubDesktopHosts || !window.__accounthubDesktopHosts.length) return;
+      if (!window.__headquarterDesktopHosts || !window.__headquarterDesktopHosts.length) return;
       syncRouteBaseline();
       if (processedEls.has(el)) return;
       var info = extractPayload(el);
@@ -743,7 +743,7 @@ pub fn build_webview_desktop_bridge_js(
       return true;
     }}
 
-    window.__accounthubOnDesktopResult = function(requestId, res) {{
+    window.__headquarterOnDesktopResult = function(requestId, res) {{
       var entry = pendingRequests.get(requestId);
       pendingRequests.delete(requestId);
       if (entry && entry.info && entry.info.rawJson) {{
@@ -797,15 +797,15 @@ pub fn build_webview_desktop_bridge_js(
       }} catch (_) {{
         return;
       }}
-      if (!window.__accounthubDesktopHosts || !window.__accounthubDesktopHosts.length) return;
+      if (!window.__headquarterDesktopHosts || !window.__headquarterDesktopHosts.length) return;
       var pill = document.createElement('div');
       pill.setAttribute('data-dh-pill', '1');
       pill.style.cssText = 'position:fixed;top:10px;right:10px;z-index:99999;font-family:-apple-system,BlinkMacSystemFont,sans-serif;';
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.textContent = isDesktop && window.__accounthubDesktopHosts.length === 1
+      btn.textContent = isDesktop && window.__headquarterDesktopHosts.length === 1
         ? '💻 控电脑已开启'
-        : ('💻 ' + window.__accounthubDesktopHosts.length + '台电脑在线');
+        : ('💻 ' + window.__headquarterDesktopHosts.length + '台电脑在线');
       btn.style.cssText = 'padding:4px 9px;border-radius:999px;border:1px solid rgba(37,99,235,0.35);background:rgba(255,255,255,0.92);backdrop-filter:blur(8px);color:#1d4ed8;font-size:11px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,0.08);cursor:pointer;';
       var pop = document.createElement('div');
       pop.style.cssText = 'display:none;margin-top:6px;width:248px;padding:10px;border-radius:12px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 8px 24px rgba(15,23,42,0.16);color:#0f172a;font-size:12px;';
@@ -816,7 +816,7 @@ pub fn build_webview_desktop_bridge_js(
       popTitle.style.cssText = 'font-weight:600;margin-bottom:4px;';
       popTitle.textContent = '可操控电脑设备';
       pop.appendChild(popTitle);
-      window.__accounthubDesktopHosts.forEach(function(h) {{
+      window.__headquarterDesktopHosts.forEach(function(h) {{
         var row = document.createElement('div');
         row.style.cssText = 'padding:3px 0;border-bottom:1px solid #f1f5f9;';
         row.textContent = '• ' + String(h.name || '') + ' (' + String(h.platform || '') + ')';
@@ -824,7 +824,7 @@ pub fn build_webview_desktop_bridge_js(
       }});
       var tipRow = document.createElement('div');
       tipRow.style.cssText = 'margin-top:6px;font-size:11px;color:#64748b;line-height:1.4;';
-      tipRow.textContent = '网页 AI 输出 ```accounthub-desktop 代码块后，AccountHub将自动截获执行并回传结果。';
+      tipRow.textContent = '网页 AI 输出 ```headquarter-desktop 代码块后，Headquarter将自动截获执行并回传结果。';
       pop.appendChild(tipRow);
       var injectBtn = document.createElement('button');
       injectBtn.type = 'button';
@@ -833,7 +833,7 @@ pub fn build_webview_desktop_bridge_js(
       injectBtn.onclick = function() {{
         var inp = findChatInput();
         var curVal = inp ? (inp.value || inp.textContent || '').trim() : '';
-        var combined = window.__accounthubDesktopProtocolHint + (curVal ? ('\n\n我的指令：' + curVal) : '\n\n请先等待我描述具体要电脑做的事。');
+        var combined = window.__headquarterDesktopProtocolHint + (curVal ? ('\n\n我的指令：' + curVal) : '\n\n请先等待我描述具体要电脑做的事。');
         fillInputElement(inp, combined);
         pop.style.display = 'none';
       }};
@@ -843,9 +843,9 @@ pub fn build_webview_desktop_bridge_js(
       hostRoot.appendChild(pill);
     }}
 
-    window.__accounthubUpdateHosts = function(newHosts, newHint) {{
-      window.__accounthubDesktopHosts = newHosts || [];
-      if (typeof newHint === 'string') window.__accounthubDesktopProtocolHint = newHint;
+    window.__headquarterUpdateHosts = function(newHosts, newHint) {{
+      window.__headquarterDesktopHosts = newHosts || [];
+      if (typeof newHint === 'string') window.__headquarterDesktopProtocolHint = newHint;
       ensureBadge();
       scanAll(true);
     }};
@@ -871,7 +871,7 @@ pub fn build_webview_desktop_bridge_js(
         }}, 150);
       }};
       var observer = new MutationObserver(function(mutations) {{
-        if (!window.__accounthubDesktopHosts || !window.__accounthubDesktopHosts.length) return;
+        if (!window.__headquarterDesktopHosts || !window.__headquarterDesktopHosts.length) return;
         for (var i = 0; i < mutations.length; i++) {{
           var m = mutations[i];
           if (m.type === 'characterData') {{
@@ -899,7 +899,7 @@ pub fn build_webview_desktop_bridge_js(
       }}
     }}
 
-    window.__accounthubDesktopInstalled = true;
+    window.__headquarterDesktopInstalled = true;
     if (document.readyState === 'loading') {{
       document.addEventListener('DOMContentLoaded', start, {{ once: true }});
     }} else {{
@@ -1017,10 +1017,10 @@ pub fn parse_desktop_action_blocks(reply: &str) -> Vec<ParsedDesktopAction> {
       break;
     };
     let tag = after_ticks[..line_end_rel].trim().to_ascii_lowercase();
-    let is_explicit = tag == "accounthub-desktop"
-      || tag == "accounthub_desktop"
-      || tag.starts_with("accounthub-desktop ")
-      || tag.starts_with("accounthub_desktop ");
+    let is_explicit = tag == "headquarter-desktop"
+      || tag == "headquarter_desktop"
+      || tag.starts_with("headquarter-desktop ")
+      || tag.starts_with("headquarter_desktop ");
     let is_generic_json = tag.is_empty() || tag == "json" || tag == "jsonc";
     let body = &after_ticks[line_end_rel + 1..];
     let (block_end, next_offset) =
@@ -1224,7 +1224,7 @@ pub fn desktop_tool_schemas() -> Vec<Value> {
       "type": "function",
       "function": {
         "name": "desktop_send_file",
-        "description": "Send a local file or image from this computer directly back into the current AccountHub chat (automatically synced encrypted to mobile during remote control). NEVER use screenshot/mouse/keyboard to operate AccountHub's own window.",
+        "description": "Send a local file or image from this computer directly back into the current Headquarter chat (automatically synced encrypted to mobile during remote control). NEVER use screenshot/mouse/keyboard to operate Headquarter's own window.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -1856,7 +1856,7 @@ mod desktop_impl {
         Ok(w) => Some(w),
         Err(code) if code == K_AX_ERROR_API_DISABLED || (!trusted && code == K_AX_ERROR_CANNOT_COMPLETE) => {
           return Err(format!(
-            "读取控件树失败（辅助功能未生效，错误码 {code}）：请在系统设置 → 隐私与安全性 → 辅助功能中，先用「-」移除旧的「AccountHub」条目再重新添加并重启应用"
+            "读取控件树失败（辅助功能未生效，错误码 {code}）：请在系统设置 → 隐私与安全性 → 辅助功能中，先用「-」移除旧的「Headquarter」条目再重新添加并重启应用"
           ));
         }
         Err(_) => {
@@ -1885,7 +1885,7 @@ mod desktop_impl {
 
       if !trusted && win_owned.is_none() {
         return Err(
-          "读取控件树失败（辅助功能未授权或系统授权缓存失效）：请在系统设置 → 隐私与安全性 → 辅助功能中，先用「-」移除旧的「AccountHub」条目再重新添加并重启应用"
+          "读取控件树失败（辅助功能未授权或系统授权缓存失效）：请在系统设置 → 隐私与安全性 → 辅助功能中，先用「-」移除旧的「Headquarter」条目再重新添加并重启应用"
             .to_string(),
         );
       }
@@ -3511,15 +3511,15 @@ mod tests {
   #[test]
   fn parse_desktop_action_blocks_supports_single_array_and_aliases() {
     let text = r#"先看下控件树：
-```accounthub-desktop
-{"tool":"desktop_ui_tree","target":"AccountHub macOS","args":{"max_nodes":40}}
+```headquarter-desktop
+{"tool":"desktop_ui_tree","target":"Headquarter macOS","args":{"max_nodes":40}}
 ```
 忽略普通代码块：
 ```json
 {"tool":"desktop_shell","args":{"command":"rm -rf /"}}
 ```
 也支持数组：
-```ACCOUNTHUB-DESKTOP
+```HEADQUARTER-DESKTOP
 [
   {"name":"desktop_open","arguments":{"target":"Calculator"}},
   {"tool":"desktop_shell","args":{"command":"ls ~/Desktop"}}
@@ -3528,7 +3528,7 @@ mod tests {
     let parsed = parse_desktop_action_blocks(text);
     assert_eq!(parsed.len(), 3);
     assert_eq!(parsed[0].tool, "desktop_ui_tree");
-    assert_eq!(parsed[0].target.as_deref(), Some("AccountHub macOS"));
+    assert_eq!(parsed[0].target.as_deref(), Some("Headquarter macOS"));
     assert_eq!(parsed[0].args["max_nodes"], 40);
     assert_eq!(parsed[1].tool, "desktop_open");
     assert_eq!(parsed[1].target, None);
@@ -3536,7 +3536,7 @@ mod tests {
     assert_eq!(parsed[2].tool, "desktop_shell");
     assert_eq!(parsed[2].args["command"], "ls ~/Desktop");
 
-    let flat_text = r#"```accounthub-desktop
+    let flat_text = r#"```headquarter-desktop
 {"tool": "desktop_shell", "command": "ls -1 ~/Desktop", "timeout": 15}
 ```"#;
     let flat_parsed = parse_desktop_action_blocks(flat_text);

@@ -1,4 +1,4 @@
-module accounthub/mobile-sing-box
+module headquarter/mobile-sing-box
 
 go 1.25.0
 

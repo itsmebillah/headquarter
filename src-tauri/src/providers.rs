@@ -165,7 +165,7 @@ fn builtin_web_provider(id: &str, name: &str, entry: &str, allowed_hosts: &[&str
   }
 }
 
-// AccountHub fork: only Muse is registered. Other upstream providers
+// Headquarter fork: only Muse is registered. Other upstream providers
 // (Hark, Cue/Manus, Xiaodou, Dot, Gemini, Instinct, Grok) were removed at
 // registration level; their protocol modules remain in-tree but unreachable
 // via the provider registry.

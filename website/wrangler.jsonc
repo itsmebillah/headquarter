@@ -1,5 +1,5 @@
 {
-  "name": "accounthub-website",
+  "name": "headquarter-website",
   "compatibility_date": "2026-12-01",
   // Set your own custom domain route here, e.g.:
   // "routes": [{ "pattern": "example.com", "custom_domain": true }],

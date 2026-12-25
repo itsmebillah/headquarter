@@ -268,11 +268,11 @@ fn default_filename_for_platform(version: &str, url: &str) -> String {
   }
   let ver = clean_version(version);
   match crate::platform::current_platform_name() {
-    "macos" => format!("AccountHub_{ver}_macos.app.tar.gz"),
-    "windows" => format!("AccountHub_{ver}_x64-setup.exe"),
-    "android" => format!("AccountHub_{ver}_android.apk"),
-    "ios" => format!("AccountHub_{ver}_ios.ipa"),
-    _ => format!("AccountHub_{ver}.bin"),
+    "macos" => format!("Headquarter_{ver}_macos.app.tar.gz"),
+    "windows" => format!("Headquarter_{ver}_x64-setup.exe"),
+    "android" => format!("Headquarter_{ver}_android.apk"),
+    "ios" => format!("Headquarter_{ver}_ios.ipa"),
+    _ => format!("Headquarter_{ver}.bin"),
   }
 }
 
@@ -408,7 +408,7 @@ fn manifest_to_update_result(
 pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, String> {
   let current_version = app.package_info().version.to_string();
   let platform_key = crate::platform::current_platform_name();
-  let user_agent = format!("AccountHub/{current_version}");
+  let user_agent = format!("Headquarter/{current_version}");
 
   if let Some(srv_url) = server_releases_url() {
     if let Ok((200..=299, body)) =
@@ -926,7 +926,7 @@ pub async fn download_and_install_update(
   let validated_url = validate_download_url(&req.download_url)?;
   let _guard = UpdateLockGuard::try_acquire()?;
   let current_version = app.package_info().version.to_string();
-  let user_agent = format!("AccountHub/{current_version}");
+  let user_agent = format!("Headquarter/{current_version}");
   let fallback_name = default_filename_for_platform(&req.version, validated_url.as_str());
   let filename = sanitize_filename(req.filename.as_deref(), &fallback_name);
 
@@ -1075,7 +1075,7 @@ struct RemoteCommunityConfig {
 
 fn fallback_community_qr() -> CommunityQrInfo {
   CommunityQrInfo {
-    title: "加入「AccountHub」AI交流群".to_string(),
+    title: "加入「Headquarter」AI交流群".to_string(),
     subtitle: "问题反馈 · 许愿新 AI 平台适配 · 交流多账号玩法".to_string(),
     qr_data_url: None,
     wechat_qr_data_url: None,
@@ -1158,7 +1158,7 @@ async fn load_remote_community_qr() -> Result<CommunityQrInfo, String> {
     return Err("仅支持 HTTPS 远程配置".to_string());
   }
 
-  let client = build_http_client(&format!("accounthub/{}", env!("CARGO_PKG_VERSION")), 5)?;
+  let client = build_http_client(&format!("headquarter/{}", env!("CARGO_PKG_VERSION")), 5)?;
   let resp = client
     .get(parsed)
     .send()
@@ -1421,7 +1421,7 @@ fn build_thanks_base(cfg: &RemoteThanksConfig, source: &str) -> SpecialThanksInf
       .as_deref()
       .map(str::trim)
       .filter(|s| !s.is_empty())
-      .unwrap_or("感谢每一赞赏与支持「AccountHub」的朋友")
+      .unwrap_or("感谢每一赞赏与支持「Headquarter」的朋友")
       .to_string(),
     footer_tip: cfg
       .footer_tip
@@ -1496,7 +1496,7 @@ async fn load_remote_special_thanks() -> Result<SpecialThanksInfo, String> {
   }
 
   let client = build_http_client(
-    &format!("accounthub/{}", env!("CARGO_PKG_VERSION")),
+    &format!("headquarter/{}", env!("CARGO_PKG_VERSION")),
     6,
   )?;
 

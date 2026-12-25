@@ -28,9 +28,9 @@ socks5://user-session-{session}:pass@us.example.com:1000
 socks5://user-session-{rand}:pass@us.example.com:1000
 http://127.0.0.1:17891-17895`;
 
-  const DOCKER_SYNC_CMD = `docker run -d --name accounthub-sync \\
-  -p 8787:8787 -v accounthub_sync:/data \\
-  ghcr.io/YOUR_ORG/accounthub-sync-server:latest`;
+  const DOCKER_SYNC_CMD = `docker run -d --name headquarter-sync \\
+  -p 8787:8787 -v headquarter_sync:/data \\
+  ghcr.io/YOUR_ORG/headquarter-sync-server:latest`;
 
   const MCP_EXAMPLE = `Local MCP Server Endpoint:
 http://127.0.0.1:<PORT>/mcp
@@ -845,7 +845,7 @@ npx -y @playwright/mcp@latest`;
   function applyTheme(theme) {
     if (theme === "dark" || theme === "light") {
       document.documentElement.setAttribute("data-theme", theme);
-      safeStorageSet("accounthub-theme", theme);
+      safeStorageSet("headquarter-theme", theme);
     }
   }
 
@@ -1145,7 +1145,7 @@ npx -y @playwright/mcp@latest`;
 
   function applyLanguage(lang) {
     currentLang = lang === "en" ? "en" : "zh";
-    safeStorageSet("accounthub-lang", currentLang);
+    safeStorageSet("headquarter-lang", currentLang);
     document.documentElement.lang = currentLang === "en" ? "en" : "zh-CN";
     document.title =
       currentLang === "en"
@@ -1165,10 +1165,10 @@ npx -y @playwright/mcp@latest`;
   }
 
   function init() {
-    const savedTheme = safeStorageGet("accounthub-theme");
+    const savedTheme = safeStorageGet("headquarter-theme");
     if (savedTheme) applyTheme(savedTheme);
 
-    const savedLang = safeStorageGet("accounthub-lang");
+    const savedLang = safeStorageGet("headquarter-lang");
     if (savedLang) {
       currentLang = savedLang === "en" ? "en" : "zh";
     } else if (navigator.language && !navigator.language.toLowerCase().startsWith("zh")) {

@@ -5,11 +5,11 @@ const DEFAULT_CONFIG = {
   token: "",
 };
 
-const STORAGE_CONFIG_KEY = "accounthub_bridge_config";
-const AUTO_RELOAD_KEY = "accounthub_ext_auto_reload";
-const DISMISSED_UPDATE_KEY = "accounthub_ext_dismissed_ver";
-const PANEL_LANG_KEY = "accounthub_panel_lang";
-const KEEPALIVE_ALARM = "accounthub-bridge-keepalive";
+const STORAGE_CONFIG_KEY = "headquarter_bridge_config";
+const AUTO_RELOAD_KEY = "headquarter_ext_auto_reload";
+const DISMISSED_UPDATE_KEY = "headquarter_ext_dismissed_ver";
+const PANEL_LANG_KEY = "headquarter_panel_lang";
+const KEEPALIVE_ALARM = "headquarter-bridge-keepalive";
 const DNR_RULE_IDS = [101, 102, 103];
 
 let currentLang = (chrome.i18n?.getUILanguage?.() || navigator.language || "")
@@ -567,7 +567,7 @@ async function syncTabOverlay(tabId, stateOpts) {
     });
     await chrome.scripting.executeScript({
       target: { tabId },
-      func: (opts) => window.__accounthubOverlay?.show(opts),
+      func: (opts) => window.__headquarterOverlay?.show(opts),
       args: [{ ...stateOpts, lang: stateOpts?.lang || currentLang }],
     });
   } catch {}
@@ -578,7 +578,7 @@ async function hideTabOverlay(tabId) {
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
-      func: () => window.__accounthubOverlay?.hide(),
+      func: () => window.__headquarterOverlay?.hide(),
     });
   } catch {}
 }
@@ -639,7 +639,7 @@ async function collectDomSnapshot(tab, opts = {}) {
 
   const execRes = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
-    func: (options) => window.__accounthubBridge?.collectSnapshot(options),
+    func: (options) => window.__headquarterBridge?.collectSnapshot(options),
     args: [{ maxTextChars: opts.maxTextChars || 6000, maxElements: opts.maxElements || 80 }],
   });
 
@@ -654,7 +654,7 @@ async function collectDomSnapshot(tab, opts = {}) {
     try {
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        func: () => window.__accounthubBridge?.setRedaction?.(true),
+        func: () => window.__headquarterBridge?.setRedaction?.(true),
       });
       await delay(40);
       const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
@@ -674,7 +674,7 @@ async function collectDomSnapshot(tab, opts = {}) {
       await chrome.scripting
         .executeScript({
           target: { tabId: tab.id },
-          func: () => window.__accounthubBridge?.setRedaction?.(false),
+          func: () => window.__headquarterBridge?.setRedaction?.(false),
         })
         .catch(() => {});
     }
@@ -875,7 +875,7 @@ async function executeBrowserAction(tabId, action, opts = {}) {
     });
     const resList = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      func: (act) => window.__accounthubBridge?.performAction(act),
+      func: (act) => window.__headquarterBridge?.performAction(act),
       args: [action],
     });
     actRes = resList?.[0]?.result || { ok: false, error: trBg("页面脚本未返回结果", "Page script returned no result") };

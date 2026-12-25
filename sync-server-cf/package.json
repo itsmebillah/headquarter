@@ -1,5 +1,5 @@
 {
-  "name": "accounthub-sync-server-cf",
+  "name": "headquarter-sync-server-cf",
   "version": "0.6.1",
   "private": true,
   "type": "module",

@@ -4,7 +4,7 @@ const source = new URL("../src-tauri/icons/android/", import.meta.url);
 const destination = new URL("../src-tauri/gen/android/app/src/main/res/", import.meta.url);
 const configPath = new URL("../src-tauri/tauri.conf.json", import.meta.url);
 const { productName } = JSON.parse(readFileSync(configPath, "utf8"));
-const appLabel = (productName || "AccountHub")
+const appLabel = (productName || "Headquarter")
   .replaceAll("&", "&amp;")
   .replaceAll("<", "&lt;")
   .replaceAll(">", "&gt;");

@@ -503,7 +503,7 @@ impl Database {
         (copy, index)
       }
       SCHEMA => Reader::load(&transaction, false)?,
-      _ => return Err("数据库版本不兼容，请使用更新版本的AccountHub".into()),
+      _ => return Err("数据库版本不兼容，请使用更新版本的Headquarter".into()),
     };
     transaction.commit()?;
     connection.execute_batch("PRAGMA journal_mode=WAL;")?;
@@ -692,7 +692,7 @@ mod tests {
 
   impl TempDir {
     fn new(prefix: &str) -> Self {
-      let path = std::env::temp_dir().join(format!("accounthub-db-{prefix}-{}", Uuid::new_v4().simple()));
+      let path = std::env::temp_dir().join(format!("headquarter-db-{prefix}-{}", Uuid::new_v4().simple()));
       fs::create_dir_all(&path).unwrap();
       Self(path)
     }

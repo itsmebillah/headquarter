@@ -1,11 +1,11 @@
-# AccountHub Sync Server (`accounthub-sync-server`)
+# Headquarter Sync Server (`headquarter-sync-server`)
 
-Self-hosted, zero-knowledge multi-device sync backend for **AccountHub (Multi-Agent Account Manager)**.
+Self-hosted, zero-knowledge multi-device sync backend for **Headquarter (Multi-Agent Account Manager)**.
 Supports user/device authentication, optimistic-locked encrypted snapshots, incremental encrypted event logs (group chats, direct chats, notes), WebSocket realtime push, and encrypted blob storage.
 
 ## Quick Start (Docker)
 
-Uses prebuilt multi-arch image `ghcr.io/YOUR_ORG/accounthub-sync-server:latest` (`linux/amd64`, `linux/arm64`):
+Uses prebuilt multi-arch image `ghcr.io/YOUR_ORG/headquarter-sync-server:latest` (`linux/amd64`, `linux/arm64`):
 
 ```bash
 cd sync-server

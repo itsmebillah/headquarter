@@ -228,7 +228,7 @@ fn main() {
       .expect("failed to execute the mobile sing-box build");
     assert!(status.success(), "failed to build mobile sing-box");
     println!("cargo:rustc-link-search=native={out_dir}");
-    println!("cargo:rustc-link-lib=static=accounthub_sing_box");
+    println!("cargo:rustc-link-lib=static=headquarter_sing_box");
     println!("cargo:rustc-link-lib=framework=CoreFoundation");
     println!("cargo:rustc-link-lib=framework=Security");
     println!("cargo:rustc-link-lib=framework=SystemConfiguration");

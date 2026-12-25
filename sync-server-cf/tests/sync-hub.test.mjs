@@ -348,7 +348,7 @@ test("login reuses requested deviceId and cleans offline duplicate same-platform
         username: "alice",
         password: "secret-password-1",
         deviceId: "mac-fixed-device-1",
-        deviceName: "AccountHub macOS",
+        deviceName: "Headquarter macOS",
         platform: "macos",
       },
     })
@@ -361,7 +361,7 @@ test("login reuses requested deviceId and cleans offline duplicate same-platform
         username: "alice",
         password: "secret-password-1",
         deviceId: "mac-fixed-device-1",
-        deviceName: "AccountHub macOS",
+        deviceName: "Headquarter macOS",
         platform: "macos",
       },
     })
@@ -374,7 +374,7 @@ test("login reuses requested deviceId and cleans offline duplicate same-platform
       json: {
         username: "alice",
         password: "secret-password-1",
-        deviceName: "AccountHub Android",
+        deviceName: "Headquarter Android",
         platform: "android",
       },
     })
@@ -386,7 +386,7 @@ test("login reuses requested deviceId and cleans offline duplicate same-platform
       json: {
         username: "alice",
         password: "secret-password-1",
-        deviceName: "AccountHub Android",
+        deviceName: "Headquarter Android",
         platform: "android",
       },
     })
@@ -401,7 +401,7 @@ test("login reuses requested deviceId and cleans offline duplicate same-platform
         username: "alice",
         password: "secret-password-1",
         deviceId: "android-second-phone",
-        deviceName: "AccountHub Android",
+        deviceName: "Headquarter Android",
         platform: "android",
       },
     })

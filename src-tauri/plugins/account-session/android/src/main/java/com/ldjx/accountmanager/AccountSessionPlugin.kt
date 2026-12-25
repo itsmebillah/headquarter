@@ -1079,7 +1079,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                     source.inputStream().use { input -> input.copyTo(out) }
                 }
                 val location = when {
-                    saved.inGallery -> "Pictures/AccountHub/${saved.filename}"
+                    saved.inGallery -> "Pictures/Headquarter/${saved.filename}"
                     saved.publicDownloads -> "Download/${saved.filename}"
                     else -> saved.directory?.resolve(saved.filename)?.absolutePath ?: saved.filename
                 }
@@ -1100,7 +1100,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
         }
         val deviceId = if (rawId.isNotEmpty() && !rawId.equals("9774d56d682e549c", ignoreCase = true)) {
             val digest = MessageDigest.getInstance("SHA-256")
-                .digest("accounthub-dev-v1:android:$rawId".toByteArray(Charsets.UTF_8))
+                .digest("headquarter-dev-v1:android:$rawId".toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
             "dev_and_${digest.take(24)}"
         } else {

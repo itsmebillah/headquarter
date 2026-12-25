@@ -2289,7 +2289,7 @@ class AccountWebActivity : AppCompatActivity() {
         if (view == null) return
         view.setDownloadListener(null)
         view.removeJavascriptInterface(ANDROID_DOWNLOAD_BRIDGE_NAME)
-        view.removeJavascriptInterface("__accounthubDesktop")
+        view.removeJavascriptInterface("__headquarterDesktop")
         if (retain && spec != null) {
             view.visibility = View.INVISIBLE
             view.clearFocus()
@@ -2374,7 +2374,7 @@ class AccountWebActivity : AppCompatActivity() {
         }
         wv.addJavascriptInterface(blobBridge, ANDROID_DOWNLOAD_BRIDGE_NAME)
         if (!isPopup) {
-            wv.addJavascriptInterface(desktopBridge, "__accounthubDesktop")
+            wv.addJavascriptInterface(desktopBridge, "__headquarterDesktop")
         }
         wv.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             handleDownloadRequest(wv, spec, url, userAgent, contentDisposition, mimeType, isPopup)
@@ -3087,7 +3087,7 @@ class AccountWebActivity : AppCompatActivity() {
             put("hostName", AccountSessionLanguage.text("本机", "Local"))
             put("summaryText", AccountSessionLanguage.text("用户已拒绝在远程电脑执行该操作", "User declined remote desktop action"))
         }.toString()
-        evaluateMainWebViewJs("window.__accounthubOnDesktopResult && window.__accounthubOnDesktopResult($reqJson, $payload);")
+        evaluateMainWebViewJs("window.__headquarterOnDesktopResult && window.__headquarterOnDesktopResult($reqJson, $payload);")
     }
 
     private inner class AndroidDesktopBridge {

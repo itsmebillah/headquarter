@@ -97,9 +97,9 @@ export const PRIME_CATEGORIES: Array<{ id: PrimeCategory; label: string }> = [
   { id: "creator", label: "Creator" },
 ];
 
-const ACCOUNT_TAGS_STORAGE_KEY = "accounthub_account_tags_v1";
-const BROADCAST_HISTORY_KEY = "accounthub_broadcast_history_v1";
-const PRIVACY_PIN_KEY = "accounthub_privacy_pin_hash_v1";
+const ACCOUNT_TAGS_STORAGE_KEY = "headquarter_account_tags_v1";
+const BROADCAST_HISTORY_KEY = "headquarter_broadcast_history_v1";
+const PRIVACY_PIN_KEY = "headquarter_privacy_pin_hash_v1";
 
 export interface BroadcastTargetResult {
   key: string;
@@ -254,7 +254,7 @@ function saveBroadcastHistory(): void {
 }
 
 async function hashPin(pin: string): Promise<string> {
-  const input = `accounthub:pin:v1:${pin}`;
+  const input = `headquarter:pin:v1:${pin}`;
   if (typeof crypto !== "undefined" && crypto.subtle) {
     const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
     return Array.from(new Uint8Array(buf))
@@ -515,7 +515,7 @@ export function renderPrimeHomeView(
           ? `
         <header class="ph-mobile-topbar">
           <div class="ph-brand-lockup">
-            <img src="/accounthub-logo-rounded.png" alt="Headquarter" class="ph-app-mark" draggable="false" />
+            <img src="/headquarter-logo-rounded.png" alt="Headquarter" class="ph-app-mark" draggable="false" />
             <div>
               <div class="ph-app-title">Headquarter</div>
               <div class="ph-app-subtitle">All AI accounts, one workspace</div>
@@ -530,7 +530,7 @@ export function renderPrimeHomeView(
           : `
         <header class="ph-desktop-header">
           <div class="ph-brand-lockup">
-            <img src="/accounthub-logo-rounded.png" alt="Headquarter" class="ph-app-mark" draggable="false" />
+            <img src="/headquarter-logo-rounded.png" alt="Headquarter" class="ph-app-mark" draggable="false" />
             <div>
               <h1 class="ph-desktop-title">Prime Workspace</h1>
               <p class="ph-desktop-sub">Unlimited isolated AI accounts · Muse, ChatGPT, Gemini, Claude, DeepSeek, Grok &amp; Manus</p>
@@ -1050,7 +1050,7 @@ export function renderPrivacyLockOverlay(): string {
   return `
     <div class="ph-lock-overlay" role="dialog" aria-modal="true" aria-label="Headquarter Privacy Lock">
       <div class="ph-lock-card">
-        <img src="/accounthub-logo-rounded.png" alt="Headquarter" class="ph-lock-logo" draggable="false" />
+        <img src="/headquarter-logo-rounded.png" alt="Headquarter" class="ph-lock-logo" draggable="false" />
         <h2 class="ph-lock-title">Headquarter Locked</h2>
         <p class="ph-lock-sub">Enter your 4-digit PIN to unlock your AI sessions</p>
         <div class="ph-pin-dots">${dots}</div>

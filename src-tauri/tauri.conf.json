@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Headquarter",
   "version": "0.9.5",
-  "identifier": "com.example.accounthub",
+  "identifier": "com.example.headquarter",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",

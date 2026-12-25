@@ -11,7 +11,7 @@ Security fixes are applied to the latest release on the `main` branch.
 
 ## Reporting a Vulnerability
 
-If you discover a security issue in **AccountHub** (for example, credential leakage, WebView isolation bypass, or sync encryption bugs):
+If you discover a security issue in **Headquarter** (for example, credential leakage, WebView isolation bypass, or sync encryption bugs):
 
 - **Do not** open a public GitHub issue with sensitive exploit details or personal session data.
 - Instead, report it privately to the maintainers (TODO: add your own private reporting channel, e.g. GitHub Security Advisories on your repository).

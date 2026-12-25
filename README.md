@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/accounthub-logo-rounded.png" alt="Headquarter" width="128" height="128" />
+<img src="public/headquarter-logo-rounded.png" alt="Headquarter" width="128" height="128" />
 
 # Headquarter
 
@@ -22,6 +22,7 @@ no browser tab clutter, no ads, no extra sign-up.
 - **📡 Broadcast & Compare** — send one prompt across multiple AI accounts and compare answers side by side.
 - **🔒 Privacy PIN Lock** — protect logged-in AI sessions with a local PIN lock and encrypted local backups.
 - **🌐 Per-Account Proxies** — assign dedicated HTTP/HTTPS/SOCKS5 proxies per account.
+- **🏢 Headquarter Office** — in-app virtual office: live team scene with manager/CEO rooms, agent status, instructions/reports logs and per-employee notes (desktop top bar / mobile bottom nav → Office).
 - **📱 Desktop + Android** — native Windows installer and Android APK, with encrypted LAN/WebDAV/self-hosted sync.
 
 ## 🔧 Server configuration

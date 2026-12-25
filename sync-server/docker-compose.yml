@@ -1,8 +1,8 @@
 services:
-  accounthub-sync:
-    image: ghcr.io/YOUR_ORG/accounthub-sync-server:latest
+  headquarter-sync:
+    image: ghcr.io/YOUR_ORG/headquarter-sync-server:latest
     # build: .
-    container_name: accounthub-sync-server
+    container_name: headquarter-sync-server
     restart: unless-stopped
     ports:
       - "8787:8787"

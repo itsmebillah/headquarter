@@ -1,7 +1,7 @@
 (() => {
-  if (window.__accounthubOverlay) return;
+  if (window.__headquarterOverlay) return;
 
-  const HOST_ID = "__accounthub_takeover_host";
+  const HOST_ID = "__headquarter_takeover_host";
   let shadowRoot = null;
   let hostEl = null;
 
@@ -173,5 +173,5 @@
     }
   }
 
-  window.__accounthubOverlay = { show, hide };
+  window.__headquarterOverlay = { show, hide };
 })();

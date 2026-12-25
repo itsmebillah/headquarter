@@ -467,7 +467,7 @@ impl SessionManager {
           },
         }
       } else {
-        let muse_group_title = format!("AccountHub群聊 · {group_name}");
+        let muse_group_title = format!("Headquarter群聊 · {group_name}");
         Box::pin(self.send_muse_group_protocol_with_tracking(
           &base_key,
           &muse_group_title,

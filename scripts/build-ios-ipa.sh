@@ -19,7 +19,7 @@ fi
 
 cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib --features tauri/custom-protocol
 
-LIB_SRC="$ROOT_DIR/src-tauri/target/aarch64-apple-ios/release/libaccounthub_lib.a"
+LIB_SRC="$ROOT_DIR/src-tauri/target/aarch64-apple-ios/release/libheadquarter_lib.a"
 LIB_DST_DIR="$ROOT_DIR/src-tauri/gen/apple/Externals/arm64/release"
 if [ ! -f "$LIB_SRC" ]; then
   echo "未找到编译后的 iOS 静态库: $LIB_SRC" >&2
@@ -65,11 +65,11 @@ for sdk_dep in ("CoreFoundation.framework", "SystemConfiguration.framework", "li
         if anchor in text:
             text = text.replace(anchor, f"{anchor}      {dep_line}\n", 1)
 
-text = text.replace("      PRODUCT_NAME: AccountHub\n", "      PRODUCT_NAME: AccountHub\n")
+text = text.replace("      PRODUCT_NAME: Headquarter\n", "      PRODUCT_NAME: Headquarter\n")
 if "        CFBundleDisplayName:" not in text:
     text = text.replace(
         "        LSRequiresIPhoneOS: true\n",
-        "        CFBundleDisplayName: AccountHub\n        LSRequiresIPhoneOS: true\n",
+        "        CFBundleDisplayName: Headquarter\n        LSRequiresIPhoneOS: true\n",
         1,
     )
 for key in ("LSSupportsOpeningDocumentsInPlace", "UIFileSharingEnabled"):
@@ -148,8 +148,8 @@ rm -rf "$BUILD_DIR" "$PAYLOAD_DIR" "$IPA_PATH"
 mkdir -p "$BUILD_DIR" "$SYM_DIR" "$OBJ_DIR"
 
 SKIP_TAURI_XCODE_SCRIPT=1 xcodebuild \
-  -project "$ROOT_DIR/src-tauri/gen/apple/accounthub.xcodeproj" \
-  -target "accounthub_iOS" \
+  -project "$ROOT_DIR/src-tauri/gen/apple/headquarter.xcodeproj" \
+  -target "headquarter_iOS" \
   -configuration release \
   -sdk iphoneos \
   CONFIGURATION_BUILD_DIR="$BUILD_DIR" \

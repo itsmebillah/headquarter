@@ -431,10 +431,10 @@
     await sendCmd(tabId, "Runtime.evaluate", {
       returnByValue: true,
       expression: `(() => {
-        const old = document.getElementById("__accounthub_action_highlight");
+        const old = document.getElementById("__headquarter_action_highlight");
         if (old) old.remove();
         const box = document.createElement("div");
-        box.id = "__accounthub_action_highlight";
+        box.id = "__headquarter_action_highlight";
         Object.assign(box.style, {
           position: "fixed",
           left: "${Math.max(0, x - 3)}px",

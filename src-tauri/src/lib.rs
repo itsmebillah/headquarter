@@ -1349,9 +1349,9 @@ async fn set_app_language(
   #[cfg(desktop)]
   {
     let (toggle, quit, tooltip) = if english {
-      ("Show / Hide Window", "Quit AccountHub", "AccountHub · AI Account Manager")
+      ("Show / Hide Window", "Quit Headquarter", "Headquarter · AI Account Manager")
     } else {
-      ("显示 / 隐藏窗口", "退出 AccountHub", "AccountHub · AI 助手账号切换器")
+      ("显示 / 隐藏窗口", "退出 Headquarter", "Headquarter · AI 助手账号切换器")
     };
     let items = app.state::<TrayItems>();
     items.toggle.set_text(toggle).map_err(|err| err.to_string())?;
@@ -2690,7 +2690,7 @@ async fn account_auth(
   is_register: bool,
 ) -> Result<ManagerSnapshot, String> {
   if webview.label() != "manager" {
-    return Err("仅账号管理页可以登录AccountHub账号".to_string());
+    return Err("仅账号管理页可以登录Headquarter账号".to_string());
   }
   mgr
     .account_auth(&app, server_url, username, password, invite_code, is_register)
@@ -2741,7 +2741,7 @@ async fn account_logout(
   webview: tauri::Webview,
 ) -> Result<ManagerSnapshot, String> {
   if webview.label() != "manager" {
-    return Err("仅账号管理页可以退出AccountHub账号".to_string());
+    return Err("仅账号管理页可以退出Headquarter账号".to_string());
   }
   mgr.account_logout(&app).await
 }
@@ -3540,7 +3540,7 @@ pub fn run() {
 
         let toggle_item = MenuItem::with_id(app, "tray_toggle", "显示 / 隐藏窗口", true, None::<&str>)?;
         let sep_item = PredefinedMenuItem::separator(app)?;
-        let quit_item = MenuItem::with_id(app, "tray_quit", "退出 AccountHub", true, None::<&str>)?;
+        let quit_item = MenuItem::with_id(app, "tray_quit", "退出 Headquarter", true, None::<&str>)?;
         let tray_menu = Menu::with_items(app, &[&toggle_item, &sep_item, &quit_item])?;
         let tray_icon = match app.default_window_icon().cloned() {
           Some(icon) => icon,
@@ -3549,7 +3549,7 @@ pub fn run() {
         let _tray = TrayIconBuilder::with_id("main-tray")
           .icon(tray_icon)
           .menu(&tray_menu)
-          .tooltip("AccountHub · AI 助手账号切换器")
+          .tooltip("Headquarter · AI 助手账号切换器")
           .show_menu_on_left_click(false)
           .on_menu_event(|app_handle, event| match event.id().as_ref() {
             "tray_toggle" => SessionManager::toggle_main_window(app_handle),

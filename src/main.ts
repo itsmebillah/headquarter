@@ -52,6 +52,8 @@ if (typeof window !== "undefined") {
 }
 import "./styles.css";
 import "./prime_hub.css";
+import "./office.css";
+import { bindOfficeEvents, renderOfficeView } from "./office";
 import {
   ICON_PH_ACCOUNTS,
   ICON_PH_BROADCAST,
@@ -2623,7 +2625,7 @@ let optimisticSwitching: AccountKey | null = null;
 let busy = false;
 let viewMode: "provider" | "groups" = "provider";
 let mobileGroupListOpen = false;
-type MobileTab = "home" | "messages" | "broadcast" | "compare" | "contacts" | "me";
+type MobileTab = "home" | "messages" | "broadcast" | "compare" | "contacts" | "me" | "office";
 let mobileTab: MobileTab = "home";
 let mobileQuickMenuOpen = false;
 let mobileContactQuery = "";
@@ -3144,7 +3146,7 @@ function setChatPlatformFilter(next: string): void {
 }
 
 const mobileCollapsedGroups = new Set<string>(loadStringSetStorage(MOBILE_COLLAPSED_GROUPS_KEY));
-type DesktopTab = "chats" | "contacts" | "pools" | "notes" | (string & {});
+type DesktopTab = "chats" | "contacts" | "pools" | "notes" | "office" | (string & {});
 let desktopTab: DesktopTab = "hub";
 let desktopSearchQuery = "";
 let desktopQuickMenuOpen = false;
@@ -3624,6 +3626,7 @@ function syncDesktopOverlayActive(): void {
     desktopTab === "hub" ||
     desktopTab === "broadcast" ||
     desktopTab === "compare" ||
+    desktopTab === "office" ||
     isPrivacyLocked() ||
     isPrivacyModalOpen() ||
     Boolean(findDesktopExtensionTab(desktopTab)?.hidesNativeWebview) ||
@@ -4316,7 +4319,7 @@ async function openSpecialThanksModal(force = false): Promise<void> {
 }
 
 function renderAppLogoSvg(className: string): string {
-  return `<img class="${escapeHtml(className)}" src="/accounthub-logo-rounded.png" alt="Headquarter" draggable="false" style="border-radius:22%;object-fit:cover;" />`;
+  return `<img class="${escapeHtml(className)}" src="/headquarter-logo-rounded.png" alt="Headquarter" draggable="false" style="border-radius:22%;object-fit:cover;" />`;
 }
 
 function normalizeCloudProviderUi(provider?: CloudSyncProvider | null): "self_hosted" | "webdav" {
@@ -4692,6 +4695,7 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
         <span class="glass-topbar-title">${"Headquarter"}</span>
         <div class="lg-topbar-nav-chips">
           <button class="lg-topbar-chip ${desktopTab === "hub" ? "active" : ""}" data-desktop-tab="hub" type="button">Hub</button>
+          <button class="lg-topbar-chip ${desktopTab === "office" ? "active" : ""}" data-desktop-tab="office" type="button">🏢 Office</button>
           <button class="lg-topbar-chip ${desktopTab === "chats" ? "active" : ""}" data-desktop-tab="chats" type="button">Chats</button>
           <button class="lg-topbar-chip ${desktopTab === "broadcast" ? "active" : ""}" data-desktop-tab="broadcast" type="button">Broadcast</button>
           <button class="lg-topbar-chip ${desktopTab === "compare" ? "active" : ""}" data-desktop-tab="compare" type="button">Compare</button>
@@ -5995,13 +5999,20 @@ function renderDesktopStageArea(
   provider: ProviderInfo,
   isGroupsView: boolean
 ): string {
-  if (desktopTab === "hub" || desktopTab === "broadcast" || desktopTab === "compare") {
+  if (
+    desktopTab === "hub" ||
+    desktopTab === "broadcast" ||
+    desktopTab === "compare" ||
+    desktopTab === "office"
+  ) {
     const viewHtml =
-      desktopTab === "hub"
-        ? renderPrimeHomeView(state, "desktop", (a) => usesNativeDirectStage(a))
-        : desktopTab === "broadcast"
-          ? renderPrimeBroadcastView(state, "desktop", (a) => usesNativeDirectStage(a))
-          : renderPrimeCompareView(state, "desktop", (a) => usesNativeDirectStage(a));
+      desktopTab === "office"
+        ? renderOfficeView()
+        : desktopTab === "hub"
+          ? renderPrimeHomeView(state, "desktop", (a) => usesNativeDirectStage(a))
+          : desktopTab === "broadcast"
+            ? renderPrimeBroadcastView(state, "desktop", (a) => usesNativeDirectStage(a))
+            : renderPrimeCompareView(state, "desktop", (a) => usesNativeDirectStage(a));
     return `
       <main class="wx-stage">
         <div class="wx-stage-split">
@@ -8635,7 +8646,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             <div class="sync-section-title">${tHtml("WebDAV 私有云配置")}</div>
             <div class="modal-hint">${tHtml("支持坚果云、Nextcloud、AList / OpenList、NAS 等标准 WebDAV，所有数据均在本机 AES-256-GCM 端到端加密后上传。")}</div>
             ${providerTabsHtml}
-            <input id="sync-webdav-url" class="modal-input" maxlength="512" placeholder="${tHtml("WebDAV 地址（如 https://dav.example.com/dav/accounthub/）")}" value="${escapeHtml(modal.webdavUrlDraft)}" autocomplete="off" spellcheck="false" ${busyAny ? "disabled" : ""} />
+            <input id="sync-webdav-url" class="modal-input" maxlength="512" placeholder="${tHtml("WebDAV 地址（如 https://dav.example.com/dav/headquarter/）")}" value="${escapeHtml(modal.webdavUrlDraft)}" autocomplete="off" spellcheck="false" ${busyAny ? "disabled" : ""} />
             <div class="sync-inline-row">
               <input id="sync-webdav-user" class="modal-input" maxlength="128" placeholder="${tHtml("用户名 / 邮箱")}" value="${escapeHtml(modal.webdavUserDraft)}" autocomplete="off" spellcheck="false" ${busyAny ? "disabled" : ""} />
               <input id="sync-webdav-pass" class="modal-input" type="password" maxlength="256" placeholder="${tHtml("应用密码")}" value="${escapeHtml(modal.webdavPassDraft)}" autocomplete="off" ${busyAny ? "disabled" : ""} />
@@ -16355,8 +16366,10 @@ function render(): void {
       `;
     } else {
       const mobileBodyHtml =
-        mobileTab === "home"
-          ? renderPrimeHomeView(snapshot, "mobile", (a) => usesNativeDirectStage(a))
+        mobileTab === "office"
+          ? renderOfficeView()
+          : mobileTab === "home"
+            ? renderPrimeHomeView(snapshot, "mobile", (a) => usesNativeDirectStage(a))
           : mobileTab === "messages"
             ? renderMobileMessagesTab(snapshot)
             : mobileTab === "broadcast"
@@ -16391,6 +16404,10 @@ function render(): void {
               <span class="mobile-nav-icon">${ICON_PH_COMPARE}</span>
               <span class="mobile-nav-label">Compare</span>
             </button>
+            <button class="mobile-nav-item ${mobileTab === "office" ? "active" : ""}" data-mobile-tab="office" type="button">
+              <span class="mobile-nav-icon">🏢</span>
+              <span class="mobile-nav-label">Office</span>
+            </button>
             <button class="mobile-nav-item ${mobileTab === "me" ? "active" : ""}" data-mobile-tab="me" type="button">
               <span class="mobile-nav-icon">${ICON_ME}${hasAppUpdate ? `<span class="update-dot" aria-hidden="true"></span>` : ""}</span>
               <span class="mobile-nav-label">More</span>
@@ -16411,7 +16428,8 @@ function render(): void {
       Boolean(activeExtTab?.fullWidthStage) ||
       desktopTab === "hub" ||
       desktopTab === "broadcast" ||
-      desktopTab === "compare";
+      desktopTab === "compare" ||
+      desktopTab === "office";
     const splitWorkspaceActive = isDesktopSplitWorkspaceActive();
     const splitLeftVisible = isDesktopSplitLeftVisible();
     const splitRightVisible = isDesktopSplitRightVisible();
@@ -17109,6 +17127,7 @@ function bindGroupMessageRegionEvents(
 }
 
 function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
+  bindOfficeEvents(() => rerenderPreservingScroll());
   bindPrimeHubEvents(state, {
     rerender: () => rerenderPreservingScroll(),
     showToast: (text: string) => {
@@ -25745,7 +25764,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     const jsonSnippet = JSON.stringify(
       {
         mcpServers: {
-          "accounthub-desktop": {
+          "headquarter-desktop": {
             type: "http",
             url: endpoint,
             headers: token ? { Authorization: `Bearer ${token}` } : {},

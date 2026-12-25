@@ -1,6 +1,6 @@
-# Contributing to AccountHub
+# Contributing to Headquarter
 
-Thanks for your interest in improving **AccountHub**!
+Thanks for your interest in improving **Headquarter**!
 
 ## Development Setup
 

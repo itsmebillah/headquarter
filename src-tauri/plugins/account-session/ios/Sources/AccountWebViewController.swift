@@ -661,7 +661,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     }
     let cleanup = {
       timer?.invalidate()
-      wv?.configuration.userContentController.removeScriptMessageHandler(forName: "accounthubDesktop")
+      wv?.configuration.userContentController.removeScriptMessageHandler(forName: "headquarterDesktop")
       wv?.configuration.userContentController.removeScriptMessageHandler(forName: "maamDownload")
       for entry in pendingDownloads {
         if #available(iOS 14.5, *), let wk = entry.download as? WKDownload {
@@ -843,7 +843,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     cancelAllDownloads()
     pendingDismiss = false
     probeTimer?.invalidate()
-    mainWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "accounthubDesktop")
+    mainWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "headquarterDesktop")
     mainWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "maamDownload")
     mainWebView?.removeFromSuperview()
     mainWebView = nil
@@ -899,7 +899,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     } else {
       config.preferences.javaScriptEnabled = true
     }
-    config.userContentController.add(WeakScriptMessageProxy(self), name: "accounthubDesktop")
+    config.userContentController.add(WeakScriptMessageProxy(self), name: "headquarterDesktop")
     config.userContentController.add(WeakScriptMessageProxy(self), name: "maamDownload")
     config.userContentController.addUserScript(
       WKUserScript(source: Self.hookInitScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)
@@ -1088,7 +1088,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     ]
     let payloadData = (try? JSONSerialization.data(withJSONObject: payload)) ?? Data("{}".utf8)
     let payloadStr = String(data: payloadData, encoding: .utf8) ?? "{}"
-    let js = "window.__accounthubOnDesktopResult && window.__accounthubOnDesktopResult((\(reqArrStr))[0], \(payloadStr));"
+    let js = "window.__headquarterOnDesktopResult && window.__headquarterOnDesktopResult((\(reqArrStr))[0], \(payloadStr));"
     mainWebView?.evaluateJavaScript(js, completionHandler: nil)
   }
 
@@ -1097,7 +1097,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
       handleJsDownloadMessage(message.body, webView: message.webView)
       return
     }
-    guard message.name == "accounthubDesktop" else { return }
+    guard message.name == "headquarterDesktop" else { return }
     guard let bodyStr = message.body as? String,
           let data = bodyStr.data(using: .utf8),
           let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -1575,8 +1575,8 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
           self.presentDownloadCompletedAlert(
             destination: destination,
             message: AccountSessionLanguage.text(
-              "已保存到相册，并备份至「文件」→「AccountHub」→ Downloads：\(filename)",
-              "Saved to Photos and Files → AccountHub → Downloads: \(filename)"
+              "已保存到相册，并备份至「文件」→「Headquarter」→ Downloads：\(filename)",
+              "Saved to Photos and Files → Headquarter → Downloads: \(filename)"
             )
           )
         } else {
@@ -1588,8 +1588,8 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
         self?.presentDownloadCompletedAlert(
           destination: destination,
           message: AccountSessionLanguage.text(
-            "已保存到「文件」→「AccountHub」→ Downloads：\(filename)",
-            "Saved in Files → AccountHub → Downloads: \(filename)"
+            "已保存到「文件」→「Headquarter」→ Downloads：\(filename)",
+            "Saved in Files → Headquarter → Downloads: \(filename)"
           )
         )
       }

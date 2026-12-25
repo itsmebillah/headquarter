@@ -39,7 +39,7 @@ use tokio::sync::Mutex;
 use url::Url;
 use uuid::Uuid;
 
-pub const APP_TITLE: &str = "AccountHub";
+pub const APP_TITLE: &str = "Headquarter";
 const MAX_GROUP_MEMBERS: usize = 30;
 const BROWSER_LOGIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
 const REVIEW_INLINE_CHAR_LIMIT: usize = 1200;
@@ -2215,11 +2215,11 @@ impl SessionManager {
         "Enable system notifications or a notification sound.",
       ).to_string());
     }
-    let title = self.notification_text("AccountHub · 通知测试", "AccountHub · Test notification");
+    let title = self.notification_text("Headquarter · 通知测试", "Headquarter · Test notification");
     let body = self.notification_text("AI 回复通知已启用", "AI reply notifications are enabled.");
     let permission_error = self.notification_text(
-      "系统通知权限未授予，请在系统设置中允许「AccountHub」发送通知",
-      "Allow notifications for AccountHub in your system settings.",
+      "系统通知权限未授予，请在系统设置中允许「Headquarter」发送通知",
+      "Allow notifications for Headquarter in your system settings.",
     );
     let send_error = self.notification_text("发送测试通知失败", "Failed to send test notification");
     let task_error = self.notification_text("通知任务异常", "Notification task failed");
@@ -4154,14 +4154,14 @@ impl SessionManager {
     let (logs, log_lines) = crate::observability::read_sanitized_logs(256 * 1024);
     let meta_pretty = serde_json::to_string_pretty(&meta).unwrap_or_else(|_| "{}".to_string());
     let bundle = format!(
-      "=== AccountHub Diagnostic Bundle ===\nGeneratedAtMs: {}\nSummary: {}\n\n--- Environment Meta (Sanitized) ---\n{}\n\n--- Logs (Sanitized) ---\n{}\n",
+      "=== Headquarter Diagnostic Bundle ===\nGeneratedAtMs: {}\nSummary: {}\n\n--- Environment Meta (Sanitized) ---\n{}\n\n--- Logs (Sanitized) ---\n{}\n",
       now_ms(),
       if clean_summary.is_empty() { "(none)" } else { &clean_summary },
       meta_pretty,
       if logs.is_empty() { "(no logs recorded)" } else { &logs }
     );
     let byte_size = bundle.len();
-    let filename = format!("accounthub-diag-{}.txt", now_ms() / 1000);
+    let filename = format!("headquarter-diag-{}.txt", now_ms() / 1000);
     #[cfg(desktop)]
     let configured_dir = self.configured_download_directory();
     #[cfg(not(desktop))]
