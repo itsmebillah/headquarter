@@ -24,7 +24,7 @@ const RELEASES_PAGE_URL: &str = match option_env!("APP_RELEASES_PAGE_URL") {
 };
 const RAW_SERVER_URL: &str = match option_env!("APP_SERVER_URL") {
   Some(v) => v,
-  None => "",
+  None => "https://headquarter-sync-server.itsmbillah.workers.dev",
 };
 
 fn is_allowed_http_loopback(url: &Url) -> bool {

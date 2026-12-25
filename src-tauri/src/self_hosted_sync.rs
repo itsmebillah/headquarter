@@ -24,7 +24,7 @@ use url::Url;
 const EVENT_SCOPE_DEFAULT: &str = "headquarter-self-hosted-v1";
 const RAW_OFFICIAL_SERVER_URL: &str = match option_env!("APP_SERVER_URL") {
   Some(v) => v,
-  None => "",
+  None => "https://headquarter-sync-server.itsmbillah.workers.dev",
 };
 
 pub fn official_server_url() -> Option<String> {

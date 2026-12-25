@@ -37,7 +37,7 @@ const MAX_SYNC_DECOMPRESSED_BYTES: usize = 256 * 1024 * 1024;
 pub const MAX_RELAY_BODY_BYTES: usize = 2 * 1024 * 1024;
 pub const OFFICIAL_RELAY_URL: &str = match option_env!("APP_RELAY_URL") {
   Some(v) => v,
-  None => "",
+  None => "wss://headquarter-sync-relay.itsmbillah.workers.dev",
 };
 type _HmacCheck = Hmac<Sha256>;
 
