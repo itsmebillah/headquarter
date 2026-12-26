@@ -8,10 +8,10 @@ const translations: Readonly<Record<string, string>> = english;
 function loadLanguage(): AppLanguage {
   try {
     const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    if (saved === "zh-CN" || saved === "en") return saved;
+    if (saved) { try { localStorage.setItem(LANGUAGE_STORAGE_KEY, "en"); } catch { /* ignore */ } return "en"; }
   } catch {
   }
-  return /^zh(?:-|$)/i.test(navigator.language) ? "zh-CN" : "en";
+  return "en"; // Chinese UI removed
 }
 
 let language = loadLanguage();
@@ -23,11 +23,11 @@ export function getLanguage(): AppLanguage {
 }
 
 export function setLanguage(next: AppLanguage): void {
-  language = next;
-  document.documentElement.lang = next;
+  void next; language = "en";
+  document.documentElement.lang = "en";
   document.title = next === "en" ? "Headquarter · AI Account Manager" : "Headquarter";
   try {
-    localStorage.setItem(LANGUAGE_STORAGE_KEY, next);
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
   } catch {
   }
 }
@@ -537,4 +537,77 @@ export function tBackend(source: string): string {
 
 export function tError(err: unknown): string {
   return tBackend(String(err));
+}
+// Chinese UI removed: English only. Any Chinese text that reaches the DOM
+// (untranslated template or backend message) is translated when a known
+// translation exists and stripped otherwise, so no Chinese shows in the app.
+const CJK_STRIP_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]+/g;
+
+export function stripChinese(text: string): string {
+  return text.replace(CJK_STRIP_RE, "").replace(/[ \t]{2,}/g, " ");
+}
+
+function cleanChineseText(text: string): string {
+  if (!CJK_RE.test(text)) return text;
+  return stripChinese(tBackend(text));
+}
+
+function cleanChineseNode(root: Node): void {
+  if (root.nodeType === Node.TEXT_NODE) {
+    const parent = root.parentElement;
+    if (parent?.closest("textarea, input, [contenteditable], script, style, code, pre")) return;
+    const value = root.nodeValue ?? "";
+    const cleaned = cleanChineseText(value);
+    if (cleaned !== value) root.nodeValue = cleaned;
+    return;
+  }
+  if (root.nodeType !== Node.ELEMENT_NODE) return;
+  const element = root as Element;
+  for (const attr of ["placeholder", "title", "aria-label"]) {
+    const value = element.getAttribute(attr);
+    if (value) {
+      const cleaned = cleanChineseText(value);
+      if (cleaned !== value) element.setAttribute(attr, cleaned);
+    }
+  }
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+  for (const node of nodes) cleanChineseNode(node);
+  for (const child of element.querySelectorAll("*")) {
+    for (const attr of ["placeholder", "title", "aria-label"]) {
+      const value = child.getAttribute(attr);
+      if (value) {
+        const cleaned = cleanChineseText(value);
+        if (cleaned !== value) child.setAttribute(attr, cleaned);
+      }
+    }
+  }
+}
+
+function startChineseStripper(): void {
+  if (!document.body) return;
+  cleanChineseNode(document.body);
+  let cleaning = false;
+  const observer = new MutationObserver((mutations) => {
+    if (cleaning) return;
+    cleaning = true;
+    try {
+      for (const mutation of mutations) {
+        if (mutation.type === "characterData") cleanChineseNode(mutation.target);
+        for (const node of mutation.addedNodes) cleanChineseNode(node);
+      }
+    } finally {
+      cleaning = false;
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startChineseStripper, { once: true });
+  } else {
+    startChineseStripper();
+  }
 }
