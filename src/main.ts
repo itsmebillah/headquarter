@@ -9444,7 +9444,8 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                   )
                   .join("")}
                 <div class="settings-nav-footer">
-                  <button id="settings-community-btn" class="settings-nav-link" type="button" title="${tHtml("Community")}">
+                  <button id="settings-computer-use-btn" class="settings-nav-link" type="button">Computer Use ON/OFF</button>
+              <button id="settings-community-btn" class="settings-nav-link" type="button" title="${tHtml("Community")}">
                     <span class="settings-nav-link-icon">${ICON_COMMUNITY}</span>
                     <span>${tHtml("AI community")}</span>
                   </button>
@@ -18669,6 +18670,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     void setModal({ kind: "sponsor" });
   });
 
+  document.querySelector("#settings-computer-use-btn")?.addEventListener("click", () => { void openBrainModal("computer"); });
   document.querySelector("#settings-community-btn")?.addEventListener("click", () => {
     void openCommunityModal(false);
   });

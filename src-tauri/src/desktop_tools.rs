@@ -651,6 +651,7 @@ pub fn build_webview_desktop_bridge_js(
     }}
 
     function scanAll(isInitial) {{
+    try {{ if (localStorage.getItem('hqComputerUseOff') === '1') return; }} catch (_) {{}}
       var nodes = document.querySelectorAll('pre, code');
       for (var i = 0; i < nodes.length; i++) {{
         var n = nodes[i];
@@ -819,6 +820,33 @@ pub fn build_webview_desktop_bridge_js(
       popTitle.style.cssText = 'font-weight:600;margin-bottom:4px;';
       popTitle.textContent = 'Computer Use is on';
       pop.appendChild(popTitle);
+    var switchRow = document.createElement('div');
+    switchRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;';
+    var switchLabel = document.createElement('span');
+    switchLabel.textContent = 'Computer Use';
+    switchLabel.style.cssText = 'font-weight:700;font-size:13px;';
+    var switchBtn = document.createElement('button');
+    switchBtn.type = 'button';
+    switchBtn.setAttribute('role','switch');
+    function paintSwitch() {{
+      var off = false;
+      try {{ off = localStorage.getItem('hqComputerUseOff') === '1'; }} catch (_) {{}}
+      switchBtn.textContent = off ? 'OFF' : 'ON';
+      switchBtn.setAttribute('aria-checked', off ? 'false' : 'true');
+      switchBtn.style.cssText = 'min-width:64px;padding:6px 14px;border:0;border-radius:999px;cursor:pointer;font-weight:800;font-size:13px;color:#fff;background:' + (off ? '#6b7280' : '#16a34a') + ';';
+      popTitle.textContent = off ? 'Computer Use is off' : 'Computer Use is on';
+    }}
+    switchBtn.addEventListener('click', function() {{
+      var off = false;
+      try {{ off = localStorage.getItem('hqComputerUseOff') === '1'; }} catch (_) {{}}
+      try {{ if (off) localStorage.removeItem('hqComputerUseOff'); else localStorage.setItem('hqComputerUseOff','1'); }} catch (_) {{}}
+      paintSwitch();
+      if (off) scanAll(true);
+    }});
+    switchRow.appendChild(switchLabel);
+    switchRow.appendChild(switchBtn);
+    pop.appendChild(switchRow);
+    paintSwitch();
       window.__headquarterDesktopHosts.forEach(function(h) {{
         var row = document.createElement('div');
         row.style.cssText = 'padding:3px 0;border-bottom:1px solid #f1f5f9;';
