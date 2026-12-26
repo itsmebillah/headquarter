@@ -3414,7 +3414,7 @@ impl SessionManager {
             timezone_init_script: None,
             desktop_bridge_script: None,
             switch_seq: 0,
-            view_instance_id: uuid.to_string(),
+            view_instance_id: 0,
             is_cold_start: true,
         };
         crate::platform::mobile::open_account_session(app, payload).await?;
