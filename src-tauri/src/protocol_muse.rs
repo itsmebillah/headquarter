@@ -2163,12 +2163,12 @@ fn extract_embedded_muse_approval(
 fn map_muse_decision_option(raw: &str) -> DirectApprovalOption {
   let clean = raw.trim().to_ascii_lowercase();
   let (label, wire_decision, destructive) = match clean.as_str() {
-    "allow" => ("允许", "allow".to_string(), false),
-    "allow_once" => ("允许一次", "allow_once".to_string(), false),
-    "allow_session" => ("本次任务允许", "allow_session".to_string(), false),
-    "allow_always" | "allow_always_scoped" => ("始终允许", "allow_always".to_string(), false),
-    "deny" => ("拒绝", "deny".to_string(), true),
-    "deny_always" => ("始终拒绝", "deny_always".to_string(), true),
+    "allow" => ("Allow", "allow".to_string(), false),
+    "allow_once" => ("Allow once", "allow_once".to_string(), false),
+    "allow_session" => ("Allow for this task", "allow_session".to_string(), false),
+    "allow_always" | "allow_always_scoped" => ("Always allow", "allow_always".to_string(), false),
+    "deny" => ("Deny", "deny".to_string(), true),
+    "deny_always" => ("Always deny", "deny_always".to_string(), true),
     _ => (raw.trim(), clean.clone(), clean.contains("deny")),
   };
   DirectApprovalOption {
@@ -2188,10 +2188,26 @@ fn build_muse_approval_request(item: &Value, approval_id: String) -> DirectAppro
     .filter(|s| !s.is_empty());
   let desc = display
     .and_then(|d| {
-      d.get("summary")
+      d.get("purpose_summary")
+        .or_else(|| d.get("summary"))
         .or_else(|| d.get("description"))
         .or_else(|| d.get("subtitle"))
         .or_else(|| d.get("body"))
+    })
+    .or_else(|| item.get("purpose_summary"))
+    .or_else(|| item.get("purpose"))
+    .or_else(|| item.get("action_summary"))
+    .or_else(|| item.get("summary_title"))
+    .or_else(|| item.get("scope_summary"))
+    .or_else(|| {
+      item
+        .get("server_presentation")
+        .and_then(|sp| {
+          sp.get("purpose_summary")
+            .or_else(|| sp.get("summary"))
+            .or_else(|| sp.get("description"))
+            .or_else(|| sp.get("title"))
+        })
     })
     .or_else(|| item.get("summary"))
     .or_else(|| item.get("description"))
@@ -2208,11 +2224,21 @@ fn build_muse_approval_request(item: &Value, approval_id: String) -> DirectAppro
     .map(str::trim)
     .filter(|s| !s.is_empty());
 
+  let scope = item
+    .get("scope_summary")
+    .and_then(|v| v.as_str())
+    .map(str::trim)
+    .filter(|s| !s.is_empty());
   let summary = match (title, desc) {
-    (Some(t), Some(d)) if t != d => format!("{t}：{d}"),
+    // A bare provider name ("Muse") says nothing about what is being
+    // approved; the purpose description is the useful part.
+    (Some(t), Some(d)) if t != d && !matches!(t, "Muse" | "Muse") => format!("{t}: {d}"),
+    (_, Some(d)) => match scope {
+      Some(s) if s != d => format!("{d} ({s})"),
+      _ => d.to_string(),
+    },
     (Some(t), _) => t.to_string(),
-    (_, Some(d)) => d.to_string(),
-    _ => "Muse 请求授权确认".to_string(),
+    _ => "Muse is requesting approval".to_string(),
   };
 
   let mut options = Vec::new();
@@ -9481,6 +9507,26 @@ mod tests {
     let req = build_muse_approval_request(&item, "ap-scope-1".to_string());
     assert_eq!(req.allow_always_scope.as_deref(), Some("entity"));
     assert_eq!(req.conversation_id.as_deref(), Some("side-sess-99"));
+  }
+
+  #[test]
+  fn build_muse_approval_request_shows_purpose_and_english_labels() {
+    // Regression: card showed only "Muse" with blank approve/deny pills
+    // because purpose_summary was not read and labels were untranslated.
+    let item = serde_json::json!({
+      "approval_id": "ap-purpose-1",
+      "title": "Muse",
+      "purpose_summary": "Push a fix to the headquarter repository",
+      "scope_summary": "GitHub push_files",
+      "decision_options": [{ "kind": "allow_once" }, { "kind": "deny" }]
+    });
+    let req = build_muse_approval_request(&item, "ap-purpose-1".to_string());
+    assert_eq!(
+      req.summary,
+      "Push a fix to the headquarter repository (GitHub push_files)"
+    );
+    let labels: Vec<&str> = req.options.iter().map(|o| o.label.as_str()).collect();
+    assert_eq!(labels, vec!["Allow once", "Deny"]);
   }
 
   #[test]

@@ -548,12 +548,12 @@ fn extract_hark_pending_approval_inner(
                 .filter(|s| !s.is_empty())
               {
                 options.push(DirectApprovalOption {
-                  label: "允许填充".to_string(),
+                  label: "Allow autofill".to_string(),
                   decision: serde_json::json!({ "approved": true, "secretId": first_id }).to_string(),
                   destructive: false,
                 });
                 options.push(DirectApprovalOption {
-                  label: "拒绝".to_string(),
+                  label: "Deny".to_string(),
                   decision: serde_json::json!({ "approved": false }).to_string(),
                   destructive: true,
                 });
@@ -561,12 +561,12 @@ fn extract_hark_pending_approval_inner(
             }
             if options.is_empty() {
               options.push(DirectApprovalOption {
-                label: "允许".to_string(),
+                label: "Allow".to_string(),
                 decision: "approve".to_string(),
                 destructive: false,
               });
               options.push(DirectApprovalOption {
-                label: "拒绝".to_string(),
+                label: "Deny".to_string(),
                 decision: "deny".to_string(),
                 destructive: true,
               });

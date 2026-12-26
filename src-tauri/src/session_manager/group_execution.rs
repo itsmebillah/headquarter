@@ -2253,7 +2253,7 @@ impl SessionManager {
               .unwrap_or_default();
             if options.is_empty() {
               options.push(DirectApprovalOption {
-                label: "继续".to_string(),
+                label: "Continue".to_string(),
                 decision: "click:allow".to_string(),
                 destructive: false,
               });

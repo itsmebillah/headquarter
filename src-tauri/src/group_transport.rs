@@ -994,17 +994,17 @@ where
           summary: format!("{step_lbl}：{summary}"),
           options: vec![
             DirectApprovalOption {
-              label: "允许本次".to_string(),
+              label: "Allow this time".to_string(),
               decision: "allow_once".to_string(),
               destructive: false,
             },
             DirectApprovalOption {
-              label: "本轮允许同类".to_string(),
+              label: "Allow similar this round".to_string(),
               decision: "allow_session".to_string(),
               destructive: false,
             },
             DirectApprovalOption {
-              label: "拒绝".to_string(),
+              label: "Deny".to_string(),
               decision: "deny".to_string(),
               destructive: true,
             },
@@ -1194,12 +1194,12 @@ where
             destructive: false,
           },
           DirectApprovalOption {
-            label: "本次不限步数".to_string(),
+            label: "No step limit this time".to_string(),
             decision: "continue_unlimited".to_string(),
             destructive: false,
           },
           DirectApprovalOption {
-            label: "停止任务".to_string(),
+            label: "Stop task".to_string(),
             decision: "stop".to_string(),
             destructive: true,
           },
