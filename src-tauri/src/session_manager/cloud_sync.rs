@@ -1208,6 +1208,7 @@ impl SessionManager {
             cu.local_brain_agent_keys =
               crate::storage::normalize_local_brain_agent_keys(&cu.local_brain_agent_keys);
             cu.max_steps = cu.max_steps.clamp(1, 30);
+            keep_local_approval_settings(&mut cu, &locked.store.settings.computer_use);
             locked.store.settings.computer_use = cu;
             restored_app_config = true;
           }
@@ -1288,8 +1289,10 @@ impl SessionManager {
             if let Some(v) = prefs.ui_zoom_percent {
               s.ui_zoom_percent = v.clamp(70, 150);
             }
-            if let Some(v) = prefs.auto_approve {
-              s.auto_approve = v;
+            // Auto-approve is a per-device consent. A bundle may switch it off,
+            // never on.
+            if prefs.auto_approve == Some(false) {
+              s.auto_approve = false;
             }
             if let Some(v) = prefs.isolate_same_proxy_keep_alive {
               s.isolate_same_proxy_keep_alive = v;
@@ -4904,5 +4907,39 @@ impl SessionManager {
     };
     self.emit_snapshot(app, &snap);
     Ok(snap)
+  }
+}
+
+/// Computer Control consent belongs to this device. A synced or imported bundle
+/// must not enable it, loosen approval, or widen which apps it may touch.
+fn keep_local_approval_settings(
+  incoming: &mut crate::storage::ComputerUseSettings,
+  local: &crate::storage::ComputerUseSettings,
+) {
+  incoming.enabled = local.enabled;
+  incoming.approval_mode = local.approval_mode;
+  incoming.allow_remote_control = local.allow_remote_control;
+  incoming.app_blocklist = local.app_blocklist.clone();
+  incoming.app_allowlist = local.app_allowlist.clone();
+}
+
+#[cfg(test)]
+mod approval_settings_tests {
+  use super::*;
+  use crate::storage::{ComputerUseApprovalMode, ComputerUseSettings};
+
+  #[test]
+  fn imported_bundle_cannot_loosen_computer_control() {
+    let local = ComputerUseSettings::default();
+    let mut incoming = ComputerUseSettings::default();
+    incoming.enabled = true;
+    incoming.approval_mode = ComputerUseApprovalMode::AutoAll;
+    incoming.allow_remote_control = true;
+    incoming.app_blocklist.clear();
+    keep_local_approval_settings(&mut incoming, &local);
+    assert_eq!(incoming.enabled, local.enabled);
+    assert!(incoming.approval_mode == local.approval_mode);
+    assert_eq!(incoming.allow_remote_control, local.allow_remote_control);
+    assert_eq!(incoming.app_blocklist, local.app_blocklist);
   }
 }

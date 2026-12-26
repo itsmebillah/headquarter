@@ -1019,22 +1019,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     }
   }
 
-  private func isDesktopActionReadOnly(tool: String, args: [String: Any]?) -> Bool {
-    switch tool.lowercased() {
-    case "desktop_ui_tree", "desktop_screenshot", "desktop_browser":
-      return true
-    case "desktop_file":
-      let action = (args?["action"] as? String ?? "read").lowercased()
-      return action != "write"
-    case "desktop_clipboard":
-      let action = (args?["action"] as? String ?? "read").lowercased()
-      return action == "read"
-    default:
-      return false
-    }
-  }
-
-  private func parseDesktopActionBatch(_ rawJson: String) -> (allReadOnly: Bool, summary: String)? {
+  private func parseDesktopActionBatch(_ rawJson: String) -> String? {
     guard let data = rawJson.trimmingCharacters(in: .whitespacesAndNewlines).data(using: .utf8),
           let parsed = try? JSONSerialization.jsonObject(with: data) else {
       return nil
@@ -1049,16 +1034,12 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
     }
     guard !items.isEmpty, items.count <= 6 else { return nil }
 
-    var allReadOnly = true
     var lines: [String] = []
     for item in items {
       let rawTool = (item["tool"] as? String) ?? (item["name"] as? String) ?? ""
       let tool = rawTool.trimmingCharacters(in: .whitespacesAndNewlines)
       guard !tool.isEmpty else { return nil }
       let args = (item["args"] as? [String: Any]) ?? (item["arguments"] as? [String: Any])
-      if !isDesktopActionReadOnly(tool: tool, args: args) {
-        allReadOnly = false
-      }
       let target = ((item["target"] as? String) ?? (item["device"] as? String) ?? (item["host"] as? String) ?? "")
         .trimmingCharacters(in: .whitespacesAndNewlines)
       let detail: String
@@ -1075,7 +1056,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
       let head = target.isEmpty ? tool : "\(tool) @ \(target)"
       lines.append(detail.isEmpty ? "• \(head)" : "• \(head): \(detail)")
     }
-    return (allReadOnly, lines.joined(separator: "\n"))
+    return lines.joined(separator: "\n")
   }
 
   private func notifyDesktopActionRejected(requestId: String) {
@@ -1112,15 +1093,6 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
       return
     }
     let spec = currentSpec
-    if parsed.allReadOnly {
-      AccountSessionCoordinator.shared.emitDesktopActionRequested(
-        spec: spec,
-        requestId: requestId,
-        rawJson: rawJson,
-        approvedByUser: false
-      )
-      return
-    }
     DispatchQueue.main.async { [weak self] in
       guard let self = self, self.viewIfLoaded?.window != nil else {
         self?.notifyDesktopActionRejected(requestId: requestId)
@@ -1128,7 +1100,7 @@ final class AccountWebViewController: UIViewController, WKNavigationDelegate, WK
       }
       let alert = UIAlertController(
         title: AccountSessionLanguage.text("确认远程执行电脑操作", "Confirm Remote Desktop Action"),
-        message: parsed.summary,
+        message: parsed,
         preferredStyle: .alert
       )
       alert.addAction(UIAlertAction(

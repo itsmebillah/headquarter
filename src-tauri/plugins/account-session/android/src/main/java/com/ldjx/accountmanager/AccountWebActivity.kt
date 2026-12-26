@@ -3048,16 +3048,7 @@ class AccountWebActivity : AppCompatActivity() {
         wv.evaluateJavascript(script, null)
     }
 
-    private fun isDesktopActionReadOnly(tool: String, args: JSONObject?): Boolean {
-        return when (tool.lowercase()) {
-            "desktop_ui_tree", "desktop_screenshot", "desktop_browser" -> true
-            "desktop_file" -> args?.optString("action", "read")?.lowercase() != "write"
-            "desktop_clipboard" -> args?.optString("action", "read")?.lowercase() == "read"
-            else -> false
-        }
-    }
-
-    private fun parseDesktopActionBatch(rawJson: String): Pair<Boolean, String>? {
+    private fun parseDesktopActionBatch(rawJson: String): String? {
         val parsed = runCatching { JSONTokener(rawJson.trim()).nextValue() }.getOrNull() ?: return null
         val arr = when (parsed) {
             is JSONArray -> parsed
@@ -3065,16 +3056,12 @@ class AccountWebActivity : AppCompatActivity() {
             else -> return null
         }
         if (arr.length() == 0 || arr.length() > 6) return null
-        var allReadOnly = true
         val lines = ArrayList<String>(arr.length())
         for (i in 0 until arr.length()) {
             val item = arr.optJSONObject(i) ?: return null
             val tool = (item.optString("tool").ifBlank { item.optString("name") }).trim()
             if (tool.isBlank()) return null
             val args = item.optJSONObject("args") ?: item.optJSONObject("arguments")
-            if (!isDesktopActionReadOnly(tool, args)) {
-                allReadOnly = false
-            }
             val target = (item.optString("target").ifBlank {
                 item.optString("device").ifBlank { item.optString("host") }
             }).trim()
@@ -3087,7 +3074,7 @@ class AccountWebActivity : AppCompatActivity() {
             val head = if (target.isNotEmpty()) "$tool @ $target" else tool
             lines.add(if (detail.isNotEmpty()) "• $head: $detail" else "• $head")
         }
-        return Pair(allReadOnly, lines.joinToString("\n"))
+        return lines.joinToString("\n")
     }
 
     private fun notifyDesktopActionRejected(requestId: String) {
@@ -3109,16 +3096,8 @@ class AccountWebActivity : AppCompatActivity() {
                 runOnUiThread { notifyDesktopActionRejected(requestId) }
                 return
             }
-            val (allReadOnly, summary) = parsed
-            if (allReadOnly) {
-                AccountSessionCoordinator.emitDesktopActionRequested(
-                    spec = spec,
-                    requestId = requestId,
-                    rawJson = rawJson,
-                    approvedByUser = false,
-                )
-                return
-            }
+            // Every remote action needs the user's approval, reads included.
+            val summary = parsed
             runOnUiThread {
                 if (isFinishing || isDestroyed) {
                     notifyDesktopActionRejected(requestId)

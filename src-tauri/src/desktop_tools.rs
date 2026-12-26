@@ -1312,21 +1312,9 @@ pub fn classify_tool_risk(name: &str, args: &Value) -> DesktopToolRisk {
     | "desktop_screenshot"
     | "desktop_browser" => DesktopToolRisk::HighRisk,
     "desktop_send_file" => DesktopToolRisk::HighRisk,
-    "desktop_clipboard" => {
-      let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("read");
-      if matches!(action, "write" | "write_image") {
-        DesktopToolRisk::HighRisk
-      } else {
-        DesktopToolRisk::HighRisk
-      }
-    }
-    "desktop_file" => {
-      if args.get("action").and_then(|v| v.as_str()) == Some("write") {
-        DesktopToolRisk::HighRisk
-      } else {
-        DesktopToolRisk::ReadOnly
-      }
-    }
+    // Reading is as sensitive as writing: file contents and clipboard text go
+    // back to the chat page, so both always need the approval rules.
+    "desktop_clipboard" | "desktop_file" => DesktopToolRisk::HighRisk,
     "desktop_shell" => DesktopToolRisk::HighRisk,
     "desktop_mouse" | "desktop_keyboard" | "desktop_open" => DesktopToolRisk::Gui,
     _ => DesktopToolRisk::HighRisk,
@@ -3453,27 +3441,27 @@ mod tests {
   fn classify_risk_matches_safety_policy() {
     assert_eq!(
       classify_tool_risk("desktop_browser", &json!({"action": "fetch", "url": "https://example.com"})),
-      DesktopToolRisk::ReadOnly
+      DesktopToolRisk::HighRisk
     );
     assert_eq!(
       classify_tool_risk("desktop_ui_tree", &json!({})),
-      DesktopToolRisk::ReadOnly
+      DesktopToolRisk::HighRisk
     );
     assert_eq!(
       classify_tool_risk("desktop_screenshot", &json!({})),
-      DesktopToolRisk::ReadOnly
+      DesktopToolRisk::HighRisk
     );
     assert_eq!(
       classify_tool_risk("desktop_clipboard", &json!({"action": "read"})),
-      DesktopToolRisk::ReadOnly
+      DesktopToolRisk::HighRisk
     );
     assert_eq!(
       classify_tool_risk("desktop_clipboard", &json!({"action": "write"})),
-      DesktopToolRisk::Gui
+      DesktopToolRisk::HighRisk
     );
     assert_eq!(
       classify_tool_risk("desktop_clipboard", &json!({"action": "write_image"})),
-      DesktopToolRisk::Gui
+      DesktopToolRisk::HighRisk
     );
     assert_eq!(
       classify_tool_risk("desktop_mouse", &json!({"action": "click", "x": 100, "y": 200})),
@@ -3481,7 +3469,7 @@ mod tests {
     );
     assert_eq!(
       classify_tool_risk("desktop_file", &json!({"action": "read", "path": "/tmp/a"})),
-      DesktopToolRisk::ReadOnly
+      DesktopToolRisk::HighRisk
     );
     assert_eq!(
       classify_tool_risk("desktop_file", &json!({"action": "write", "path": "/tmp/a"})),
