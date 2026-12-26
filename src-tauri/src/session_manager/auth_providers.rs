@@ -6,7 +6,16 @@ const GEMINI_MOBILE_LOGIN_URL: &str =
 
 #[cfg(any(mobile, test))]
 const GEMINI_MOBILE_LOGIN_HOSTS: &[&str] =
-  &["google.com", "accounts.google.com.bd", "accounts.youtube.com"];
+  &["google.com", "google.com.bd", "accounts.youtube.com"];
+
+/// The two session cookie values, used only to notice that a new sign-in happened.
+#[cfg(any(mobile, test))]
+fn gemini_session_pair(header: &str) -> (Option<String>, Option<String>) {
+  (
+    crate::protocol_gemini::extract_cookie_value(header, "__Secure-1PSID"),
+    crate::protocol_gemini::extract_cookie_value(header, "__Secure-1PSIDTS"),
+  )
+}
 
 impl SessionManager {
   pub(super) async fn read_multi_host_cookie_header(
@@ -3415,6 +3424,20 @@ impl SessionManager {
             found
         };
 
+        // Sign in through the same route that later verifies and uses the session.
+        // A broken proxy is an error: never fall back to a direct connection.
+        let webview_proxy = proxy_url
+            .as_ref()
+            .map(crate::proxy_bridge::resolve_local_http_proxy)
+            .transpose()?
+            .map(|url| crate::platform::format_account_proxy(&url));
+        let baseline = gemini_session_pair(
+            &self
+                .read_multi_host_cookie_header(app, &key, Vec::new())
+                .await
+                .unwrap_or_default(),
+        );
+
         // The Android side drops any request older than the newest one it has
         // seen, so every attempt needs a fresh sequence (never 0).
         let mut seq = 0;
@@ -3429,7 +3452,7 @@ impl SessionManager {
                 auto_alias,
                 entry_url: GEMINI_MOBILE_LOGIN_URL.to_string(),
                 allowed_hosts: GEMINI_MOBILE_LOGIN_HOSTS.iter().map(|h| h.to_string()).collect(),
-                proxy_url: None,
+                proxy_url: webview_proxy.clone(),
                 timezone: None,
                 timezone_init_script: None,
                 desktop_bridge_script: None,
@@ -3453,6 +3476,7 @@ impl SessionManager {
         let app_task = app.clone();
         tauri::async_runtime::spawn(async move {
             let mut last_header = String::new();
+            let mut cleared = false;
             for round in 0u32..300 {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 // A newer switch or sign-in owns the view now.
@@ -3470,7 +3494,12 @@ impl SessionManager {
                     && (closed || header != last_header || round % 5 == 0)
                 {
                     last_header = header.clone();
-                    crate::protocol_gemini::clear_persisted_state(&profile_dir, &key.uuid);
+                    // Drop the old rotated token only once, and only after a new
+                    // sign-in. Otherwise a cancelled attempt would lose a good one.
+                    if !cleared && gemini_session_pair(&header) != baseline {
+                        crate::protocol_gemini::clear_persisted_state(&profile_dir, &key.uuid);
+                        cleared = true;
+                    }
                     let outcome = crate::protocol_gemini::resolve_session_info(
                         &profile_dir,
                         &key.uuid,
@@ -3554,5 +3583,13 @@ mod gemini_mobile_login_tests {
       .iter()
       .any(|h| host == *h || host.ends_with(&format!(".{h}"))));
     assert_eq!(url.scheme(), "https");
+  }
+
+  #[test]
+  fn session_pair_ignores_unrelated_cookies() {
+    let a = gemini_session_pair("__Secure-1PSID=a; __Secure-1PSIDTS=b; NID=1");
+    let b = gemini_session_pair("NID=2; __Secure-1PSID=a; __Secure-1PSIDTS=b");
+    assert_eq!(a, b);
+    assert_ne!(a, gemini_session_pair("__Secure-1PSID=a; __Secure-1PSIDTS=c"));
   }
 }

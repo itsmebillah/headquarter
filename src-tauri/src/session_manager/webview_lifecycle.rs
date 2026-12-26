@@ -3644,6 +3644,16 @@ impl SessionManager {
         view_instance_id,
         reason,
       } => {
+        // The sign-in view has no active slot: end its wait and show the reason.
+        if self.gemini_mobile_login_seq.compare_exchange(switch_seq, 0, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+          let snap = {
+            let mut locked = self.inner.lock().await;
+            locked.notice = Some(reason);
+            Self::snapshot_from_locked(&locked)
+          };
+          self.emit_snapshot(app, &snap);
+          return;
+        }
         let snap = {
           let mut locked = self.inner.lock().await;
           if self.current_seq.load(Ordering::SeqCst) != switch_seq {
