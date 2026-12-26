@@ -92,7 +92,7 @@ impl SessionManager {
     self.sync_visible_extra_view_ids(&locked);
     Self::apply_desktop_layout_locked(app, &locked);
     if !prewarm_errs.is_empty() {
-      return Err(prewarm_errs.join("；"));
+      return Err(prewarm_errs.join("; "));
     }
     Ok(())
   }
@@ -105,8 +105,8 @@ impl SessionManager {
     raw_provider: &str,
     raw_uuid: &str,
   ) -> Result<(), String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "Account UUID".to_string())?;
     let key = AccountKey { provider_id, uuid };
     let label_opt = {
       let locked = self.inner.lock().await;
@@ -385,12 +385,12 @@ impl SessionManager {
     app: &AppHandle,
     raw_provider: &str,
   ) -> Result<ManagerSnapshot, String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "".to_string())?;
     let homepage = {
       let locked = self.inner.lock().await;
       let _ = locked;
       resolve_provider(&provider_id)
-        .ok_or_else(|| "未找到对应的服务配置".to_string())?
+        .ok_or_else(|| "Configure".to_string())?
         .info
         .homepage_url
     };
@@ -414,8 +414,8 @@ impl SessionManager {
     raw_uuid: &str,
   ) -> Result<ManagerSnapshot, String> {
     let keep_provider =
-      ProviderId::parse(keep_provider_raw).ok_or_else(|| "无效的服务标识".to_string())?;
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+      ProviderId::parse(keep_provider_raw).ok_or_else(|| "".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "Account UUID".to_string())?;
 
     let mut locked = self.inner.lock().await;
     let mut kept_first = false;
@@ -448,8 +448,8 @@ impl SessionManager {
     raw_provider: &str,
     raw_uuid: &str,
   ) -> Result<ManagerSnapshot, String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "Account UUID".to_string())?;
     let key = AccountKey { provider_id, uuid };
     self.switch_account_internal(app, key, false).await
   }
@@ -870,7 +870,7 @@ impl SessionManager {
       let plan = {
         let mut locked = self.inner.lock().await;
         if !locked.conflicts.is_empty() {
-          return Err("存在 UUID 归属冲突，已停留在管理页".to_string());
+          return Err(" UUID , Manage".to_string());
         }
         if key.provider_id.is_external() {
           let ext_opt = locked
@@ -886,9 +886,9 @@ impl SessionManager {
             let tag = if key.provider_id.is_api() { "API" } else { "CLI" };
             format!("{tag} · {}", ext.name)
           } else if is_virtual_brain {
-            "内置大脑".to_string()
+            "Built-in Brain".to_string()
           } else {
-            return Err("未找到对应的 API / CLI 成员配置".to_string());
+            return Err(" API / CLI agentsConfigure".to_string());
           };
           locked.active_group_id = None;
           locked.cue_browser_waiting_uuid = None;
@@ -910,13 +910,13 @@ impl SessionManager {
           return Ok(Self::snapshot_from_locked(&locked));
         }
         let spec = resolve_provider(&key.provider_id)
-          .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+          .ok_or_else(|| "Configure".to_string())?;
         if !spec.info.enabled {
-          return Err(format!("{} 尚未开放应用内嵌", spec.info.name));
+          return Err(format!("{} ", spec.info.name));
         }
         if locked.store.pending_cleanup.contains(&key) {
           self.hide_foreground_slot(app, next_seq, &mut locked).await;
-          locked.notice = Some("该账号正在清理本地资料，请稍后重试或重新创建".to_string());
+          locked.notice = Some("Account, Retry".to_string());
           DesktopSwitchPlan::Abort(Self::snapshot_from_locked(&locked))
         } else {
           let Some(acc) = locked
@@ -927,7 +927,7 @@ impl SessionManager {
             .cloned()
           else {
             self.hide_foreground_slot(app, next_seq, &mut locked).await;
-            locked.notice = Some("账号归属核对失败，已回到管理页".to_string());
+            locked.notice = Some("AccountFailed, Manage".to_string());
             return Ok(Self::snapshot_from_locked(&locked));
           };
 
@@ -1044,7 +1044,7 @@ impl SessionManager {
               locked.store.last_committed = Some(key.clone());
               if let Err(err) = locked.persist_metadata() {
                 locked.store.last_committed = prev_last;
-                locked.notice = Some(format!("提交账号记录写盘失败: {err}"));
+                locked.notice = Some(format!("AccountFailed: {err}"));
                 DesktopSwitchPlan::Abort(Self::snapshot_from_locked(&locked))
               } else {
                 locked
@@ -1174,7 +1174,7 @@ impl SessionManager {
       let account_record = {
         let mut locked = self.inner.lock().await;
         if !locked.conflicts.is_empty() {
-          return Err("存在 UUID 归属冲突，已停留在管理页".to_string());
+          return Err(" UUID , Manage".to_string());
         }
         if key.provider_id.is_external() {
           let has_ext = locked
@@ -1186,7 +1186,7 @@ impl SessionManager {
             && crate::storage::is_local_brain_channel_key(&key)
             && !Self::resolve_local_brain_targets(&locked.store).is_empty();
           if !has_ext && !is_virtual_brain {
-            return Err("未找到对应的 API / CLI 成员配置".to_string());
+            return Err(" API / CLI agentsConfigure".to_string());
           }
           locked.active_group_id = None;
           locked.notice = None;
@@ -1201,13 +1201,13 @@ impl SessionManager {
           return Ok(Self::snapshot_from_locked(&locked));
         }
         let spec = resolve_provider(&key.provider_id)
-          .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+          .ok_or_else(|| "Configure".to_string())?;
         if !spec.info.enabled {
-          return Err(format!("{} 尚未开放应用内嵌", spec.info.name));
+          return Err(format!("{} ", spec.info.name));
         }
         if locked.store.pending_cleanup.contains(&key) {
           self.hide_foreground_slot(app, next_seq, &mut locked).await;
-          locked.notice = Some("该账号正在清理本地资料，请稍后重试或重新创建".to_string());
+          locked.notice = Some("Account, Retry".to_string());
           return Ok(Self::snapshot_from_locked(&locked));
         }
         let Some(acc) = locked
@@ -1218,7 +1218,7 @@ impl SessionManager {
           .cloned()
         else {
           self.hide_foreground_slot(app, next_seq, &mut locked).await;
-          locked.notice = Some("账号归属核对失败，已回到管理页".to_string());
+          locked.notice = Some("AccountFailed, Manage".to_string());
           return Ok(Self::snapshot_from_locked(&locked));
         };
         platform::parse_account_proxy(acc.proxy_url.as_deref().unwrap_or_default())?;
@@ -1276,7 +1276,7 @@ impl SessionManager {
       .path_segments()
       .and_then(|mut segments| segments.rfind(|s| !s.is_empty()))
       .filter(|s| !s.is_empty())
-      .unwrap_or("下载文件")
+      .unwrap_or("")
       .to_string()
   }
 
@@ -1305,7 +1305,7 @@ impl SessionManager {
         }
       })
       .collect();
-    let trimmed = cleaned.trim_matches([' ', '.']);
+    let trimmed = cleaned.trim_matches([' ','.']);
     if trimmed.is_empty() {
       "download".to_string()
     } else {
@@ -1464,9 +1464,9 @@ impl SessionManager {
   #[cfg(desktop)]
   pub(super) fn format_popup_title(url: &Url) -> String {
     match url.host_str() {
-      Some(host) if Self::is_probable_auth_popup_url(url) => format!("登录认证 · {host}"),
+      Some(host) if Self::is_probable_auth_popup_url(url) => format!("Sign In · {host}"),
       Some(host) => host.to_string(),
-      None => "新窗口".to_string(),
+      None => "".to_string(),
     }
   }
 
@@ -1535,7 +1535,7 @@ impl SessionManager {
               id: download_id,
               filename,
               status: "failed",
-              error: Some("下载未完成或已取消".to_string()),
+              error: Some("DoneCancel".to_string()),
             },
           );
         }
@@ -1606,7 +1606,7 @@ impl SessionManager {
           }} catch (_) {{
             return;
           }}
-          if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return;
+          if (!['http:','https:'].includes(url.protocol) || url.username || url.password) return;
           const host = url.hostname.toLowerCase();
           if (matches(host, 'accounts.google.com')) return;
           const captcha = (host === 'google.com' || host === 'www.google.com') && url.pathname.startsWith('/recaptcha');
@@ -1614,7 +1614,7 @@ impl SessionManager {
               (captcha || allowed.some(domain => domain === '*' || matches(host, domain)))) return;
           event.preventDefault();
           event.stopImmediatePropagation();
-          window.open(url.href, '_blank', 'noopener,noreferrer');
+          window.open(url.href, '_blank','noopener,noreferrer');
         }}
         window.addEventListener('click', openExternal, true);
         window.addEventListener('auxclick', openExternal, true);
@@ -2128,7 +2128,7 @@ impl SessionManager {
     alive_flag: &Arc<AtomicBool>,
     load_gen: &Arc<AtomicU64>,
   ) -> Result<(), String> {
-    let main_win = app.get_window("main").ok_or_else(|| "主窗口不存在".to_string())?;
+    let main_win = app.get_window("main").ok_or_else(|| "".to_string())?;
     let (init_pos, init_size) = Self::initial_hidden_child_rect(&main_win);
     let (proxy_url, timezone, provider_spec, desktop_bridge_js) = {
         let locked = self.inner.lock().await;
@@ -2136,13 +2136,13 @@ impl SessionManager {
           return Ok(());
         }
         let spec = resolve_provider(&key.provider_id)
-          .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+          .ok_or_else(|| "Configure".to_string())?;
         let account = locked
           .store
           .accounts
           .iter()
           .find(|account| account.provider_id == key.provider_id && account.uuid == key.uuid)
-          .ok_or_else(|| "账号不存在，已阻止加载".to_string())?;
+          .ok_or_else(|| "Account, ".to_string())?;
         let remote_hosts = Self::collect_online_remote_control_hosts(&locked);
         let os_label = if cfg!(target_os = "macos") {
           "macOS"
@@ -2187,14 +2187,14 @@ impl SessionManager {
     let webview = platform::create_windows_account_webview(
       &main_win, profile_dir, init_pos, init_size, || {
         if !alive_flag.load(Ordering::SeqCst) {
-          return Err("该账号页面已关闭".to_string());
+          return Err("AccountClose".to_string());
         }
         platform::with_windows_account_proxy(build(), proxy_url.as_ref(), &app.config().identifier)
       },
     ).await?;
     #[cfg(not(windows))]
     let webview = main_win.add_child(build(), init_pos, init_size)
-      .map_err(|error| format!("创建独立账号视图失败: {error}"))?;
+      .map_err(|error| format!("AccountFailed: {error}"))?;
 
     let (effective_zoom, keep_behind, keep_offscreen_win) = {
       let locked = self.inner.lock().await;
@@ -2242,17 +2242,17 @@ impl SessionManager {
         return Ok(());
       }
       let spec = resolve_provider(&key.provider_id)
-        .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+        .ok_or_else(|| "Configure".to_string())?;
       let pending_url = locked.pending_open_urls.remove(key);
       let account = locked
         .store
         .accounts
         .iter()
         .find(|account| account.provider_id == key.provider_id && account.uuid == key.uuid)
-        .ok_or_else(|| "账号不存在，已阻止加载".to_string())?;
+        .ok_or_else(|| "Account, ".to_string())?;
       let proxy_url = Self::resolve_account_effective_proxy(&locked.store, account)?;
       let timezone = account.timezone.clone();
-      let uuid = Uuid::parse_str(&key.uuid).map_err(|err| format!("非法 UUID: {err}"))?;
+      let uuid = Uuid::parse_str(&key.uuid).map_err(|err| format!(" UUID: {err}"))?;
       let profile_dir = locked.app_data_dir.join("profiles").join(&key.uuid);
       (proxy_url, timezone, uuid, profile_dir, pending_url.unwrap_or(spec.info.entry_url))
     };
@@ -2286,7 +2286,7 @@ impl SessionManager {
                 &app,
                 key,
                 view_instance_id,
-                "页面加载失败，请检查该账号的代理地址和连接",
+                "Failed, Account",
               )
               .await;
           });
@@ -2327,7 +2327,7 @@ impl SessionManager {
                 &app,
                 key,
                 view_instance_id,
-                "页面加载失败，请检查该账号的代理地址和连接",
+                "Failed, Account",
               )
               .await;
             }
@@ -2339,7 +2339,7 @@ impl SessionManager {
 
     let entry_url: Url = entry_url_str
       .parse()
-      .map_err(|err| format!("服务入口地址错误: {err}"))?;
+      .map_err(|err| format!(": {err}"))?;
     {
       let locked = self.inner.lock().await;
       if !Self::is_view_instance_valid(&locked, key, view_instance_id) {
@@ -2350,7 +2350,7 @@ impl SessionManager {
         return Ok(());
       }
     }
-    webview.navigate(entry_url.clone()).map_err(|err| format!("导航到服务入口失败: {err}"))?;
+    webview.navigate(entry_url.clone()).map_err(|err| format!("NavFailed: {err}"))?;
 
     {
       let mgr = Arc::clone(self);
@@ -2433,7 +2433,7 @@ impl SessionManager {
           &app,
           key,
           view_instance_id,
-          "页面加载超时，请检查该账号的代理地址和连接",
+          "Timeout, Account",
         )
         .await;
       });
@@ -2473,20 +2473,20 @@ impl SessionManager {
     view_instance_id: u64,
     is_cold_start: bool,
   ) -> Result<ManagerSnapshot, String> {
-    let parsed_uuid = Uuid::parse_str(&account.uuid).map_err(|e| format!("非法 UUID: {e}"))?;
+    let parsed_uuid = Uuid::parse_str(&account.uuid).map_err(|e| format!(" UUID: {e}"))?;
     let profile_dir = app_data_dir.join("profiles").join(&account.uuid);
 
     #[cfg(windows)]
     if is_cold_start && !profile_dir.exists() {
       let mut locked = self.inner.lock().await;
-      locked.notice = Some("上次已提交账号的 Windows WebView2 资料目录缺失，已停留在管理页".to_string());
+      locked.notice = Some("Account Windows WebView2 , Manage".to_string());
       return Ok(Self::snapshot_from_locked(&locked));
     }
     #[cfg(not(windows))]
     let _ = is_cold_start;
 
     #[cfg(windows)]
-    std::fs::create_dir_all(&profile_dir).map_err(|e| format!("创建资料目录失败: {e}"))?;
+    std::fs::create_dir_all(&profile_dir).map_err(|e| format!("Failed: {e}"))?;
 
     let webview_label = format!("account-{view_instance_id}");
     let alive_flag = Arc::new(AtomicBool::new(true));
@@ -2836,7 +2836,7 @@ impl SessionManager {
           locked.store.last_committed = prev_last;
           locked.active_slot = None;
           self.active_view_id.store(0, Ordering::SeqCst);
-          locked.notice = Some(format!("提交账号记录写盘失败，已回退管理页: {err}"));
+          locked.notice = Some(format!("AccountFailed, Manage: {err}"));
           Self::apply_desktop_layout_locked(app, &locked);
           (Some(Self::snapshot_from_locked(&locked)), false, None)
         } else {
@@ -2927,7 +2927,7 @@ impl SessionManager {
         return Ok(Some((entry.view_instance_id, entry.readiness.subscribe())));
       }
       if locked.store.pending_cleanup.contains(&key) {
-        return Err("账号资料正在清理".to_string());
+        return Err("Account".to_string());
       }
       if !allow_evict_for_group
         && !ignore_proxy_conflict
@@ -2948,7 +2948,7 @@ impl SessionManager {
       }
       if locked.warm_pool.len() >= max_warm {
         return if allow_evict_for_group {
-          Err("后台常驻窗口数已达上限，请减少当前群聊或活跃会话后重试".to_string())
+          Err("Limit, Group chatSessionRetry".to_string())
         } else {
           Ok(None)
         };
@@ -2956,11 +2956,11 @@ impl SessionManager {
       locked.app_data_dir.clone()
     };
 
-    let parsed_uuid = Uuid::parse_str(&account.uuid).map_err(|e| format!("非法 UUID: {e}"))?;
+    let parsed_uuid = Uuid::parse_str(&account.uuid).map_err(|e| format!(" UUID: {e}"))?;
     let profile_dir = app_data_dir.join("profiles").join(&account.uuid);
 
     #[cfg(windows)]
-    std::fs::create_dir_all(&profile_dir).map_err(|e| format!("创建资料目录失败: {e}"))?;
+    std::fs::create_dir_all(&profile_dir).map_err(|e| format!("Failed: {e}"))?;
 
     let view_instance_id = self.view_counter.fetch_add(1, Ordering::SeqCst);
     let webview_label = format!("account-{view_instance_id}");
@@ -3274,7 +3274,7 @@ impl SessionManager {
       Ok(c) => c,
       Err(err) => {
         let mut locked = self.inner.lock().await;
-        locked.notice = Some(format!("检测移动端 WebView 独立容器能力失败: {err}"));
+        locked.notice = Some(format!(" WebView Failed: {err}"));
         return Ok(Self::snapshot_from_locked(&locked));
       }
     };
@@ -3282,16 +3282,16 @@ impl SessionManager {
     if !caps.multi_profile_supported {
       let mut locked = self.inner.lock().await;
       #[cfg(target_os = "ios")]
-      let msg = "当前系统 WKWebView 不支持独立会话隔离（需 iOS 16+）";
+      let msg = " WKWebView Session( iOS 16+)";
       #[cfg(not(target_os = "ios"))]
-      let msg = "当前设备系统 WebView 不支持 MULTI_PROFILE 多资料隔离，请先更新 Android System WebView 后重试";
+      let msg = " WebView  MULTI_PROFILE , Update Android System WebView Retry";
       locked.notice = Some(msg.to_string());
       return Ok(Self::snapshot_from_locked(&locked));
     }
 
     if is_cold_start && !caps.profile_names.iter().any(|n| n == &account.uuid) {
       let mut locked = self.inner.lock().await;
-      locked.notice = Some("上次已提交账号的系统 Profile 已丢失，已停留在管理页".to_string());
+      locked.notice = Some("Account Profile , Manage".to_string());
       return Ok(Self::snapshot_from_locked(&locked));
     }
 
@@ -3306,7 +3306,7 @@ impl SessionManager {
         return Ok(Self::snapshot_from_locked(&locked));
       }
       let spec = resolve_provider(&account.provider_id)
-        .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+        .ok_or_else(|| "Configure".to_string())?;
       let proxy_result = Self::resolve_account_effective_proxy(&locked.store, &account)
         .and_then(|proxy| proxy.as_ref().map(crate::proxy_bridge::resolve_local_http_proxy).transpose());
       let resolved_mobile_proxy = match proxy_result {
@@ -3360,7 +3360,7 @@ impl SessionManager {
       let mut locked = self.inner.lock().await;
       if self.current_seq.load(Ordering::SeqCst) == expected_seq {
         locked.active_slot = None;
-        locked.notice = Some(format!("打开独立会话页面失败: {err}"));
+        locked.notice = Some(format!("OpenSessionFailed: {err}"));
       }
       return Ok(Self::snapshot_from_locked(&locked));
     }
@@ -3461,7 +3461,7 @@ impl SessionManager {
       {
         let mut locked = self.inner.lock().await;
         locked.hark_browser_waiting_uuid = Some(uuid.to_string());
-        locked.notice = Some("已在应用内打开 Google 授权弹窗，完成授权后将自动返回…".to_string());
+        locked.notice = Some("Open Google , DoneAutoBack...".to_string());
         let snap = Self::snapshot_from_locked(&locked);
         drop(locked);
         self.emit_snapshot(app, &snap);
@@ -3494,15 +3494,15 @@ impl SessionManager {
       let callback_url =
         platform::mobile::authenticate_web_session(app, &browser_url, "hark-desktop", false).await?;
       let mut payload = crate::protocol_hark::parse_hark_callback_url(&callback_url)
-        .ok_or_else(|| "Hark 授权回调缺少有效凭据".to_string())?;
+        .ok_or_else(|| "Hark ".to_string())?;
       if let Some(error) = payload.error.take() {
-        return Err(format!("Hark 授权失败: {error}"));
+        return Err(format!("Hark Failed: {error}"));
       }
       if payload.nonce.is_none() && payload.code.is_some() {
         payload.nonce = Some(nonce.clone());
       }
       if payload.nonce.as_deref() != Some(nonce.as_str()) {
-        return Err("Hark 登录回调校验失败，请重新登录".to_string());
+        return Err("Hark Sign InFailed, Sign In".to_string());
       }
       self.handle_hark_oauth_callback(app, payload).await;
       Ok(())
@@ -3529,7 +3529,7 @@ impl SessionManager {
       let snap = {
         let mut locked = self.inner.lock().await;
         locked.notice = Some(
-          "Google OAuth 按政策需使用系统浏览器，请使用邮箱/手机号登录，或在账号设置中通过「导入 Cookie」载入登录态"
+          "Google OAuth Browser, /Sign In, Account settings'Import Cookie'Sign-in"
             .to_string(),
         );
         Self::snapshot_from_locked(&locked)
@@ -3553,8 +3553,8 @@ impl SessionManager {
         None
       } else {
         locked.notice = Some(match open_res {
-          Ok(()) => "已在系统浏览器打开 Google 授权页；完成授权后本页连接器状态会自动同步（如回调页提示登录，请在系统浏览器登录同一 Muse 账号）".to_string(),
-          Err(err) => format!("拉起系统浏览器完成 Google 授权失败：{err}"),
+          Ok(()) => "BrowserOpen Google ; DoneStatusAutoSync(Sign In, BrowserSign In Muse Account)".to_string(),
+          Err(err) => format!("BrowserDone Google Failed: {err}"),
         });
         Some(Self::snapshot_from_locked(&locked))
       }
@@ -3870,7 +3870,7 @@ impl SessionManager {
         tauri::async_runtime::spawn(async move {
           let actions = crate::desktop_tools::parse_desktop_action_json(&raw_json);
           let (res_ok, host_label, summary_text) = if actions.is_empty() {
-            (false, "远程电脑".to_string(), "未解析到有效的 headquarter-desktop 指令".to_string())
+            (false, "Remote PC".to_string(), " headquarter-desktop ".to_string())
           } else {
             let (remote_hosts, webdav_cfg, local_dev_id, caller_name) = {
               let locked = mgr.inner.lock().await;
@@ -3880,7 +3880,7 @@ impl SessionManager {
                 .as_ref()
                 .filter(|s| s.switch_seq == switch_seq)
                 .and_then(|s| Self::resolve_member_alias_locked(&locked, &s.account_key))
-                .unwrap_or_else(|| "网页端助手".to_string());
+                .unwrap_or_else(|| "WebAssistant".to_string());
               (
                 hosts,
                 locked.store.settings.webdav.clone(),
@@ -3892,20 +3892,20 @@ impl SessionManager {
             if remote_hosts.is_empty() || local_dev_id.is_empty() {
               (
                 false,
-                "远程电脑".to_string(),
-                "当前没有在线且已开启远程控制的桌面端设备".to_string(),
+                "Remote PC".to_string(),
+                "".to_string(),
               )
             } else if let Err(err) =
               crate::extensions::verify_remote_control_sync_access(&app_e, &webdav_cfg.url).await
             {
-              (false, "远程电脑".to_string(), err)
+              (false, "Remote PC".to_string(), err)
             } else {
               let mut parts = Vec::new();
               let mut all_ok = true;
               let mut last_host = remote_hosts
                 .first()
                 .map(|h| h.1.clone())
-                .unwrap_or_else(|| "远程电脑".to_string());
+                .unwrap_or_else(|| "Remote PC".to_string());
 
               for act in actions {
                 if !approved_by_user
@@ -3915,7 +3915,7 @@ impl SessionManager {
                   )
                 {
                   all_ok = false;
-                  parts.push(format!("[{}] 需要用户先点击确认授权才可执行", act.tool));
+                  parts.push(format!("[{}] ", act.tool));
                   continue;
                 }
 
@@ -3924,13 +3924,13 @@ impl SessionManager {
                 else {
                   all_ok = false;
                   parts.push(format!(
-                    "[{}] 未找到匹配的在线电脑（可用：{}）",
+                    "[{}] (: {})",
                     act.tool,
                     remote_hosts
                       .iter()
                       .map(|h| format!("{}({})", h.1, h.2))
                       .collect::<Vec<_>>()
-                      .join("、")
+                      .join(", ")
                   ));
                   continue;
                 };
@@ -3970,18 +3970,18 @@ impl SessionManager {
                     }
                     let mut line = format!("[{target_dev_name} · {}]\n{clipped}", act.tool);
                     if let Some(fname) = remote_out.outbound_file_name {
-                      line.push_str(&format!("\n（文件 {} 已回传到同步服务）", fname));
+                      line.push_str(&format!("\n( {} Sync)", fname));
                     }
                     parts.push(line);
                   }
                   Ok(Err(_)) => {
                     all_ok = false;
-                    parts.push(format!("[{target_dev_name} · {}] 远程响应通道已关闭", act.tool));
+                    parts.push(format!("[{target_dev_name} · {}] Close", act.tool));
                   }
                   Err(_) => {
                     all_ok = false;
                     parts.push(format!(
-                      "[{target_dev_name} · {}] 等待远程电脑执行超时（120 秒）",
+                      "[{target_dev_name} · {}] Remote PCTimeout(120 )",
                       act.tool
                     ));
                   }
@@ -4066,7 +4066,7 @@ impl SessionManager {
       if let Err(err) = locked.persist_metadata() {
         locked.store.last_committed = prev_last;
         self.hide_foreground_slot(app, expected_seq, &mut locked).await;
-        locked.notice = Some(format!("提交账号记录写盘失败，已回退管理页: {err}"));
+        locked.notice = Some(format!("AccountFailed, Manage: {err}"));
         Some(Self::snapshot_from_locked(&locked))
       } else {
         if let Some(slot) = &mut locked.active_slot {
@@ -4114,9 +4114,9 @@ impl SessionManager {
         return;
       }
       locked.notice = Some(if opened {
-        "已在系统浏览器打开站点，登录后可在账号设置导入 Cookie"
+        "BrowserOpen, Sign InAccount settingsImport Cookie"
       } else {
-        "Google OAuth 按政策禁止内嵌 WebView，请使用邮箱、手机号登录，或点击账号设置使用「导入 Cookie」载入系统浏览器登录态"
+        "Google OAuth  WebView, , Sign In, Account settings'Import Cookie'BrowserSign-in"
       }.to_string());
       Self::snapshot_from_locked(&locked)
     };
@@ -4432,7 +4432,7 @@ impl SessionManager {
                   if !probe.display_name.is_empty() {
                     Some(probe.display_name)
                   } else if consecutive_auth_ticks >= 3 {
-                    Some("已登录账号".to_string())
+                    Some("Signed-in account".to_string())
                   } else {
                     None
                   }
@@ -4799,7 +4799,7 @@ impl SessionManager {
       .iter_mut()
       .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)?;
 
-    let revert_placeholder = target.auto_alias && target.alias == "已登录账号";
+    let revert_placeholder = target.auto_alias && target.alias == "Signed-in account";
     let store_changed = revert_placeholder
       || !(target.auth_state == AuthState::LoggedOut
         && target.quota_detail.is_none()
@@ -4815,7 +4815,7 @@ impl SessionManager {
     if store_changed {
       target.auth_state = AuthState::LoggedOut;
       if revert_placeholder {
-        target.alias = "待登录账号".to_string();
+        target.alias = "Sign InAccount".to_string();
       }
       target.quota_detail = None;
       target.quota_text = None;
@@ -5048,8 +5048,8 @@ impl SessionManager {
       } else if let Some(raw_soft) = soft_identity_opt {
         let cleaned = raw_soft.trim();
         if !cleaned.is_empty() && cleaned.len() <= 80 {
-          let should_apply_soft = target.alias == "待登录账号"
-            || (cleaned != "已登录账号" && target.alias != cleaned);
+          let should_apply_soft = target.alias == "Sign InAccount"
+            || (cleaned != "Signed-in account" && target.alias != cleaned);
           if should_apply_soft {
             target.alias = cleaned.to_string();
             alias_updated = Some(cleaned.to_string());
@@ -5099,9 +5099,9 @@ impl SessionManager {
     if let Some(qt) = quota_text_opt {
       let cleaned_qt = qt.trim();
       if !cleaned_qt.is_empty() && cleaned_qt.len() <= 60 {
-        let is_placeholder = cleaned_qt == "额度充足" || cleaned_qt == "正在同步额度…";
+        let is_placeholder = cleaned_qt == "" || cleaned_qt == "Sync...";
         let should_overwrite = match (&target.quota_text, is_placeholder) {
-          (Some(existing), true) if existing != "额度充足" && existing != "正在同步额度…" => false,
+          (Some(existing), true) if existing != "" && existing != "Sync..." => false,
           (Some(existing), _) if existing == cleaned_qt && target.quota_percent == quota_pct_opt => false,
           _ => true,
         };

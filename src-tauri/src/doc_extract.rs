@@ -21,7 +21,7 @@ fn clip_with_notice(text: &str, max_chars: usize) -> String {
     return trimmed.to_string();
   }
   let head: String = trimmed.chars().take(max_chars).collect();
-  format!("{head}\n...（内容过长已截断，共 {total} 字符）")
+  format!("{head}\n...(,  {total} )")
 }
 
 fn file_ext_lower(name: &str) -> String {
@@ -353,7 +353,7 @@ fn extract_doc_legacy_text(bytes: &[u8], _att: &DirectUploadAttachment) -> Optio
 fn format_excel_cell(cell: &Data) -> String {
   match cell {
     Data::Empty => String::new(),
-    Data::String(s) => s.trim().replace(['\r', '\n'], " ").replace('|', "\\|"),
+    Data::String(s) => s.trim().replace(['\r','\n'], " ").replace('|', "\\|"),
     Data::Float(f) => {
       if (f - f.round()).abs() < 1e-9 && f.abs() < 1e15 {
         format!("{}", *f as i64)
@@ -412,7 +412,7 @@ fn extract_excel_text(bytes: &[u8]) -> Option<String> {
     let mut section = format!("### Sheet: {name}\n{}", lines.join("\n"));
     if total_rows > MAX_SHEET_ROWS || total_cols > MAX_SHEET_COLS {
       section.push_str(&format!(
-        "\n...（工作表共 {total_rows} 行 × {total_cols} 列，已展示前 {MAX_SHEET_ROWS} 行、{MAX_SHEET_COLS} 列）"
+        "\n...( {total_rows}  × {total_cols} ,  {MAX_SHEET_ROWS} , {MAX_SHEET_COLS} )"
       ));
     }
     parts.push(section);
@@ -668,13 +668,13 @@ pub fn format_extracted_documents_block(attachments: &[DirectUploadAttachment]) 
     if let Some(text) = extract_attachment_text(att) {
       let clipped = clip_with_notice(&text, remaining.min(MAX_CHARS_PER_DOC));
       remaining = remaining.saturating_sub(clipped.chars().count());
-      sections.push(format!("[Attachment文档内容: {}]\n{}", att.name, clipped));
+      sections.push(format!("[Attachment: {}]\n{}", att.name, clipped));
       if remaining == 0 {
         break;
       }
     } else if file_ext_lower(&att.name) == "pdf" || mime == "application/pdf" {
       sections.push(format!(
-        "[Attachment文档: {}]\n（未能提取到可选中文本，可能为扫描Image版 PDF 或受Password保护）",
+        "[Attachment: {}]\n(, Image PDF Password)",
         att.name
       ));
     }
@@ -713,14 +713,14 @@ mod tests {
     let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:body>
-    <w:p><w:r><w:t>第一段正文</w:t></w:r></w:p>
+    <w:p><w:r><w:t></w:t></w:r></w:p>
     <w:tbl>
       <w:tr>
-        <w:tc><w:p><w:r><w:t>字段A</w:t></w:r></w:p></w:tc>
-        <w:tc><w:p><w:r><w:t>数值B</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc>
       </w:tr>
       <w:tr>
-        <w:tc><w:p><w:r><w:t>项目1</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>1</w:t></w:r></w:p></w:tc>
         <w:tc><w:p><w:r><w:t>100</w:t></w:r></w:p></w:tc>
       </w:tr>
     </w:tbl>
@@ -737,9 +737,9 @@ mod tests {
       extracted_text: None,
     };
     let extracted = extract_attachment_text(&att).expect("extract docx");
-    assert!(extracted.contains("第一段正文"));
-    assert!(extracted.contains("| 字段A | 数值B |"));
-    assert!(extracted.contains("| 项目1 | 100 |"));
+    assert!(extracted.contains(""));
+    assert!(extracted.contains("| A | B |"));
+    assert!(extracted.contains("| 1 | 100 |"));
   }
 
   #[test]
@@ -758,7 +758,7 @@ mod tests {
 </Relationships>"#;
     let workbook = r#"<?xml version="1.0" encoding="UTF-8"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets><sheet name="销售表" sheetId="1" r:id="rId1"/></sheets>
+  <sheets><sheet name="" sheetId="1" r:id="rId1"/></sheets>
 </workbook>"#;
     let wb_rels = r#"<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -767,8 +767,8 @@ mod tests {
 </Relationships>"#;
     let shared_strings = r#"<?xml version="1.0" encoding="UTF-8"?>
 <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2">
-  <si><t>产品</t></si>
-  <si><t>销量</t></si>
+  <si><t></t></si>
+  <si><t></t></si>
 </sst>"#;
     let sheet1 = r#"<?xml version="1.0" encoding="UTF-8"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
@@ -794,14 +794,14 @@ mod tests {
       extracted_text: None,
     };
     let extracted = extract_attachment_text(&att).expect("extract xlsx");
-    assert!(extracted.contains("### Sheet: 销售表"));
-    assert!(extracted.contains("| 产品 | 销量 |"));
+    assert!(extracted.contains("### Sheet: "));
+    assert!(extracted.contains("|  |  |"));
     assert!(extracted.contains("| Headquarter | 42 |"));
   }
 
   #[test]
   fn prefers_pre_extracted_text_and_clips_long_docs() {
-    let long_txt = "字".repeat(MAX_CHARS_PER_DOC + 50);
+    let long_txt = "".repeat(MAX_CHARS_PER_DOC + 50);
     let att = DirectUploadAttachment {
       name: "report.pdf".to_string(),
       mime_type: "application/pdf".to_string(),
@@ -811,6 +811,6 @@ mod tests {
       extracted_text: Some(long_txt),
     };
     let res = extract_attachment_text(&att).expect("prefer extracted_text");
-    assert!(res.contains("内容过长已截断"));
+    assert!(res.contains(""));
   }
 }

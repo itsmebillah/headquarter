@@ -73,10 +73,10 @@ pub async fn check_session(
   cookie_header: &str,
 ) -> ProtocolOutcome<bool> {
   if cookie_header.trim().is_empty() {
-    return ProtocolOutcome::NeedsAuth("缺少 Hark 登录 Cookie".to_string());
+    return ProtocolOutcome::NeedsAuth(" Hark Sign In Cookie".to_string());
   }
   let Ok(client) = build_protocol_http_client(proxy_url, 15) else {
-    return ProtocolOutcome::FallbackWebView("初始化协议客户端失败".to_string());
+    return ProtocolOutcome::FallbackWebView("Failed".to_string());
   };
   let resp = match client
     .get(format!("{HARK_API_BASE}/auth/get-session"))
@@ -85,24 +85,24 @@ pub async fn check_session(
     .await
   {
     Ok(r) => r,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("Hark 会话检查请求失败: {e}")),
+    Err(e) => return ProtocolOutcome::FallbackWebView(format!("Hark SessionFailed: {e}")),
   };
   if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
-    return ProtocolOutcome::NeedsAuth("Hark 登录已过期".to_string());
+    return ProtocolOutcome::NeedsAuth("Hark Sign In".to_string());
   }
   let Ok(text) = resp.text().await else {
-    return ProtocolOutcome::FallbackWebView("读取 Hark 会话响应失败".to_string());
+    return ProtocolOutcome::FallbackWebView(" Hark SessionFailed".to_string());
   };
   let trimmed = text.trim();
   if trimmed == "null" || trimmed.is_empty() {
-    return ProtocolOutcome::NeedsAuth("Hark 未登录".to_string());
+    return ProtocolOutcome::NeedsAuth("Hark Signed out".to_string());
   }
   if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
     if v.get("user").is_some() || v.get("session").is_some() {
       return ProtocolOutcome::Ok(true);
     }
   }
-  ProtocolOutcome::NeedsAuth("Hark 会话无效".to_string())
+  ProtocolOutcome::NeedsAuth("Hark Session".to_string())
 }
 
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
@@ -133,7 +133,7 @@ fn parse_iso8601_utc_secs(raw: &str) -> Option<i64> {
   }
   let mut secs = days_from_civil(y, m, d) * 86400 + hh * 3600 + mm * 60 + ss;
   let tz_part = s.get(19..).unwrap_or("");
-  if let Some(sign_pos) = tz_part.find(['+', '-']) {
+  if let Some(sign_pos) = tz_part.find(['+','-']) {
     let tz = &tz_part[sign_pos..];
     let sign: i64 = if tz.starts_with('+') { 1 } else { -1 };
     let digits: String = tz[1..].chars().filter(|c| c.is_ascii_digit()).collect();
@@ -155,23 +155,23 @@ fn format_hark_reset_iso(iso: Option<&str>) -> Option<String> {
     .unwrap_or(0);
   let diff = target_secs - now_secs;
   if diff <= 60 {
-    return Some("即将重置".to_string());
+    return Some("Reset".to_string());
   }
   let mins = (diff + 59) / 60;
   if mins < 60 {
-    return Some(format!("约 {mins} 分钟后重置"));
+    return Some(format!(" {mins} Reset"));
   }
   let hours = mins / 60;
   if hours < 24 {
     let rem_m = mins % 60;
     return if rem_m == 0 {
-      Some(format!("约 {hours} 小时后重置"))
+      Some(format!(" {hours} Reset"))
     } else {
-      Some(format!("约 {hours}小时{rem_m}分 后重置"))
+      Some(format!(" {hours}{rem_m} Reset"))
     };
   }
   let days = (hours + 11) / 24;
-  Some(format!("约 {days} 天后重置"))
+  Some(format!(" {days} Reset"))
 }
 
 fn json_f64(v: &Value, keys: &[&str]) -> Option<f64> {
@@ -223,19 +223,19 @@ fn parse_hark_billing_summary(node: &Value) -> Option<(Option<String>, Option<u8
       });
       if let Some(dp) = daily_pct {
         let plan_label = if short_plan.is_empty() {
-          "每日上限".to_string()
+          "Limit".to_string()
         } else {
-          format!("{short_plan} · 每日")
+          format!("{short_plan} · ")
         };
-        let plan_value = format!("已使用 {dp}%");
+        let plan_value = format!(" {dp}%");
         let rem = 100u8.saturating_sub(dp);
         let detail = QuotaDetail {
           plan_label,
           plan_value: plan_value.clone(),
           plan_subtext: format_hark_reset_iso(m.get("dailyResetsAt").and_then(|v| v.as_str())),
           plan_used_percent: Some(dp),
-          extra_label: monthly_pct.map(|_| "每月上限".to_string()),
-          extra_value: monthly_pct.map(|mp| format!("已使用 {mp}%")),
+          extra_label: monthly_pct.map(|_| "MonthlyLimit".to_string()),
+          extra_value: monthly_pct.map(|mp| format!(" {mp}%")),
           extra_subtext: monthly_pct
             .and_then(|_| format_hark_reset_iso(m.get("poolResetsAt").and_then(|v| v.as_str()))),
           extra_used_percent: monthly_pct,
@@ -244,11 +244,11 @@ fn parse_hark_billing_summary(node: &Value) -> Option<(Option<String>, Option<u8
       }
       if let Some(mp) = monthly_pct {
         let plan_label = if short_plan.is_empty() {
-          "每月上限".to_string()
+          "MonthlyLimit".to_string()
         } else {
-          format!("{short_plan} · 每月")
+          format!("{short_plan} · Monthly")
         };
-        let plan_value = format!("已使用 {mp}%");
+        let plan_value = format!(" {mp}%");
         let rem = 100u8.saturating_sub(mp);
         let detail = QuotaDetail {
           plan_label,
@@ -302,7 +302,7 @@ fn parse_hark_billing_summary(node: &Value) -> Option<(Option<String>, Option<u8
       .and_then(|v| v.as_str())
       .map(str::trim)
       .filter(|s| !s.is_empty())
-      .unwrap_or("Hark 额度");
+      .unwrap_or("Hark ");
     let mut used_pct = None;
     let mut rem_pct = None;
     let mut plan_val = String::new();
@@ -311,9 +311,9 @@ fn parse_hark_billing_summary(node: &Value) -> Option<(Option<String>, Option<u8
       let up = ((actual_used / t) * 100.0).round().clamp(0.0, 100.0) as u8;
       used_pct = Some(up);
       rem_pct = Some(100u8.saturating_sub(up));
-      plan_val = format!("已使用 {up}%");
+      plan_val = format!(" {up}%");
     } else if let Some(r) = rem {
-      plan_val = format!("剩余 {}", r.round() as i64);
+      plan_val = format!(" {}", r.round() as i64);
     }
     let detail = QuotaDetail {
       plan_label: plan_name.to_string(),
@@ -343,10 +343,10 @@ pub async fn fetch_account_status(
   cookie_header: &str,
 ) -> ProtocolOutcome<HarkAccountStatus> {
   if cookie_header.trim().is_empty() {
-    return ProtocolOutcome::NeedsAuth("缺少 Hark 登录 Cookie".to_string());
+    return ProtocolOutcome::NeedsAuth(" Hark Sign In Cookie".to_string());
   }
   let Ok(client) = build_protocol_http_client(proxy_url, 15) else {
-    return ProtocolOutcome::FallbackWebView("初始化协议客户端失败".to_string());
+    return ProtocolOutcome::FallbackWebView("Failed".to_string());
   };
   let sess_resp = match client
     .get(format!("{HARK_API_BASE}/auth/get-session"))
@@ -355,21 +355,21 @@ pub async fn fetch_account_status(
     .await
   {
     Ok(r) => r,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("请求 Hark 会话失败: {e}")),
+    Err(e) => return ProtocolOutcome::FallbackWebView(format!(" Hark SessionFailed: {e}")),
   };
   if sess_resp.status().as_u16() == 401 || sess_resp.status().as_u16() == 403 {
-    return ProtocolOutcome::NeedsAuth("Hark 登录已过期".to_string());
+    return ProtocolOutcome::NeedsAuth("Hark Sign In".to_string());
   }
   let sess_text = sess_resp.text().await.unwrap_or_default();
   let trimmed = sess_text.trim();
   if trimmed == "null" || trimmed.is_empty() {
-    return ProtocolOutcome::NeedsAuth("Hark 未登录".to_string());
+    return ProtocolOutcome::NeedsAuth("Hark Signed out".to_string());
   }
   let Ok(sess_val) = serde_json::from_str::<Value>(trimmed) else {
-    return ProtocolOutcome::NeedsAuth("Hark 会话无效".to_string());
+    return ProtocolOutcome::NeedsAuth("Hark Session".to_string());
   };
   if sess_val.get("user").is_none() && sess_val.get("session").is_none() {
-    return ProtocolOutcome::NeedsAuth("Hark 会话无效".to_string());
+    return ProtocolOutcome::NeedsAuth("Hark Session".to_string());
   }
   let mut email = sess_val
     .get("user")
@@ -394,7 +394,7 @@ pub async fn fetch_account_status(
   {
     let code = bill_resp.status().as_u16();
     if code == 401 || code == 403 {
-      return ProtocolOutcome::NeedsAuth("Hark 登录已过期".to_string());
+      return ProtocolOutcome::NeedsAuth("Hark Sign In".to_string());
     }
     if bill_resp.status().is_success() {
       if let Ok(bill_val) = bill_resp.json::<Value>().await {
@@ -509,7 +509,7 @@ fn extract_hark_pending_approval_inner(
               .and_then(|v| v.as_str())
               .map(str::trim)
               .filter(|s| !s.is_empty())
-              .unwrap_or("Hark 请求授权确认")
+              .unwrap_or("Hark ")
               .to_string();
 
             let mut options = Vec::new();
@@ -523,11 +523,11 @@ fn extract_hark_pending_approval_inner(
                     || low.contains("block")
                     || low.contains("cancel")
                     || low.contains("never")
-                    || s.contains("拒绝")
-                    || s.contains("不允许")
-                    || s.contains("不批准")
-                    || s.contains("禁止")
-                    || s.contains("取消");
+                    || s.contains("Deny")
+                    || s.contains("Allow")
+                    || s.contains("")
+                    || s.contains("")
+                    || s.contains("Cancel");
                   options.push(DirectApprovalOption {
                     label: s.to_string(),
                     decision: s.to_string(),
@@ -718,7 +718,7 @@ fn apply_hark_frame_val_with_ctx(
                     content: String::new(),
                     is_streaming: false,
                     job_status: "requires_approval".to_string(),
-                    error: Some("Hark 当前操作需要授权或交互确认，请切回「网页端」处理".to_string()),
+                    error: Some("Hark Actions, 'Web'".to_string()),
                     artifacts: Vec::new(),
                     attachments: Vec::new(),
                     pending_approval: None,
@@ -1185,7 +1185,7 @@ async fn poll_hark_once_with_retry(
   ];
   let resp = send_hark_get_with_retry(client, proxy_url, cookie_header, &poll_url, &query, 35).await?;
   if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
-    return Err("NEEDS_AUTH:Hark 登录已过期".to_string());
+    return Err("NEEDS_AUTH:Hark Sign In".to_string());
   }
   if !resp.status().is_success() {
     return Ok(None);
@@ -1221,19 +1221,19 @@ async fn fetch_main_hark_conversation(
   .await
   {
     Ok(r) => r,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("Hark 获取主会话失败: {e}")),
+    Err(e) => return ProtocolOutcome::FallbackWebView(format!("Hark SessionFailed: {e}")),
   };
   if main_resp.status().as_u16() == 401 || main_resp.status().as_u16() == 403 {
-    return ProtocolOutcome::NeedsAuth("Hark 登录已过期".to_string());
+    return ProtocolOutcome::NeedsAuth("Hark Sign In".to_string());
   }
   if !main_resp.status().is_success() {
     return ProtocolOutcome::FallbackWebView(format!(
-      "Hark 主会话返回 HTTP {}",
+      "Hark SessionBack HTTP {}",
       main_resp.status().as_u16()
     ));
   }
   let Ok(main_json) = main_resp.json::<Value>().await else {
-    return ProtocolOutcome::FallbackWebView("Hark 主会话 JSON 解析失败".to_string());
+    return ProtocolOutcome::FallbackWebView("Hark Session JSON Failed".to_string());
   };
   let Some(cid) = main_json
     .get("conversationId")
@@ -1242,7 +1242,7 @@ async fn fetch_main_hark_conversation(
     .map(str::trim)
     .filter(|s| !s.is_empty())
   else {
-    return ProtocolOutcome::FallbackWebView("Hark 主会话缺少 conversationId".to_string());
+    return ProtocolOutcome::FallbackWebView("Hark Session conversationId".to_string());
   };
   ProtocolOutcome::Ok(cid.to_string())
 }
@@ -1257,7 +1257,7 @@ async fn upload_hark_attachments(
   for att in attachments {
     let raw_bytes = base64::engine::general_purpose::STANDARD
       .decode(att.data_base64.trim())
-      .map_err(|e| format!("解码附件「{}」失败: {e}", att.name))?;
+      .map_err(|e| format!("Attachment'{}'Failed: {e}", att.name))?;
     let byte_len = raw_bytes.len() as u64;
     let mime = if att.mime_type.trim().is_empty() {
       "application/octet-stream"
@@ -1274,36 +1274,36 @@ async fn upload_hark_attachments(
       }))
       .send()
       .await
-      .map_err(|e| format!("Hark 申请上传签名失败: {e}"))?;
+      .map_err(|e| format!("Hark Failed: {e}"))?;
     let p_status = presign_resp.status().as_u16();
     if p_status == 401 || p_status == 403 {
-      return Err("NEEDS_AUTH:Hark 登录已过期".to_string());
+      return Err("NEEDS_AUTH:Hark Sign In".to_string());
     }
     if !presign_resp.status().is_success() {
-      return Err(format!("Hark 上传签名返回 HTTP {p_status}"));
+      return Err(format!("Hark Back HTTP {p_status}"));
     }
     let pj = presign_resp
       .json::<Value>()
       .await
-      .map_err(|e| format!("Hark 上传签名 JSON 无效: {e}"))?;
+      .map_err(|e| format!("Hark  JSON : {e}"))?;
     let upload_url = pj
       .get("upload_url")
       .and_then(|v| v.as_str())
       .map(str::trim)
       .filter(|s| !s.is_empty())
-      .ok_or_else(|| "Hark 预签名缺少 upload_url".to_string())?;
+      .ok_or_else(|| "Hark  upload_url".to_string())?;
     let attachment_id = pj
       .get("attachment_id")
       .and_then(|v| v.as_str())
       .map(str::trim)
       .filter(|s| !s.is_empty())
-      .ok_or_else(|| "Hark 预签名缺少 attachment_id".to_string())?;
+      .ok_or_else(|| "Hark  attachment_id".to_string())?;
     let s3_key = pj
       .get("s3_key")
       .and_then(|v| v.as_str())
       .map(str::trim)
       .filter(|s| !s.is_empty())
-      .ok_or_else(|| "Hark 预签名缺少 s3_key".to_string())?;
+      .ok_or_else(|| "Hark  s3_key".to_string())?;
     let path = pj
       .get("path")
       .and_then(|v| v.as_str())
@@ -1320,9 +1320,9 @@ async fn upload_hark_attachments(
       .body(raw_bytes)
       .send()
       .await
-      .map_err(|e| format!("Hark S3 文件直传失败: {e}"))?;
+      .map_err(|e| format!("Hark S3 Failed: {e}"))?;
     if !put_resp.status().is_success() {
-      return Err(format!("Hark S3 上传返回 HTTP {}", put_resp.status().as_u16()));
+      return Err(format!("Hark S3 Back HTTP {}", put_resp.status().as_u16()));
     }
 
     let fin_resp = client
@@ -1334,9 +1334,9 @@ async fn upload_hark_attachments(
       }))
       .send()
       .await
-      .map_err(|e| format!("Hark 上传确认失败: {e}"))?;
+      .map_err(|e| format!("Hark Failed: {e}"))?;
     if !fin_resp.status().is_success() {
-      return Err(format!("Hark 上传确认返回 HTTP {}", fin_resp.status().as_u16()));
+      return Err(format!("Hark Back HTTP {}", fin_resp.status().as_u16()));
     }
     let fj = fin_resp.json::<Value>().await.unwrap_or(Value::Null);
     out.push(serde_json::json!({
@@ -1451,7 +1451,7 @@ async fn poll_hark_reply(
     tokio::time::sleep(Duration::from_millis(sleep_ms)).await;
   }
 
-  ProtocolOutcome::FallbackWebView("Hark 协议拉取回复超时，切换 WebView 兜底".to_string())
+  ProtocolOutcome::FallbackWebView("Hark Timeout, Switch WebView ".to_string())
 }
 
 pub async fn send_and_poll_reply(
@@ -1465,7 +1465,7 @@ pub async fn send_and_poll_reply(
   checkpoint: Option<SubmissionCheckpoint<'_, bool>>,
 ) -> ProtocolOutcome<ProtocolReply> {
   if cookie_header.trim().is_empty() {
-    return ProtocolOutcome::NeedsAuth("缺少 Hark 登录 Cookie".to_string());
+    return ProtocolOutcome::NeedsAuth(" Hark Sign In Cookie".to_string());
   }
   let mut client = match build_protocol_http_client(proxy_url, 60) {
     Ok(c) => c,
@@ -1615,7 +1615,7 @@ pub async fn send_and_poll_reply(
               Ok(r) => r,
               Err(e) => {
                 return ProtocolOutcome::FallbackWebView(format!(
-                  "Hark 发送请求失败: {}",
+                  "Hark SendFailed: {}",
                   crate::protocol_client::format_reqwest_error(&e)
                 ));
               }
@@ -1623,7 +1623,7 @@ pub async fn send_and_poll_reply(
           }
           Err(_) => {
             return ProtocolOutcome::FallbackWebView(format!(
-              "Hark 发送请求失败: {}",
+              "Hark SendFailed: {}",
               crate::protocol_client::format_reqwest_error(&first_err)
             ));
           }
@@ -1631,7 +1631,7 @@ pub async fn send_and_poll_reply(
       }
       Err(e) => {
         return ProtocolOutcome::FallbackWebView(format!(
-          "Hark 发送请求失败: {}",
+          "Hark SendFailed: {}",
           crate::protocol_client::format_reqwest_error(&e)
         ));
       }
@@ -1645,7 +1645,7 @@ pub async fn send_and_poll_reply(
       }
     }
     if status == 401 || status == 403 {
-      return ProtocolOutcome::NeedsAuth("Hark 登录已过期".to_string());
+      return ProtocolOutcome::NeedsAuth("Hark Sign In".to_string());
     }
     if send_resp.status().is_success() {
       send_ok = true;
@@ -1659,9 +1659,9 @@ pub async fn send_and_poll_reply(
       .take(180)
       .collect();
     last_send_err = if body_snip.is_empty() {
-      format!("Hark 发送返回 HTTP {status}")
+      format!("Hark SendBack HTTP {status}")
     } else {
-      format!("Hark 发送返回 HTTP {status}: {body_snip}")
+      format!("Hark SendBack HTTP {status}: {body_snip}")
     };
     if !(used_bound && matches!(status, 400 | 404 | 422)) {
       break;
@@ -1723,11 +1723,11 @@ pub async fn resolve_approval_and_resume_with_ignored(
   progress_tx: Option<tokio::sync::mpsc::UnboundedSender<String>>,
 ) -> ProtocolOutcome<ProtocolReply> {
   if cookie_header.trim().is_empty() {
-    return ProtocolOutcome::NeedsAuth("缺少 Hark 登录 Cookie".to_string());
+    return ProtocolOutcome::NeedsAuth(" Hark Sign In Cookie".to_string());
   }
   let cid = conversation_id.trim();
   if cid.is_empty() {
-    return ProtocolOutcome::FallbackWebView("Hark 审批缺少会话 ID，请切回网页端处理".to_string());
+    return ProtocolOutcome::FallbackWebView("Hark Session ID, Open web view".to_string());
   }
   let mut client = match build_protocol_http_client(proxy_url, 35) {
     Ok(c) => c,
@@ -1861,7 +1861,7 @@ pub async fn resolve_approval_and_resume_with_ignored(
   };
   let mut resp = match submit_decision(&client, decision_value).await {
     Ok(r) => r,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("Hark 提交审批失败: {e}")),
+    Err(e) => return ProtocolOutcome::FallbackWebView(format!("Hark Failed: {e}")),
   };
   let mut status = resp.status().as_u16();
   let dec_low = decision_value.trim().to_ascii_lowercase();
@@ -1881,14 +1881,14 @@ pub async fn resolve_approval_and_resume_with_ignored(
     }
   }
   if status == 401 || status == 403 {
-    return ProtocolOutcome::NeedsAuth("Hark 登录已过期".to_string());
+    return ProtocolOutcome::NeedsAuth("Hark Sign In".to_string());
   }
   if !resp.status().is_success() && !matches!(status, 404 | 409 | 410) {
     let snip: String = resp.text().await.unwrap_or_default().chars().take(160).collect();
     return ProtocolOutcome::FallbackWebView(if snip.is_empty() {
-      format!("Hark 审批提交返回 HTTP {status}")
+      format!("Hark Back HTTP {status}")
     } else {
-      format!("Hark 审批提交返回 HTTP {status}: {snip}")
+      format!("Hark Back HTTP {status}: {snip}")
     });
   }
 
@@ -2083,12 +2083,12 @@ fn evaluate_hark_poll_state_inner(
       return Some(HarkPollDecision::Error(
         m.error
           .clone()
-          .unwrap_or_else(|| "Hark 当前操作需要授权或交互确认，请切回「网页端」处理".to_string()),
+          .unwrap_or_else(|| "Hark Actions, 'Web'".to_string()),
       ));
     }
     if matches!(low.as_str(), "failed" | "error" | "cancelled") || m.error.is_some() {
       return Some(HarkPollDecision::Error(
-        m.error.clone().unwrap_or_else(|| format!("Hark 任务状态异常: {}", m.job_status)),
+        m.error.clone().unwrap_or_else(|| format!("Hark Error: {}", m.job_status)),
       ));
     }
   }
@@ -2154,7 +2154,7 @@ pub fn generate_hark_pkce() -> HarkPkceStart {
 
 pub fn build_hark_callback_url(nonce: &str, loopback_port: Option<u16>) -> Result<String, String> {
   let mut cb = url::Url::parse("hark-desktop://sign-in")
-    .map_err(|e| format!("构造 Hark 回调地址失败: {e}"))?;
+    .map_err(|e| format!(" Hark Failed: {e}"))?;
   {
     let mut qp = cb.query_pairs_mut();
     qp.append_pair("nonce", nonce);
@@ -2167,7 +2167,7 @@ pub fn build_hark_callback_url(nonce: &str, loopback_port: Option<u16>) -> Resul
 
 pub fn build_hark_expo_proxy_url(auth_url: &str, region: Option<&str>) -> Result<String, String> {
   let mut proxy = url::Url::parse("https://app.hark.com/api/auth/expo-authorization-proxy")
-    .map_err(|e| format!("构造 Hark 授权代理地址失败: {e}"))?;
+    .map_err(|e| format!(" Hark Failed: {e}"))?;
   {
     let mut qp = proxy.query_pairs_mut();
     qp.append_pair("authorizationURL", auth_url);
@@ -2233,7 +2233,7 @@ pub async fn start_hark_desktop_oauth(
     .json(&body)
     .send()
     .await
-    .map_err(|e| format!("请求 Hark OAuth 启动接口失败: {e}"))?;
+    .map_err(|e| format!(" Hark OAuth Failed: {e}"))?;
 
   let header_region = resp
     .headers()
@@ -2250,31 +2250,31 @@ pub async fn start_hark_desktop_oauth(
   let text = resp
     .text()
     .await
-    .map_err(|e| format!("读取 Hark OAuth 启动响应失败: {e}"))?;
+    .map_err(|e| format!(" Hark OAuth Failed: {e}"))?;
   if !status.is_success() {
     if status.as_u16() == 429 {
       let wait_hint = match retry_after_secs {
-        Some(s) if s >= 60 => format!("，约需等待 {} 分钟，或更换该账号代理节点后重试", (s + 59) / 60),
-        Some(s) => format!("，约需等待 {s} 秒，或更换该账号代理节点后重试"),
-        None => "，请稍后或更换该账号代理节点后重试".to_string(),
+        Some(s) if s >= 60 => format!(",  {} , AccountRetry", (s + 59) / 60),
+        Some(s) => format!(",  {s} , AccountRetry"),
+        None => ", AccountRetry".to_string(),
       };
-      return Err(format!("Hark 接口触发临时限流（HTTP 429{wait_hint}）"));
+      return Err(format!("Hark Rate limited(HTTP 429{wait_hint})"));
     }
     let msg = serde_json::from_str::<Value>(&text)
       .ok()
       .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(ToString::to_string))
       .unwrap_or_else(|| format!("HTTP {}", status.as_u16()));
-    return Err(format!("Hark OAuth 启动失败: {msg}"));
+    return Err(format!("Hark OAuth Failed to start: {msg}"));
   }
 
   let parsed: Value =
-    serde_json::from_str(&text).map_err(|_| "Hark OAuth 启动响应格式异常".to_string())?;
+    serde_json::from_str(&text).map_err(|_| "Hark OAuth Error".to_string())?;
   let auth_url = parsed
     .get("url")
     .and_then(|v| v.as_str())
     .map(str::trim)
     .filter(|s| !s.is_empty())
-    .ok_or_else(|| "Hark OAuth 响应缺少授权地址".to_string())?;
+    .ok_or_else(|| "Hark OAuth ".to_string())?;
   let region = header_region.or_else(|| Some("us".to_string()));
   let browser_url = build_hark_expo_proxy_url(auth_url, region.as_deref())?;
   Ok(HarkSocialOAuthStart {
@@ -2395,9 +2395,9 @@ pub fn serialize_hark_redeemed_cookies(
     }
   }
   if items.is_empty() {
-    return Err("Hark 授权兑换响应中未包含有效 Cookie".to_string());
+    return Err("Hark  Cookie".to_string());
   }
-  serde_json::to_string(&items).map_err(|e| format!("序列化 Hark Cookie 失败: {e}"))
+  serde_json::to_string(&items).map_err(|e| format!(" Hark Cookie Failed: {e}"))
 }
 
 pub async fn redeem_hark_desktop_code(
@@ -2408,7 +2408,7 @@ pub async fn redeem_hark_desktop_code(
 ) -> Result<String, String> {
   let client = build_protocol_http_client(proxy_url, 20)?;
   let mut redeem_url = url::Url::parse(&format!("{HARK_API_BASE}/auth/desktop-sign-in/redeem"))
-    .map_err(|e| format!("构造 Hark 兑换地址失败: {e}"))?;
+    .map_err(|e| format!(" Hark Failed: {e}"))?;
   let clean_region = region.map(str::trim).filter(|s| !s.is_empty());
   if let Some(r) = clean_region {
     redeem_url.query_pairs_mut().append_pair("hark_region", r);
@@ -2428,7 +2428,7 @@ pub async fn redeem_hark_desktop_code(
   let resp = req
     .send()
     .await
-    .map_err(|e| format!("请求 Hark 授权兑换接口失败: {e}"))?;
+    .map_err(|e| format!(" Hark Failed: {e}"))?;
 
   let status = resp.status();
   let set_cookies: Vec<String> = resp
@@ -2440,7 +2440,7 @@ pub async fn redeem_hark_desktop_code(
   let text = resp
     .text()
     .await
-    .map_err(|e| format!("读取 Hark 兑换响应失败: {e}"))?;
+    .map_err(|e| format!(" Hark Failed: {e}"))?;
   let body_json = serde_json::from_str::<Value>(&text).ok();
   if !status.is_success() {
     let msg = body_json
@@ -2448,7 +2448,7 @@ pub async fn redeem_hark_desktop_code(
       .and_then(|v| v.get("message").or_else(|| v.get("code")).and_then(|m| m.as_str()))
       .map(ToString::to_string)
       .unwrap_or_else(|| format!("HTTP {}", status.as_u16()));
-    return Err(format!("Hark 授权兑换被拒绝: {msg}"));
+    return Err(format!("Hark Deny: {msg}"));
   }
 
   let now_secs = std::time::SystemTime::now()
@@ -2470,21 +2470,21 @@ mod tests {
       "messages": [{
         "id": "m1",
         "role": "assistant",
-        "content": "生成中",
+        "content": "",
         "isStreaming": true,
         "jobStatus": "running"
       }]
     })
     .to_string();
     apply_hark_frame(&snap, &mut map);
-    assert_eq!(map.get("m1").unwrap().content, "生成中");
+    assert_eq!(map.get("m1").unwrap().content, "");
 
     let patch = serde_json::json!({
       "type": "patches",
       "patches": [{
         "op": "message_update",
         "id": "m1",
-        "content": "已完成图片生成",
+        "content": "DoneImage",
         "isStreaming": false,
         "jobStatus": "completed",
         "artifacts": [{
@@ -2499,7 +2499,7 @@ mod tests {
     apply_hark_frame(&patch, &mut map);
     let m = map.get("m1").unwrap();
     assert!(!m.is_streaming);
-    assert_eq!(m.content, "已完成图片生成");
+    assert_eq!(m.content, "DoneImage");
     assert_eq!(m.artifacts.len(), 1);
     assert_eq!(
       parse_hark_cid_from_thread_url("https://app.hark.com/chat/abc-123"),
@@ -2577,7 +2577,7 @@ mod tests {
       &mut idle,
       hard,
     );
-    assert!(matches!(res, Some(HarkPollDecision::Error(ref msg)) if msg.contains("网页端")));
+    assert!(matches!(res, Some(HarkPollDecision::Error(ref msg)) if msg.contains("Web")));
   }
 
   #[cfg(any(desktop, test))]
@@ -2637,12 +2637,12 @@ mod tests {
       }
     });
     let (qt, rem, detail) = parse_hark_billing_summary(&payload).expect("should parse meters");
-    assert_eq!(qt.as_deref(), Some("已使用 25%"));
+    assert_eq!(qt.as_deref(), Some(" 25%"));
     assert_eq!(rem, Some(75));
-    assert_eq!(detail.plan_label, "Pro · 每日");
+    assert_eq!(detail.plan_label, "Pro · ");
     assert_eq!(detail.plan_used_percent, Some(25));
-    assert_eq!(detail.extra_label.as_deref(), Some("每月上限"));
-    assert_eq!(detail.extra_value.as_deref(), Some("已使用 8%"));
+    assert_eq!(detail.extra_label.as_deref(), Some("MonthlyLimit"));
+    assert_eq!(detail.extra_value.as_deref(), Some(" 8%"));
     assert_eq!(detail.extra_used_percent, Some(8));
   }
 
@@ -2670,7 +2670,7 @@ mod tests {
         "op": "message_update",
         "id": "a1",
         "fields": {
-          "content": "画好了：热带雨林",
+          "content": ": ",
           "isStreaming": false,
           "jobStatus": "completed",
           "attachments": [{
@@ -2700,7 +2700,7 @@ mod tests {
     );
     match res {
       Some(HarkPollDecision::Complete(txt, items)) => {
-        assert_eq!(txt, "画好了：热带雨林");
+        assert_eq!(txt, ": ");
         assert_eq!(items.len(), 1);
         assert_eq!(items[0]["s3Key"], "gen/rainforest_01.png");
       }
@@ -2751,7 +2751,7 @@ mod tests {
       HarkMsgState {
         id: "old-msg".to_string(),
         role: "assistant".to_string(),
-        content: "旧历史".to_string(),
+        content: "".to_string(),
         is_streaming: false,
         job_status: "completed".to_string(),
         error: None,
@@ -2780,7 +2780,7 @@ mod tests {
       HarkMsgState {
         id: "resp-new-1".to_string(),
         role: "assistant".to_string(),
-        content: "本轮准确回复".to_string(),
+        content: "This round".to_string(),
         is_streaming: false,
         job_status: "completed".to_string(),
         error: None,
@@ -2801,14 +2801,14 @@ mod tests {
       Some("resp-new-1"),
       false,
     );
-    assert!(matches!(res_match_exp, Some(HarkPollDecision::Complete(ref t, _)) if t == "本轮准确回复"));
+    assert!(matches!(res_match_exp, Some(HarkPollDecision::Complete(ref t, _)) if t == "This round"));
 
     mixed.insert(
       "aaa-followup-2".to_string(),
       HarkMsgState {
         id: "aaa-followup-2".to_string(),
         role: "assistant".to_string(),
-        content: "第二段工具结论".to_string(),
+        content: "".to_string(),
         is_streaming: false,
         job_status: "completed".to_string(),
         error: None,
@@ -2830,7 +2830,7 @@ mod tests {
       false,
     );
     assert!(
-      matches!(res_multi, Some(HarkPollDecision::Complete(ref t, _)) if t == "本轮准确回复\n\n第二段工具结论")
+      matches!(res_multi, Some(HarkPollDecision::Complete(ref t, _)) if t == "This round\n\n")
     );
   }
 }

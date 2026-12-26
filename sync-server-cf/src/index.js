@@ -135,21 +135,21 @@ function generateAccessToken() {
 function normalizeUsername(raw) {
   const clean = typeof raw === "string" ? raw.trim().toLowerCase() : "";
   if (clean.length < 3 || clean.length > 64) {
-    return { err: jsonError(400, "invalid_username", "用户名需为 3~64 个字符") };
+    return { err: jsonError(400, "invalid_username", "Username 3~64 ") };
   }
   if (!USERNAME_RE.test(clean)) {
-    return { err: jsonError(400, "invalid_username", "用户名仅支持字母、数字及 . _ - @") };
+    return { err: jsonError(400, "invalid_username", "Username,  . _ - @") };
   }
   return { username: clean };
 }
 
 function validatePasswordInput(raw) {
   if (typeof raw !== "string") {
-    return { err: jsonError(400, "invalid_password", "密码长度需在 6~256 个字符之间") };
+    return { err: jsonError(400, "invalid_password", "Password 6~256 ") };
   }
   const chars = Array.from(raw).length;
   if (chars < 6 || raw.length > 256) {
-    return { err: jsonError(400, "invalid_password", "密码长度需在 6~256 个字符之间") };
+    return { err: jsonError(400, "invalid_password", "Password 6~256 ") };
   }
   return { password: raw };
 }
@@ -170,19 +170,19 @@ async function readJsonBody(request, maxBytes) {
   try {
     raw = await request.text();
   } catch {
-    return { err: jsonError(400, "bad_body", "读取请求体失败") };
+    return { err: jsonError(400, "bad_body", "Failed") };
   }
   if (raw.length > maxBytes) {
-    return { err: jsonError(413, "payload_too_large", "请求体积超出服务端限制") };
+    return { err: jsonError(413, "payload_too_large", "Limit") };
   }
   try {
     const data = JSON.parse(raw);
     if (!data || typeof data !== "object" || Array.isArray(data)) {
-      return { err: jsonError(400, "invalid_json", "JSON 格式无效") };
+      return { err: jsonError(400, "invalid_json", "JSON ") };
     }
     return { data };
   } catch {
-    return { err: jsonError(400, "invalid_json", "JSON 解析失败") };
+    return { err: jsonError(400, "invalid_json", "JSON Failed") };
   }
 }
 
@@ -281,7 +281,7 @@ export class SyncHubDO {
   async authenticate(request, url) {
     const token = extractBearerToken(request, url);
     if (!token) {
-      return { err: jsonError(401, "missing_token", "缺少访问令牌") };
+      return { err: jsonError(401, "missing_token", "") };
     }
     const tokenHash = await sha256HexText(token);
     const rows = this.sql
@@ -294,7 +294,7 @@ export class SyncHubDO {
       )
       .toArray();
     if (rows.length === 0) {
-      return { err: jsonError(401, "invalid_token", "登录令牌已失效或设备已被下线") };
+      return { err: jsonError(401, "invalid_token", "Sign InExpiredSign out") };
     }
     const row = rows[0];
     this.sql.exec("UPDATE devices SET last_seen_ms = ? WHERE id = ?", Date.now(), row.device_id);
@@ -386,7 +386,7 @@ export class SyncHubDO {
         }
         ws.send(payloadText);
       } catch {
-        // 忽略已断开连接的发送异常
+        // IgnoreSendError
       }
     }
   }
@@ -397,7 +397,7 @@ export class SyncHubDO {
       try {
         ws.close(1000, "device_revoked");
       } catch {
-        // 忽略已关闭连接
+        // IgnoreClose
       }
     }
   }
@@ -410,7 +410,7 @@ export class SyncHubDO {
         ws.send(JSON.stringify({ type: "pong", ts: Date.now() }));
       }
     } catch {
-      // 忽略无效心跳格式
+      // Ignore
     }
   }
 
@@ -418,7 +418,7 @@ export class SyncHubDO {
     try {
       ws.close();
     } catch {
-      // 忽略关闭异常
+      // IgnoreCloseError
     }
   }
 
@@ -465,7 +465,7 @@ export class SyncHubDO {
       if (cfg.inviteCode) {
         const provided = typeof body.inviteCode === "string" ? body.inviteCode.trim() : "";
         if (!constantTimeEqualText(provided, cfg.inviteCode)) {
-          return jsonError(403, "invalid_invite_code", "注册邀请码无效");
+          return jsonError(403, "invalid_invite_code", "");
         }
       }
 
@@ -473,17 +473,17 @@ export class SyncHubDO {
       const countRow = this.sql.exec("SELECT COUNT(*) AS cnt FROM users").toArray()[0];
       const userCount = Number(countRow?.cnt || 0);
       if (cfg.allowRegister === "false") {
-        return jsonError(403, "register_disabled", "服务端已关闭注册");
+        return jsonError(403, "register_disabled", "Close");
       }
       if (cfg.allowRegister === "first_only" && userCount > 0) {
-        return jsonError(403, "register_locked", "已存在管理员账号，服务端已自动关闭公开注册");
+        return jsonError(403, "register_locked", "ManageAccount, AutoClose");
       }
 
       const existsRow = this.sql
         .exec("SELECT COUNT(*) AS cnt FROM users WHERE username = ?", normUser.username)
         .toArray()[0];
       if (Number(existsRow?.cnt || 0) > 0) {
-        return jsonError(409, "username_taken", "用户名已存在");
+        return jsonError(409, "username_taken", "Username");
       }
 
       const userId = crypto.randomUUID();
@@ -533,7 +533,7 @@ export class SyncHubDO {
         .exec("SELECT id, password_hash FROM users WHERE username = ?", normUser.username)
         .toArray();
       if (rows.length === 0) { recordLoginFailure();
-        return jsonError(401, "invalid_credentials", "用户名或密码错误");
+        return jsonError(401, "invalid_credentials", "UsernamePassword");
       }
       const user = rows[0];
       const pwdOk = await verifyPassword(
@@ -541,7 +541,7 @@ export class SyncHubDO {
         String(user.password_hash)
       );
       if (!pwdOk) { recordLoginFailure();
-        return jsonError(401, "invalid_credentials", "用户名或密码错误");
+        return jsonError(401, "invalid_credentials", "UsernamePassword");
       }
       this.sql.exec("DELETE FROM login_attempts WHERE attempt_key = ?", "user:" + normUser.username);
         const userId = String(user.id);
@@ -586,13 +586,13 @@ export class SyncHubDO {
       if (auth.err) return auth.err;
       const targetId = decodeURIComponent(path.slice("/v1/auth/devices/".length)).trim();
       if (!targetId) {
-        return jsonError(404, "device_not_found", "未找到目标设备");
+        return jsonError(404, "device_not_found", "");
       }
       const existing = this.sql
         .exec("SELECT id FROM devices WHERE id = ? AND user_id = ?", targetId, auth.userId)
         .toArray();
       if (existing.length === 0) {
-        return jsonError(404, "device_not_found", "未找到目标设备");
+        return jsonError(404, "device_not_found", "");
       }
       this.sql.exec("DELETE FROM devices WHERE id = ? AND user_id = ?", targetId, auth.userId);
       this.disconnectDevice(targetId);
@@ -650,10 +650,10 @@ export class SyncHubDO {
       const body = parsed.data;
       const cleanPayload = typeof body.payload === "string" ? body.payload.trim() : "";
       if (!cleanPayload) {
-        return jsonError(400, "empty_payload", "快照密文不能为空");
+        return jsonError(400, "empty_payload", "");
       }
       if (cleanPayload.length > cfg.maxSnapshotBytes) {
-        return jsonError(413, "payload_too_large", "快照体积超出服务端限制");
+        return jsonError(413, "payload_too_large", "Limit");
       }
 
       const curRows = this.sql
@@ -665,7 +665,7 @@ export class SyncHubDO {
         if (expRev !== currentRev) {
           return jsonResp(409, {
             error: "revision_conflict",
-            message: "云端快照已被其他设备更新，请先拉取合并后重试",
+            message: "Update, Retry",
             currentRevision: currentRev,
           });
         }
@@ -728,10 +728,10 @@ export class SyncHubDO {
       if (parsed.err) return parsed.err;
       const items = parsed.data.events;
       if (!Array.isArray(items) || items.length === 0) {
-        return jsonError(400, "empty_events", "事件列表不能为空");
+        return jsonError(400, "empty_events", "List");
       }
       if (items.length > MAX_EVENTS_BATCH) {
-        return jsonError(400, "too_many_events", "单次最多提交 200 条增量事件");
+        return jsonError(400, "too_many_events", " 200 ");
       }
       const cleanItems = [];
       for (const ev of items) {
@@ -749,7 +749,7 @@ export class SyncHubDO {
           !ciphertext ||
           ciphertext.length > MAX_EVENT_CIPHERTEXT_BYTES
         ) {
-          return jsonError(400, "invalid_event", "事件字段无效或超出大小限制");
+          return jsonError(400, "invalid_event", "Limit");
         }
         cleanItems.push({ eventId, kind, entityId, ciphertext });
       }
@@ -890,7 +890,7 @@ export class SyncHubDO {
       if (auth.err) return auth.err;
       const sha256 = decodeURIComponent(path.slice("/v1/blobs/".length)).trim().toLowerCase();
       if (!SHA256_HEX_RE.test(sha256)) {
-        return jsonError(400, "invalid_sha256", "Blob 标识必须为 64 位小写十六进制 SHA-256");
+        return jsonError(400, "invalid_sha256", "Blob  64  SHA-256");
       }
 
       if (method === "HEAD") {
@@ -903,14 +903,14 @@ export class SyncHubDO {
       if (method === "PUT") {
         const bytes = new Uint8Array(await request.arrayBuffer());
         if (bytes.length === 0) {
-          return jsonError(400, "empty_blob", "Blob 内容不能为空");
+          return jsonError(400, "empty_blob", "Blob ");
         }
         if (bytes.length > cfg.maxBlobBytes) {
-          return jsonError(413, "blob_too_large", "Blob 超出体积限制");
+          return jsonError(413, "blob_too_large", "Blob Limit");
         }
         const actual = await sha256HexBytes(bytes);
         if (actual !== sha256) {
-          return jsonError(400, "sha256_mismatch", "内容 SHA-256 与路径不一致");
+          return jsonError(400, "sha256_mismatch", " SHA-256 Path");
         }
         const exists = this.sql
           .exec("SELECT 1 FROM blobs WHERE user_id = ? AND sha256 = ?", auth.userId, sha256)
@@ -956,7 +956,7 @@ export class SyncHubDO {
           )
           .toArray();
         if (metas.length === 0) {
-          return jsonError(404, "blob_not_found", "未找到目标 Blob");
+          return jsonError(404, "blob_not_found", " Blob");
         }
         const totalSize = Number(metas[0].size_bytes);
         const rows = this.sql
@@ -985,7 +985,7 @@ export class SyncHubDO {
       }
     }
 
-    return jsonError(404, "not_found", "未知接口路径");
+    return jsonError(404, "not_found", "Path");
   }
 }
 

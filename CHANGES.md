@@ -19,13 +19,13 @@ attribution are preserved exactly.
   and Docker image (`headquarter-sync-server`,
   `ghcr.io/YOUR_ORG/headquarter-sync-server`), website, browser extension,
   fastlane metadata, CI/release workflow, docs and asset file names
-  (`public/headquarter-logo.png`, `docs/screenshots/headquarter-*.png`, …).
+  (`public/headquarter-logo.png`, `docs/screenshots/headquarter-*.png`, ...).
 - App identifier is now the placeholder `com.example.headquarter` — set
   your own before publishing (changing it changes the app data directory /
   store identity).
 - Internal identifiers renamed consistently, including sing-box FFI symbols
   (`HeadquarterSingBoxStart/Stop`, `libheadquarter_sing_box`) across the
-  Go and Rust sides, and bridge globals (`headquarterBridge`, …).
+  Go and Rust sides, and bridge globals (`headquarterBridge`, ...).
 - Storage keys renamed `accounthub_* → headquarter_*` (account tags,
   broadcast history, privacy PIN hash). **Migration note:** existing
   installs will not see values stored under the old keys (PIN/tags/history

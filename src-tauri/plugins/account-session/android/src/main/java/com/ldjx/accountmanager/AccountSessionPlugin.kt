@@ -890,7 +890,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                         downloaded = 0L,
                         total = null,
                         percent = 0,
-                        message = AccountSessionLanguage.text("Connecting to download server…", "Connecting to download server…"),
+                        message = AccountSessionLanguage.text("Connecting to download server...", "Connecting to download server..."),
                     )
                     conn = openHttpConnection(args.url, args.userAgent, null, 60_000)
                     val status = conn.responseCode
@@ -925,7 +925,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                                         downloaded = downloaded,
                                         total = totalBytes,
                                         percent = pct,
-                                        message = AccountSessionLanguage.text("Downloading installer…", "Downloading installer…"),
+                                        message = AccountSessionLanguage.text("Downloading installer...", "Downloading installer..."),
                                     )
                                 }
                             }
@@ -938,7 +938,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                         downloaded = downloaded,
                         total = totalBytes,
                         percent = 100,
-                        message = AccountSessionLanguage.text("Verifying installer integrity…", "Verifying installer integrity…"),
+                        message = AccountSessionLanguage.text("Verifying installer integrity...", "Verifying installer integrity..."),
                     )
                     val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
                     if (expectedSha != null && actualSha != expectedSha) {
@@ -979,7 +979,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                             }
                             activity.startActivity(permIntent)
                             val msg = AccountSessionLanguage.text(
-                                "请先开启“允许安装未知来源应用”，开启后Back再次点击安装",
+                                "'Allow', Back",
                                 "Enable \"Install unknown apps\" in settings, then return and tap Install again.",
                             )
                             AccountSessionCoordinator.emitUpdateProgress(
@@ -1008,7 +1008,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                         }
                         activity.startActivity(installIntent)
                         val msg = AccountSessionLanguage.text(
-                            "已调起系统安装器，请按提示Done覆盖Update",
+                            ", DoneUpdate",
                             "System installer opened. Follow prompts to update.",
                         )
                         AccountSessionCoordinator.emitUpdateProgress(
@@ -1187,7 +1187,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
             } catch (t: Throwable) {
                 invoke.reject(
                     t.message ?: AccountSessionLanguage.text(
-                        "请求本地网络权LimitFailed",
+                        "LimitFailed",
                         "Failed to request local network permission",
                     ),
                 )

@@ -70,13 +70,13 @@ pub fn build_fresh_protocol_http_client(
   if let Some(upstream) = proxy_url {
     let effective = crate::proxy_bridge::resolve_local_http_proxy(upstream)?;
     let proxy = reqwest::Proxy::all(effective.as_str())
-      .map_err(|e| format!("构造协议代理失败: {e}"))?;
+      .map_err(|e| format!("Failed: {e}"))?;
     builder = builder.proxy(proxy);
   }
 
   builder
     .build()
-    .map_err(|e| format!("初始化协议 HTTP 客户端失败: {e}"))
+    .map_err(|e| format!(" HTTP Failed: {e}"))
 }
 
 pub fn build_fresh_http1_protocol_client(
@@ -94,12 +94,12 @@ pub fn build_fresh_http1_protocol_client(
   if let Some(upstream) = proxy_url {
     let effective = crate::proxy_bridge::resolve_local_http_proxy(upstream)?;
     let proxy = reqwest::Proxy::all(effective.as_str())
-      .map_err(|e| format!("构造协议代理失败: {e}"))?;
+      .map_err(|e| format!("Failed: {e}"))?;
     builder = builder.proxy(proxy);
   }
   builder
     .build()
-    .map_err(|e| format!("初始化 HTTP/1.1 协议客户端失败: {e}"))
+    .map_err(|e| format!(" HTTP/1.1 Failed: {e}"))
 }
 
 pub fn is_pre_send_connect_or_tls_chain(chain: &str, is_connect: bool) -> bool {
@@ -166,14 +166,14 @@ pub fn is_retryable_transport_or_tls_error(err: &reqwest::Error) -> bool {
 pub fn is_transient_pre_send_error_message(msg: &str) -> bool {
   let low = msg.to_ascii_lowercase();
   [
-    "连接超时",
+    "Timeout",
     "timed out",
     "timeout",
     "broken pipe",
     "connection reset",
     "unexpected eof",
-    "代理隧道",
-    "代理池",
+    "",
+    "Proxies",
     "proxy connect",
     "tunnel",
     "502 bad gateway",
@@ -224,13 +224,13 @@ pub fn evict_protocol_http_client_by_local_url(local_url: &str) {
 pub fn classify_transport_hint(chain: &str, is_timeout: bool, is_connect: bool) -> Option<&'static str> {
   let lower = chain.to_ascii_lowercase();
   if lower.contains("503") || lower.contains("tunnel") {
-    Some("代理隧道不可用，请检查账号代理或系统代理节点")
+    Some(", Account")
   } else if lower.contains("407") {
-    Some("代理认证失败 (HTTP 407)")
+    Some("Failed (HTTP 407)")
   } else if is_timeout || lower.contains("timed out") || lower.contains("timeout") {
-    Some("连接超时")
+    Some("Timeout")
   } else if is_connect {
-    Some("网络连接失败，请检查代理或网络")
+    Some("Connection failed, ")
   } else {
     None
   }
@@ -460,7 +460,7 @@ pub fn extract_markdown_media(text: &str) -> Vec<GroupMediaAttachment> {
             .split_whitespace()
             .next()
             .unwrap_or("")
-            .trim_matches(['<', '>']);
+            .trim_matches(['<','>']);
           let allowed_scheme = url.starts_with("https://")
             || url.starts_with("http://")
             || (is_image_syntax && url.starts_with("data:image/"));
@@ -540,7 +540,7 @@ pub(crate) async fn resolve_public_media_addrs(
   port: u16,
   proxy_url: Option<&url::Url>,
 ) -> std::io::Result<Vec<SocketAddr>> {
-  let clean_host = host.trim_matches(['[', ']']);
+  let clean_host = host.trim_matches(['[',']']);
   if let Ok(ip) = clean_host.parse::<IpAddr>() {
     return if is_public_media_ip(ip) {
       Ok(vec![SocketAddr::new(ip, port)])
@@ -858,7 +858,7 @@ mod tests {
 
   #[test]
   fn extract_markdown_media_deduplicates_and_classifies() {
-    let md = "看图 ![img](https://cdn.example.com/a.png) 和 ![vid](https://cdn.example.com/b.mp4) 以及文档 [report.txt](https://cdn.example.com/report.txt) [总结.pdf](https://cdn.example.com/download?id=9) 普通链接 [官网](https://example.com/home) 以及重复 ![dup](https://cdn.example.com/a.png)";
+    let md = " ![img](https://cdn.example.com/a.png)  ![vid](https://cdn.example.com/b.mp4)  [report.txt](https://cdn.example.com/report.txt) [.pdf](https://cdn.example.com/download?id=9)  [](https://example.com/home)  ![dup](https://cdn.example.com/a.png)";
     let list = extract_markdown_media(md);
     assert_eq!(list.len(), 4);
     assert_eq!(list[0].kind, "image");
@@ -867,26 +867,26 @@ mod tests {
     assert_eq!(list[2].kind, "document");
     assert_eq!(list[2].name.as_deref(), Some("report.txt"));
     assert_eq!(list[3].kind, "document");
-    assert_eq!(list[3].name.as_deref(), Some("总结.pdf"));
+    assert_eq!(list[3].name.as_deref(), Some(".pdf"));
   }
 
   #[test]
   fn classify_transport_hint_identifies_proxy_tunnel_and_timeout() {
     assert_eq!(
       classify_transport_hint("hyper::Error(Connect, TunnelUnsuccessful): 503", false, true),
-      Some("代理隧道不可用，请检查账号代理或系统代理节点")
+      Some(", Account")
     );
     assert_eq!(
       classify_transport_hint("proxy authentication required: 407", false, true),
-      Some("代理认证失败 (HTTP 407)")
+      Some("Failed (HTTP 407)")
     );
     assert_eq!(
       classify_transport_hint("operation timed out", true, false),
-      Some("连接超时")
+      Some("Timeout")
     );
     assert_eq!(
       classify_transport_hint("connection refused", false, true),
-      Some("网络连接失败，请检查代理或网络")
+      Some("Connection failed, ")
     );
     assert_eq!(classify_transport_hint("unexpected eof", false, false), None);
   }

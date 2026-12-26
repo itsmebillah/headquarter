@@ -218,12 +218,12 @@ class AccountWebActivity : AppCompatActivity() {
                   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
                   const targetStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
                   const diffDays = Math.round((targetStart - todayStart) / 86400000);
-                  if (diffDays === 0) return '今天 ' + hhmm + ' Reset';
-                  if (diffDays === 1) return '明天 ' + hhmm + ' Reset';
+                  if (diffDays === 0) return ' ' + hhmm + ' Reset';
+                  if (diffDays === 1) return ' ' + hhmm + ' Reset';
                   if (d.getFullYear() === now.getFullYear()) {
-                    return (d.getMonth() + 1) + 'Monthly' + d.getDate() + '日 ' + hhmm + ' Reset';
+                    return (d.getMonth() + 1) + 'Monthly' + d.getDate() + ' ' + hhmm + ' Reset';
                   }
-                  return d.getFullYear() + '年' + (d.getMonth() + 1) + 'Monthly' + d.getDate() + '日 ' + hhmm + ' Reset';
+                  return d.getFullYear() + '' + (d.getMonth() + 1) + 'Monthly' + d.getDate() + ' ' + hhmm + ' Reset';
                 };
                 const mapHarkSub = (node) => {
                   if (!(location.hostname || '').toLowerCase().endsWith('hark.com')) return null;
@@ -244,19 +244,19 @@ class AccountWebActivity : AppCompatActivity() {
                       const monthlyPct = hasMonthly ? Math.max(0, Math.min(100, Math.round((meters.poolUsed / meters.poolLimit) * 100))) : null;
                       if (hasDaily) {
                         return {
-                          planLabel: shortPlan ? (shortPlan + ' · 每日') : '每日上Limit',
-                          planValue: '已使用 ' + dailyPct + '%',
+                          planLabel: shortPlan ? (shortPlan + ' · ') : 'Limit',
+                          planValue: ' ' + dailyPct + '%',
                           planSubtext: formatHarkReset(meters.dailyResetsAt),
                           planUsedPercent: dailyPct,
-                          extraLabel: hasMonthly ? '每Monthly上Limit' : null,
-                          extraValue: hasMonthly ? ('已使用 ' + monthlyPct + '%') : null,
+                          extraLabel: hasMonthly ? 'MonthlyLimit' : null,
+                          extraValue: hasMonthly ? (' ' + monthlyPct + '%') : null,
                           extraSubtext: hasMonthly ? formatHarkReset(meters.poolResetsAt) : null,
                           extraUsedPercent: monthlyPct
                         };
                       }
                       return {
-                        planLabel: shortPlan ? (shortPlan + ' · 每Monthly') : '每Monthly上Limit',
-                        planValue: '已使用 ' + monthlyPct + '%',
+                        planLabel: shortPlan ? (shortPlan + ' · Monthly') : 'MonthlyLimit',
+                        planValue: ' ' + monthlyPct + '%',
                         planSubtext: formatHarkReset(meters.poolResetsAt),
                         planUsedPercent: monthlyPct,
                         extraLabel: null,
@@ -271,22 +271,22 @@ class AccountWebActivity : AppCompatActivity() {
                   const rem = u.remaining ?? u.remaining_credits ?? u.remainingCredits ?? u.credits_remaining ?? u.creditsRemaining ?? u.balance ?? u.creditBalance ?? u.left;
                   const tot = u.total ?? u.limit ?? u.total_credits ?? u.totalCredits ?? u.max ?? u.allowance;
                   const used = u.used ?? u.used_credits ?? u.usedCredits ?? u.consumed;
-                  const planName = u.plan_name || u.planName || u.plan || node.plan_name || node.planName || node.plan || (typeof node.tier === 'string' ? node.tier : null) || (typeof u.name === 'string' ? u.name : null) || 'Hark 额度';
+                  const planName = u.plan_name || u.planName || u.plan || node.plan_name || node.planName || node.plan || (typeof node.tier === 'string' ? node.tier : null) || (typeof u.name === 'string' ? u.name : null) || 'Hark ';
                   if (typeof rem === 'number' || typeof used === 'number') {
                     let usedPct = null;
                     let planVal = '';
                     if (typeof tot === 'number' && tot > 0) {
                       const actualUsed = typeof used === 'number' ? used : (tot - (typeof rem === 'number' ? rem : 0));
                       usedPct = Math.max(0, Math.min(100, Math.round((actualUsed / tot) * 100)));
-                      planVal = '已使用 ' + usedPct + '%';
+                      planVal = ' ' + usedPct + '%';
                     } else if (typeof rem === 'number') {
-                      planVal = '剩余 ' + rem;
+                      planVal = ' ' + rem;
                     }
                     const resetsAt = u.resets_at ?? u.resetsAt;
                     return {
                       planLabel: String(planName),
                       planValue: planVal,
-                      planSubtext: resetsAt ? ('将在 ' + new Date(resetsAt).toLocaleDateString() + ' Reset') : (u.period ? ('Wk期: ' + u.period) : null),
+                      planSubtext: resetsAt ? (' ' + new Date(resetsAt).toLocaleDateString() + ' Reset') : (u.period ? ('Wk: ' + u.period) : null),
                       planUsedPercent: usedPct,
                       extraLabel: null,
                       extraValue: null,
@@ -313,7 +313,7 @@ class AccountWebActivity : AppCompatActivity() {
                   const planLabel = (typeof s.usageRowLabel === 'string' && s.usageRowLabel.trim())
                     || (typeof s.usage_row_label === 'string' && s.usage_row_label.trim())
                     || tierName
-                    || (subType === 'PAID' ? '订阅版' : subType === 'COMPLIMENTARY' ? '赠送版' : subType === 'FREE' ? 'Free' : '基础额度');
+                    || (subType === 'PAID' ? '' : subType === 'COMPLIMENTARY' ? '' : subType === 'FREE' ? 'Free' : '');
                   const rawPct = typeof u.percentUsed === 'number' ? u.percentUsed : u.percent_used;
                   const qStatus = u.quotaStatus || u.quota_status || '';
                   let planUsedPercent = null;
@@ -326,11 +326,11 @@ class AccountWebActivity : AppCompatActivity() {
                     || (typeof s.usage_row_value_label === 'string' && s.usage_row_value_label.trim())
                     || '';
                   const planValue = rawVal
-                    || (u.state === 'UNLIMITED' ? '无Limit额度'
-                      : planUsedPercent !== null ? ('已使用 ' + planUsedPercent + '%')
-                      : qStatus === 'DEPLETED' ? '已Used up'
+                    || (u.state === 'UNLIMITED' ? 'Limit'
+                      : planUsedPercent !== null ? (' ' + planUsedPercent + '%')
+                      : qStatus === 'DEPLETED' ? 'Used up'
                       : qStatus === 'LOW' ? 'Low quota'
-                      : '额度充足');
+                      : '');
                   let planSubtext = (typeof s.statusSubtitle === 'string' && s.statusSubtitle.trim())
                     || (typeof s.status_subtitle === 'string' && s.status_subtitle.trim())
                     || (typeof s.usageRowFooter === 'string' && s.usageRowFooter.trim())
@@ -342,7 +342,7 @@ class AccountWebActivity : AppCompatActivity() {
                       const ms = rawReset > 100000000000 ? rawReset : rawReset * 1000;
                       const d = new Date(ms);
                       if (!Number.isNaN(d.getTime())) {
-                        planSubtext = '将在 ' + (d.getMonth() + 1) + 'Monthly' + d.getDate() + '日Reset';
+                        planSubtext = ' ' + (d.getMonth() + 1) + 'Monthly' + d.getDate() + 'Reset';
                       }
                     }
                   }
@@ -358,12 +358,12 @@ class AccountWebActivity : AppCompatActivity() {
                   if (topupVal || (typeof topupTot === 'number' && topupTot > 0)) {
                     extraLabel = (typeof s.topupRowLabel === 'string' && s.topupRowLabel.trim())
                       || (typeof s.topup_row_label === 'string' && s.topup_row_label.trim())
-                      || 'Extra的使用额度';
+                      || 'Extra';
                     if (typeof topupTot === 'number' && topupTot > 0 && typeof topupBal === 'number') {
                       extraUsedPercent = Math.max(0, Math.min(100, Math.round(((topupTot - topupBal) / topupTot) * 100)));
                     }
-                    extraValue = topupVal || (extraUsedPercent !== null ? ('已使用 ' + extraUsedPercent + '%') : null);
-                    extraSubtext = '从不过期';
+                    extraValue = topupVal || (extraUsedPercent !== null ? (' ' + extraUsedPercent + '%') : null);
+                    extraSubtext = '';
                   }
                   return {
                     planLabel,
@@ -440,13 +440,13 @@ class AccountWebActivity : AppCompatActivity() {
                     const total = node.total_credits ?? node.monthly_limit ?? node.quota_limit;
                     if (typeof total === 'number' && total > 0) {
                       const pct = Math.max(0, Math.min(100, Math.round((remCredits / total) * 100)));
-                      setQuota('剩余 ' + remCredits + '/' + total, pct);
+                      setQuota(' ' + remCredits + '/' + total, pct);
                     } else {
-                      setQuota('剩余额度 ' + remCredits, null);
+                      setQuota(' ' + remCredits, null);
                     }
                   }
                   if (node.code === 'out_of_credits' || node.error === 'rate_limit_exceeded') {
-                    setQuota('额度已Used up', 0);
+                    setQuota('Used up', 0);
                   }
                   const keys = Object.keys(node);
                   for (let i = 0; i < keys.length && i < 24; i++) {
@@ -841,7 +841,7 @@ class AccountWebActivity : AppCompatActivity() {
                 if (document.readyState === 'loading') {
                   return makeLoading();
                 }
-                const loginInputs = document.querySelectorAll('input[type="email"], input[type="password"], input[autocomplete="one-time-code"], input[placeholder*="邮箱"], input[placeholder*="手机"], input[placeholder*="email" i], input[placeholder*="phone" i]');
+                const loginInputs = document.querySelectorAll('input[type="email"], input[type="password"], input[autocomplete="one-time-code"], input[placeholder*=""], input[placeholder*=""], input[placeholder*="email" i], input[placeholder*="phone" i]');
                 const hasVisibleLoginInput = () => {
                   for (const inp of loginInputs) {
                     if (inp.disabled || inp.readOnly) continue;
@@ -881,7 +881,7 @@ class AccountWebActivity : AppCompatActivity() {
                 const bodyText = (document.body && document.body.innerText) || '';
                 const isDomLoginSuspected =
                   (!hasChatComposer && !/^\/(settings|profile|account)\b/.test(path) && hasVisibleLoginInput()) ||
-                  (!hasChatComposer && /Sign In或创建账户|Log in or sign up|Sign in to|Sign In以继续|通过 Google 继续|Continue with Google|通过 Apple 继续|Continue with Apple/i.test(bodyText));
+                  (!hasChatComposer && /Sign In|Log in or sign up|Sign in to|Sign InContinue| Google Continue|Continue with Google| Apple Continue|Continue with Apple/i.test(bodyText));
                 if (isDomLoginSuspected) {
                   if (host.endsWith('muse.ai')) {
                     const mState = window.__maamMuseAuth || (window.__maamMuseAuth = { status: 'unknown', checkedAt: 0, inflight: false });
@@ -1100,7 +1100,7 @@ class AccountWebActivity : AppCompatActivity() {
                 if ((host === 'app.hark.com' || host.endsWith('.hark.com')) && typeof window.__maamRefreshHarkQuota === 'function') {
                   window.__maamRefreshHarkQuota(false);
                 }
-                let qText = isCustom ? '' : '正在Sync额度…';
+                let qText = isCustom ? '' : 'Sync...';
                 let qPct = -1;
                 let qDetailStr = '';
                 let dObj = isCustom ? null : (window.__maamQuotaDetail || null);
@@ -1111,13 +1111,13 @@ class AccountWebActivity : AppCompatActivity() {
                   } catch (_) {}
                 }
                 if ((!dObj || !dObj.planLabel) && host.endsWith('hark.com')) {
-                  const mDaily = bodyText.match(/(?:已使用每日上Limit的\s*(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*%\s*of\s*daily\s*limit\s*used)/i);
-                  const mMonthly = bodyText.match(/(?:已使用每Monthly上Limit的\s*(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*%\s*of\s*monthly\s*limit\s*used)/i);
+                  const mDaily = bodyText.match(/(?:Limit\s*(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*%\s*of\s*daily\s*limit\s*used)/i);
+                  const mMonthly = bodyText.match(/(?:MonthlyLimit\s*(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*%\s*of\s*monthly\s*limit\s*used)/i);
                   if (mDaily || mMonthly) {
                     const dPct = mDaily ? Math.max(0, Math.min(100, Math.round(parseFloat(mDaily[1] || mDaily[2])))) : null;
                     const mPct = mMonthly ? Math.max(0, Math.min(100, Math.round(parseFloat(mMonthly[1] || mMonthly[2])))) : null;
-                    const mDailyReset = bodyText.match(/(?:每日Reset|Daily reset)[\s:：·]*([^\n\r]{2,28})/i);
-                    const mMonthlyReset = bodyText.match(/(?:每MonthlyReset|Monthly reset)[\s:：·]*([^\n\r]{2,28})/i);
+                    const mDailyReset = bodyText.match(/(?:Reset|Daily reset)[\s:: ·]*([^\n\r]{2,28})/i);
+                    const mMonthlyReset = bodyText.match(/(?:MonthlyReset|Monthly reset)[\s:: ·]*([^\n\r]{2,28})/i);
                     const fmtDomReset = (m) => {
                       if (!m || !m[1]) return null;
                       const s = m[1].trim();
@@ -1125,18 +1125,18 @@ class AccountWebActivity : AppCompatActivity() {
                     };
                     dObj = dPct !== null
                       ? {
-                          planLabel: '每日上Limit',
-                          planValue: '已使用 ' + dPct + '%',
+                          planLabel: 'Limit',
+                          planValue: ' ' + dPct + '%',
                           planSubtext: fmtDomReset(mDailyReset),
                           planUsedPercent: dPct,
-                          extraLabel: mPct !== null ? '每Monthly上Limit' : null,
-                          extraValue: mPct !== null ? ('已使用 ' + mPct + '%') : null,
+                          extraLabel: mPct !== null ? 'MonthlyLimit' : null,
+                          extraValue: mPct !== null ? (' ' + mPct + '%') : null,
                           extraSubtext: mPct !== null ? fmtDomReset(mMonthlyReset) : null,
                           extraUsedPercent: mPct
                         }
                       : {
-                          planLabel: '每Monthly上Limit',
-                          planValue: '已使用 ' + mPct + '%',
+                          planLabel: 'MonthlyLimit',
+                          planValue: ' ' + mPct + '%',
                           planSubtext: fmtDomReset(mMonthlyReset),
                           planUsedPercent: mPct,
                           extraLabel: null,
@@ -1158,9 +1158,9 @@ class AccountWebActivity : AppCompatActivity() {
                       if (max > 0) {
                         const pct = Math.max(0, Math.min(100, Math.round((cur / max) * 100)));
                         dObj = {
-                          planLabel: 'Hark 用量',
-                          planValue: '已使用 ' + pct + '%',
-                          planSubtext: '当前 ' + cur + ' / ' + max,
+                          planLabel: 'Hark ',
+                          planValue: ' ' + pct + '%',
+                          planSubtext: ' ' + cur + ' / ' + max,
                           planUsedPercent: pct,
                           extraLabel: null,
                           extraValue: null,
@@ -1602,7 +1602,7 @@ class AccountWebActivity : AppCompatActivity() {
         closePopupBtn.text = AccountSessionLanguage.text("Close", "Close")
         downloadOpenBtn.text = AccountSessionLanguage.text("Open", "Open")
         downloadDirBtn.text = AccountSessionLanguage.text("Downloads", "Downloads")
-        headerTitleView.text = AccountSessionLanguage.text("Verifying session…", "Verifying session…")
+        headerTitleView.text = AccountSessionLanguage.text("Verifying session...", "Verifying session...")
         loadingView.visibility = View.VISIBLE
 
         val cached = if (hasMultiProfile) RecentAccountPages.take(this, spec) else null
@@ -1619,7 +1619,7 @@ class AccountWebActivity : AppCompatActivity() {
                         spec.switchSeq,
                         spec.viewInstanceId,
                         AccountSessionLanguage.text(
-                            "Android WebView Profile 核对不匹配，已阻止加载",
+                            "Android WebView Profile , ",
                             "Android WebView profile verification failed",
                         ),
                     )
@@ -1701,7 +1701,7 @@ class AccountWebActivity : AppCompatActivity() {
                             spec.switchSeq,
                             spec.viewInstanceId,
                             AccountSessionLanguage.text(
-                                "顶层页面来源或资料归属核验未通过，已回退Manage页",
+                                ", Manage",
                                 "Top-level page origin or profile ownership check failed",
                             ),
                         )
@@ -1736,7 +1736,7 @@ class AccountWebActivity : AppCompatActivity() {
                             spec.switchSeq,
                             spec.viewInstanceId,
                             AccountSessionLanguage.text(
-                                "Account页面已被系统回收，请重新Open",
+                                "Account, Open",
                                 "Account page was reclaimed by the system. Please reopen.",
                             ),
                         )
@@ -1927,7 +1927,7 @@ class AccountWebActivity : AppCompatActivity() {
                 spec.switchSeq,
                 spec.viewInstanceId,
                 AccountSessionLanguage.text(
-                    "Android WebView 无法应用Account代理",
+                    "Android WebView Account",
                     "Android WebView could not apply the account proxy",
                 ),
             )
@@ -2497,7 +2497,7 @@ class AccountWebActivity : AppCompatActivity() {
                 spec.switchSeq,
                 spec.viewInstanceId,
                 AccountSessionLanguage.text(
-                    "Google OAuth 按政策需使用系统Browser，请使用邮箱/手机号Sign In，或在Account settings中通过「Import Cookie」载入Sign-in",
+                    "Google OAuth Browser, /Sign In, Account settings'Import Cookie'Sign-in",
                     "Google OAuth requires the system browser. Sign in with email/phone or import cookies in Account Settings.",
                 ),
                 raw,
@@ -2626,7 +2626,7 @@ class AccountWebActivity : AppCompatActivity() {
     ) {
         if (!probeAttachment) {
             showDownloadStatus(
-                AccountSessionLanguage.text("Downloading $initialName…", "Downloading $initialName…"),
+                AccountSessionLanguage.text("Downloading $initialName...", "Downloading $initialName..."),
                 canOpen = false, showDir = false, isError = false, autoHide = false,
             )
         }
@@ -2711,7 +2711,7 @@ class AccountWebActivity : AppCompatActivity() {
                     uiHandler.post {
                         if (activeSessionGeneration.get() == sessionGen) {
                             showDownloadStatus(
-                                AccountSessionLanguage.text("Downloading $finalName…", "Downloading $finalName…"),
+                                AccountSessionLanguage.text("Downloading $finalName...", "Downloading $finalName..."),
                                 canOpen = false, showDir = false, isError = false, autoHide = false,
                             )
                         }
@@ -2753,7 +2753,7 @@ class AccountWebActivity : AppCompatActivity() {
         val dataMime = meta.substringBefore(';').trim().ifEmpty { declaredMime ?: "application/octet-stream" }
         val fileName = sanitizeDownloadFilename(parseContentDispositionFilename(contentDisposition), dataMime)
         showDownloadStatus(
-            AccountSessionLanguage.text("Saving $fileName…", "Saving $fileName…"),
+            AccountSessionLanguage.text("Saving $fileName...", "Saving $fileName..."),
             canOpen = false, showDir = false, isError = false, autoHide = false,
         )
         downloadExecutor.execute {
@@ -2791,7 +2791,7 @@ class AccountWebActivity : AppCompatActivity() {
             )
         }
         showDownloadStatus(
-            AccountSessionLanguage.text("Downloading $defaultName…", "Downloading $defaultName…"),
+            AccountSessionLanguage.text("Downloading $defaultName...", "Downloading $defaultName..."),
             canOpen = false, showDir = false, isError = false, autoHide = false,
         )
         val quotedToken = JSONObject.quote(token)
@@ -2922,7 +2922,7 @@ class AccountWebActivity : AppCompatActivity() {
                 uiHandler.post {
                     if (activeSessionGeneration.get() == meta.generation) {
                         showDownloadStatus(
-                            AccountSessionLanguage.text("Downloading $resolvedName…", "Downloading $resolvedName…"),
+                            AccountSessionLanguage.text("Downloading $resolvedName...", "Downloading $resolvedName..."),
                             canOpen = false, showDir = false, isError = false, autoHide = false,
                         )
                     }
@@ -3250,7 +3250,7 @@ class AccountWebActivity : AppCompatActivity() {
             if (runCatching { startActivity(generic) }.isFailure) {
                 showDownloadStatus(
                     text = AccountSessionLanguage.text(
-                        "暂无可直接Open此格式的应用，请点「下载目录」查看",
+                        "Open, ''",
                         "No app can open this file type. Find it in Downloads.",
                     ),
                     canOpen = false,

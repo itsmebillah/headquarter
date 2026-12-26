@@ -294,10 +294,10 @@ pub fn resolve_pool_http_proxy(
   dynamic_rotating: bool,
 ) -> Result<url::Url, String> {
   if proxies.is_empty() {
-    return Err("Proxies内没有可用节点，已阻止Direct".to_string());
+    return Err("Proxies, Direct".to_string());
   }
   let map = POOL_ACCOUNT_MAP.get_or_init(|| Mutex::new(HashMap::new()));
-  let mut guard = map.lock().map_err(|_| "Proxy pool routing锁Error".to_string())?;
+  let mut guard = map.lock().map_err(|_| "Proxy pool routingError".to_string())?;
   if let Some((local_url, state_arc, dyn_flag, alive, last_checked_ms)) = guard.get(account_uuid) {
     #[cfg_attr(not(target_os = "ios"), allow(unused_mut))]
     let mut still_alive = alive.load(Ordering::Acquire);
@@ -349,15 +349,15 @@ pub fn resolve_pool_http_proxy(
   }
 
   let std_listener = std::net::TcpListener::bind("127.0.0.1:0")
-    .map_err(|e| format!("启动Proxies本地路由Failed: {e}"))?;
+    .map_err(|e| format!("ProxiesFailed: {e}"))?;
   std_listener
     .set_nonblocking(true)
-    .map_err(|e| format!("ConfigureProxies监听Failed: {e}"))?;
+    .map_err(|e| format!("ConfigureProxiesFailed: {e}"))?;
   let local_addr = std_listener
     .local_addr()
-    .map_err(|e| format!("获取Proxies端口Failed: {e}"))?;
+    .map_err(|e| format!("ProxiesFailed: {e}"))?;
   let local_url = url::Url::parse(&format!("http://127.0.0.1:{}", local_addr.port()))
-    .map_err(|e| format!("生成Proxies地址Failed: {e}"))?;
+    .map_err(|e| format!("ProxiesFailed: {e}"))?;
 
   let dyn_flag = Arc::new(AtomicBool::new(dynamic_rotating));
   let alive = Arc::new(AtomicBool::new(true));
@@ -496,7 +496,7 @@ pub async fn connect_proxied_tcp(
   target_host: &str,
   target_port: u16,
 ) -> Result<TcpStream, String> {
-  let clean_host = target_host.trim_matches(['[', ']']);
+  let clean_host = target_host.trim_matches(['[',']']);
   let connect_target = format_connect_target(clean_host, target_port);
   let effective_upstream = proxy_url
     .cloned()
@@ -504,8 +504,8 @@ pub async fn connect_proxied_tcp(
   let Some(ref upstream) = effective_upstream else {
     let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(&connect_target))
       .await
-      .map_err(|_| "Direct目标主机Timeout".to_string())?
-      .map_err(|e| format!("Direct目标主机Failed: {e}"))?;
+      .map_err(|_| "DirectTimeout".to_string())?
+      .map_err(|e| format!("DirectFailed: {e}"))?;
     let _ = stream.set_nodelay(true);
     return Ok(stream);
   };
@@ -518,10 +518,10 @@ pub async fn connect_proxied_tcp(
   stream
     .write_all(connect_req.as_bytes())
     .await
-    .map_err(|e| format!("Send代理 CONNECT Failed: {e}"))?;
+    .map_err(|e| format!("Send CONNECT Failed: {e}"))?;
   let (resp_buf, resp_end) = tokio::time::timeout(PROXY_CONNECT_READ_TIMEOUT, read_http_head(&mut stream))
     .await
-    .map_err(|_| "读取代理 CONNECT 响应Timeout".to_string())??;
+    .map_err(|_| " CONNECT Timeout".to_string())??;
   let status_line = std::str::from_utf8(&resp_buf[..resp_end])
     .unwrap_or_default()
     .lines()
@@ -533,7 +533,7 @@ pub async fn connect_proxied_tcp(
     .and_then(|s| s.parse::<u16>().ok())
     .unwrap_or(0);
   if !(200..300).contains(&code) {
-    return Err(format!("代理拒绝 WebSocket CONNECT: {status_line}"));
+    return Err(format!("Deny WebSocket CONNECT: {status_line}"));
   }
   Ok(stream)
 }
@@ -587,7 +587,7 @@ pub fn resolve_local_http_proxy(upstream: &url::Url) -> Result<url::Url, String>
 
 pub(crate) fn resolve_media_http_proxy(upstream: &url::Url) -> Result<url::Url, String> {
   if !matches!(upstream.scheme(), "http" | "https" | "socks5" | "socks5h") {
-    return Err("媒体下载代理协议不受支持".to_string());
+    return Err("".to_string());
   }
   resolve_http_proxy_bridge(upstream, true)
 }
@@ -596,7 +596,7 @@ fn resolve_http_proxy_bridge(upstream: &url::Url, public_only: bool) -> Result<u
   let key = (upstream.as_str().to_string(), public_only);
   let now = crate::storage::now_ms();
   let map = BRIDGE_MAP.get_or_init(|| Mutex::new(HashMap::new()));
-  let mut guard = map.lock().map_err(|_| "代理桥接缓存锁Error".to_string())?;
+  let mut guard = map.lock().map_err(|_| "Error".to_string())?;
   if let Some(existing) = guard.get_mut(&key) {
     if existing.alive.load(Ordering::Acquire) {
       existing.last_used_ms.store(now, Ordering::Relaxed);
@@ -606,15 +606,15 @@ fn resolve_http_proxy_bridge(upstream: &url::Url, public_only: bool) -> Result<u
   }
 
   let std_listener = std::net::TcpListener::bind("127.0.0.1:0")
-    .map_err(|e| format!("启动本地代理转发Failed: {e}"))?;
+    .map_err(|e| format!("Failed: {e}"))?;
   std_listener
     .set_nonblocking(true)
-    .map_err(|e| format!("Configure本地代理监听Failed: {e}"))?;
+    .map_err(|e| format!("ConfigureFailed: {e}"))?;
   let local_addr = std_listener
     .local_addr()
-    .map_err(|e| format!("获取本地代理端口Failed: {e}"))?;
+    .map_err(|e| format!("Failed: {e}"))?;
   let local_url = url::Url::parse(&format!("http://127.0.0.1:{}", local_addr.port()))
-    .map_err(|e| format!("生成本地代理地址Failed: {e}"))?;
+    .map_err(|e| format!("Failed: {e}"))?;
 
   let max_entries = if public_only {
     MAX_MEDIA_BRIDGE_ENTRIES
@@ -724,16 +724,16 @@ async fn read_http_head<S: AsyncRead + Unpin>(stream: &mut S) -> Result<(Vec<u8>
     let n = stream
       .read(&mut chunk)
       .await
-      .map_err(|e| format!("读取代理请求Failed: {e}"))?;
+      .map_err(|e| format!("Failed: {e}"))?;
     if n == 0 {
-      return Err("客户端提前断开连接".to_string());
+      return Err("".to_string());
     }
     buf.extend_from_slice(&chunk[..n]);
     if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
       return Ok((buf, pos + 4));
     }
     if buf.len() > MAX_HEADER_BYTES {
-      return Err("HTTP 代理请求头过大".to_string());
+      return Err("HTTP ".to_string());
     }
   }
 }
@@ -741,31 +741,31 @@ async fn read_http_head<S: AsyncRead + Unpin>(stream: &mut S) -> Result<(Vec<u8>
 fn split_host_port(authority: &str, default_port: u16) -> Result<(String, u16), String> {
   let trimmed = authority.trim();
   if let Some(rest) = trimmed.strip_prefix('[') {
-    let (host, after) = rest.split_once(']').ok_or_else(|| "IPv6 目标格式无效".to_string())?;
+    let (host, after) = rest.split_once(']').ok_or_else(|| "IPv6 ".to_string())?;
     let port = if let Some(p) = after.strip_prefix(':') {
-      p.parse::<u16>().map_err(|_| "目标端口无效".to_string())?
+      p.parse::<u16>().map_err(|_| "".to_string())?
     } else if after.is_empty() {
       default_port
     } else {
-      return Err("IPv6 目标格式无效".to_string());
+      return Err("IPv6 ".to_string());
     };
     return Ok((host.to_string(), port));
   }
   if let Some((host, port_str)) = trimmed.rsplit_once(':') {
-    let port = port_str.parse::<u16>().map_err(|_| "目标端口无效".to_string())?;
+    let port = port_str.parse::<u16>().map_err(|_| "".to_string())?;
     return Ok((host.to_string(), port));
   }
   Ok((trimmed.to_string(), default_port))
 }
 
 async fn connect_upstream_tcp(upstream: &url::Url) -> Result<TcpStream, String> {
-  let host = upstream.host_str().ok_or_else(|| "代理缺少主机".to_string())?;
-  let port = upstream.port_or_known_default().ok_or_else(|| "代理缺少端口".to_string())?;
-  let address = (host.trim_matches(['[', ']']), port);
+  let host = upstream.host_str().ok_or_else(|| "".to_string())?;
+  let port = upstream.port_or_known_default().ok_or_else(|| "".to_string())?;
+  let address = (host.trim_matches(['[',']']), port);
   let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(address))
     .await
-    .map_err(|_| "连接代理服务器Timeout".to_string())?
-    .map_err(|e| format!("连接代理服务器Failed: {e}"))?;
+    .map_err(|_| "Timeout".to_string())?
+    .map_err(|e| format!("Failed: {e}"))?;
   let _ = stream.set_nodelay(true);
   Ok(stream)
 }
@@ -775,7 +775,7 @@ async fn connect_upstream(upstream: &url::Url) -> Result<Box<dyn ProxyStream>, S
   if upstream.scheme() != "https" {
     return Ok(Box::new(stream));
   }
-  let host = upstream.host_str().ok_or_else(|| "代理缺少主机".to_string())?.trim_matches(['[', ']']);
+  let host = upstream.host_str().ok_or_else(|| "".to_string())?.trim_matches(['[',']']);
   let handshake = async {
     static CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
     let config = CONFIG.get_or_init(|| {
@@ -805,7 +805,7 @@ async fn connect_upstream(upstream: &url::Url) -> Result<Box<dyn ProxyStream>, S
   };
   let stream = tokio::time::timeout(CONNECT_TIMEOUT, handshake)
     .await
-    .map_err(|_| "HTTPS 代理握手Timeout".to_string())??;
+    .map_err(|_| "HTTPS Timeout".to_string())??;
   Ok(Box::new(stream))
 }
 
@@ -820,35 +820,35 @@ async fn socks5_handshake_connect<S: AsyncRead + AsyncWrite + Unpin>(
     stream
       .write_all(&[0x05, 0x02, 0x00, 0x02])
       .await
-      .map_err(|e| format!("SOCKS5 握手Send failed: {e}"))?;
+      .map_err(|e| format!("SOCKS5 Send failed: {e}"))?;
   } else {
     stream
       .write_all(&[0x05, 0x01, 0x00])
       .await
-      .map_err(|e| format!("SOCKS5 握手Send failed: {e}"))?;
+      .map_err(|e| format!("SOCKS5 Send failed: {e}"))?;
   }
 
   let mut method_resp = [0u8; 2];
   stream
     .read_exact(&mut method_resp)
     .await
-    .map_err(|e| format!("SOCKS5 握手响应读取Failed: {e}"))?;
+    .map_err(|e| format!("SOCKS5 Failed: {e}"))?;
   if method_resp[0] != 0x05 {
-    return Err("SOCKS5 协议版本不匹配".to_string());
+    return Err("SOCKS5 ".to_string());
   }
 
   match method_resp[1] {
     0x00 => {}
     0x02 => {
       if !has_auth {
-        return Err("SOCKS5 代理需要认证，请提供Username和Password".to_string());
+        return Err("SOCKS5 , UsernamePassword".to_string());
       }
       let user = decode_url_component(upstream.username());
       let pass = upstream.password().map(decode_url_component).unwrap_or_default();
       let ubytes = user.as_bytes();
       let pbytes = pass.as_bytes();
       if ubytes.len() > 255 || pbytes.len() > 255 {
-        return Err("SOCKS5 Username或Password过长".to_string());
+        return Err("SOCKS5 UsernamePassword".to_string());
       }
       let mut auth_req = Vec::with_capacity(3 + ubytes.len() + pbytes.len());
       auth_req.push(0x01);
@@ -859,23 +859,23 @@ async fn socks5_handshake_connect<S: AsyncRead + AsyncWrite + Unpin>(
       stream
         .write_all(&auth_req)
         .await
-        .map_err(|e| format!("SOCKS5 认证Send failed: {e}"))?;
+        .map_err(|e| format!("SOCKS5 Send failed: {e}"))?;
       let mut auth_resp = [0u8; 2];
       stream
         .read_exact(&mut auth_resp)
         .await
-        .map_err(|e| format!("SOCKS5 认证响应读取Failed: {e}"))?;
+        .map_err(|e| format!("SOCKS5 Failed: {e}"))?;
       if auth_resp[1] != 0x00 {
-        return Err("SOCKS5 Username或Password错误".to_string());
+        return Err("SOCKS5 UsernamePassword".to_string());
       }
     }
-    0xFF => return Err("SOCKS5 服务端拒绝了所有认证方式".to_string()),
-    other => return Err(format!("不支持的 SOCKS5 认证方式: {other}")),
+    0xFF => return Err("SOCKS5 Deny".to_string()),
+    other => return Err(format!(" SOCKS5 : {other}")),
   }
 
   let mut req = Vec::with_capacity(32 + target_host.len());
   req.extend_from_slice(&[0x05, 0x01, 0x00]);
-  let clean_host = target_host.trim_matches(['[', ']']);
+  let clean_host = target_host.trim_matches(['[',']']);
   if let Ok(ip) = clean_host.parse::<IpAddr>() {
     match ip {
       IpAddr::V4(v4) => {
@@ -890,7 +890,7 @@ async fn socks5_handshake_connect<S: AsyncRead + AsyncWrite + Unpin>(
   } else {
     let hbytes = clean_host.as_bytes();
     if hbytes.is_empty() || hbytes.len() > 255 {
-      return Err("目标域名长度无效".to_string());
+      return Err("".to_string());
     }
     req.push(0x03);
     req.push(hbytes.len() as u8);
@@ -907,9 +907,9 @@ async fn socks5_handshake_connect<S: AsyncRead + AsyncWrite + Unpin>(
   stream
     .read_exact(&mut reply_head)
     .await
-    .map_err(|e| format!("SOCKS5 CONNECT 响应读取Failed: {e}"))?;
+    .map_err(|e| format!("SOCKS5 CONNECT Failed: {e}"))?;
   if reply_head[0] != 0x05 || reply_head[1] != 0x00 {
-    return Err(format!("SOCKS5 CONNECT Failed，Status码: {}", reply_head[1]));
+    return Err(format!("SOCKS5 CONNECT Failed, Status: {}", reply_head[1]));
   }
   match reply_head[3] {
     0x01 => {
@@ -926,7 +926,7 @@ async fn socks5_handshake_connect<S: AsyncRead + AsyncWrite + Unpin>(
       let mut skip = [0u8; 18];
       stream.read_exact(&mut skip).await.map_err(|e| e.to_string())?;
     }
-    _ => return Err("SOCKS5 Back未知地址类型".to_string()),
+    _ => return Err("SOCKS5 Back".to_string()),
   }
   Ok(())
 }
@@ -975,10 +975,10 @@ async fn connect_upstream_for_request(
       remote
         .write_all(req.as_bytes())
         .await
-        .map_err(|e| format!("Send上游 CONNECT Failed: {e}"))?;
+        .map_err(|e| format!("Send CONNECT Failed: {e}"))?;
       let (resp_buf, resp_end) = tokio::time::timeout(CONNECT_TIMEOUT, read_http_head(&mut remote))
         .await
-        .map_err(|_| "读取上游代理 CONNECT 响应Timeout".to_string())??;
+        .map_err(|_| " CONNECT Timeout".to_string())??;
       let status_line = std::str::from_utf8(&resp_buf[..resp_end])
         .unwrap_or_default()
         .lines()
@@ -990,7 +990,7 @@ async fn connect_upstream_for_request(
         .and_then(|s| s.parse::<u16>().ok())
         .unwrap_or(0);
       if !(200..300).contains(&code) {
-        return Err(format!("上游 HTTP 代理拒绝 CONNECT: {status_line}"));
+        return Err(format!(" HTTP Deny CONNECT: {status_line}"));
       }
       return Ok((remote, true, resp_buf[resp_end..].to_vec()));
     } else {
@@ -999,15 +999,15 @@ async fn connect_upstream_for_request(
         socks5_handshake_connect(&mut remote, upstream, &target_host, target_port),
       )
       .await
-      .map_err(|_| "SOCKS5 代理握手Timeout".to_string())??;
+      .map_err(|_| "SOCKS5 Timeout".to_string())??;
       return Ok((remote, true, Vec::new()));
     }
   }
 
-  let parsed_target = url::Url::parse(target).map_err(|_| "不支持的明文代理请求目标".to_string())?;
+  let parsed_target = url::Url::parse(target).map_err(|_| "".to_string())?;
   let target_host = parsed_target
     .host_str()
-    .ok_or_else(|| "明文请求缺少目标主机".to_string())?
+    .ok_or_else(|| "".to_string())?
     .to_string();
   let target_port = parsed_target.port_or_known_default().unwrap_or(80);
   let mut remote = connect_upstream(upstream).await?;
@@ -1037,7 +1037,7 @@ async fn connect_upstream_for_request(
       socks5_handshake_connect(&mut remote, upstream, &target_host, target_port),
     )
     .await
-    .map_err(|_| "SOCKS5 代理握手Timeout".to_string())??;
+    .map_err(|_| "SOCKS5 Timeout".to_string())??;
     let path_and_query = match parsed_target.query() {
       Some(q) => format!("{}?{q}", parsed_target.path()),
       None => parsed_target.path().to_string(),
@@ -1071,7 +1071,7 @@ async fn finish_tunnel(
     client
       .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
       .await
-      .map_err(|e| format!("响应本地 CONNECT Failed: {e}"))?;
+      .map_err(|e| format!(" CONNECT Failed: {e}"))?;
   }
   if !extra_upstream.is_empty() {
     remote.write_all(extra_upstream).await.map_err(|e| e.to_string())?;
@@ -1087,12 +1087,12 @@ async fn handle_client(mut client: TcpStream, upstream: url::Url, public_only: b
   let _ = client.set_nodelay(true);
   let (buf, head_end) = tokio::time::timeout(CONNECT_TIMEOUT, read_http_head(&mut client))
     .await
-    .map_err(|_| "读取代理请求Timeout".to_string())??;
-  let head_str = std::str::from_utf8(&buf[..head_end]).map_err(|_| "HTTP 请求头非 UTF-8".to_string())?;
-  let request_line = head_str.split("\r\n").next().ok_or_else(|| "缺少 HTTP 请求行".to_string())?;
+    .map_err(|_| "Timeout".to_string())??;
+  let head_str = std::str::from_utf8(&buf[..head_end]).map_err(|_| "HTTP  UTF-8".to_string())?;
+  let request_line = head_str.split("\r\n").next().ok_or_else(|| " HTTP ".to_string())?;
   let mut parts = request_line.split_whitespace();
-  let method = parts.next().ok_or_else(|| "缺少 HTTP 方法".to_string())?;
-  let target = parts.next().ok_or_else(|| "缺少请求目标".to_string())?;
+  let method = parts.next().ok_or_else(|| " HTTP ".to_string())?;
+  let target = parts.next().ok_or_else(|| "".to_string())?;
   let version = parts.next().unwrap_or("HTTP/1.1");
   let extra_bytes = &buf[head_end..];
 
@@ -1127,13 +1127,13 @@ async fn handle_public_media_request(
       url::Url::parse(target)
         .ok()
         .filter(|url| url.scheme() == "http" && url.username().is_empty() && url.password().is_none())
-        .ok_or_else(|| "无效的媒体代理请求".to_string())?,
+        .ok_or_else(|| "".to_string())?,
     ),
-    _ => return Err("不支持的媒体代理请求".to_string()),
+    _ => return Err("".to_string()),
   };
   let (host, port) = if let Some(url) = &plain_url {
-    let host = url.host_str().ok_or_else(|| "媒体地址缺少主机".to_string())?;
-    (host.trim_matches(['[', ']']).to_string(), url.port().unwrap_or(80))
+    let host = url.host_str().ok_or_else(|| "".to_string())?;
+    (host.trim_matches(['[',']']).to_string(), url.port().unwrap_or(80))
   } else {
     split_host_port(target, 443)?
   };
@@ -1144,7 +1144,7 @@ async fn handle_public_media_request(
   .await;
   let Ok(Ok(addresses)) = addresses_res else {
     let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n").await;
-    return Err("媒体代理无法解析公网地址".to_string());
+    return Err("".to_string());
   };
 
   let mut tunnel_conn: Option<(Box<dyn ProxyStream>, Vec<u8>)> = None;
@@ -1184,7 +1184,7 @@ async fn handle_public_media_request(
 
   let Some((mut remote, pending)) = tunnel_conn else {
     let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n").await;
-    return Err("媒体代理无法连接到公网地址".to_string());
+    return Err("".to_string());
   };
   if let Some(url) = plain_url {
     let via_http_proxy = direct_http_auth_header.is_some() && target_ip_authority.is_some();
@@ -1235,7 +1235,7 @@ async fn handle_public_media_request(
     client.write_all(&pending).await.map_err(|err| err.to_string())?;
     tokio::time::timeout(Duration::from_secs(30), tokio::io::copy(&mut remote, &mut client))
       .await
-      .map_err(|_| "读取媒体响应Timeout".to_string())?
+      .map_err(|_| "Timeout".to_string())?
       .map_err(|err| err.to_string())?;
     Ok(())
   } else {
@@ -1247,12 +1247,12 @@ async fn handle_pool_client(mut client: TcpStream, state: Arc<RwLock<PoolRouteSt
   let _ = client.set_nodelay(true);
   let (buf, head_end) = tokio::time::timeout(CONNECT_TIMEOUT, read_http_head(&mut client))
     .await
-    .map_err(|_| "读取代理请求头Timeout".to_string())??;
-  let head_str = std::str::from_utf8(&buf[..head_end]).map_err(|_| "HTTP 请求头非 UTF-8".to_string())?;
-  let request_line = head_str.split("\r\n").next().ok_or_else(|| "缺少 HTTP 请求行".to_string())?;
+    .map_err(|_| "Timeout".to_string())??;
+  let head_str = std::str::from_utf8(&buf[..head_end]).map_err(|_| "HTTP  UTF-8".to_string())?;
+  let request_line = head_str.split("\r\n").next().ok_or_else(|| " HTTP ".to_string())?;
   let mut parts = request_line.split_whitespace();
-  let method = parts.next().ok_or_else(|| "缺少 HTTP 方法".to_string())?;
-  let target = parts.next().ok_or_else(|| "缺少请求目标".to_string())?;
+  let method = parts.next().ok_or_else(|| " HTTP ".to_string())?;
+  let target = parts.next().ok_or_else(|| "".to_string())?;
   let version = parts.next().unwrap_or("HTTP/1.1");
   let extra_bytes = &buf[head_end..];
 
@@ -1265,7 +1265,7 @@ async fn handle_pool_client(mut client: TcpStream, state: Arc<RwLock<PoolRouteSt
     let _ = client
       .write_all(b"HTTP/1.1 502 Bad Gateway\r\nX-Proxy-Pool-Error: all-upstreams-unavailable\r\n\r\n")
       .await;
-    return Err("Proxies内所有节点均不可用，已拦截Direct".to_string());
+    return Err("Proxies, Direct".to_string());
   }
 
   let capped_candidates: Vec<usize> = candidates.into_iter().take(4).collect();
@@ -1302,7 +1302,7 @@ async fn handle_pool_client(mut client: TcpStream, state: Arc<RwLock<PoolRouteSt
   let _ = client
     .write_all(b"HTTP/1.1 502 Bad Gateway\r\nX-Proxy-Pool-Error: failover-exhausted\r\n\r\n")
     .await;
-  Err("Proxies节点连接AllFailed，已阻止Direct".to_string())
+  Err("ProxiesAllFailed, Direct".to_string())
 }
 
 #[cfg(test)]

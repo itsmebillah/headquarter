@@ -96,7 +96,7 @@ fn val_as_u16(v: &Value) -> Option<u16> {
       if let Ok(p) = t.parse::<u16>() {
         return Some(p);
       }
-      let first = t.split([',', '-', '/']).next()?.trim();
+      let first = t.split([',','-','/']).next()?.trim();
       first.parse::<u16>().ok()
     }
     _ => None,
@@ -473,7 +473,7 @@ fn convert_clash_proxy_to_node(obj: &Value) -> Option<SubscriptionNode> {
   let server = obj
     .get("server")
     .and_then(val_as_str)?
-    .trim_matches(['[', ']'])
+    .trim_matches(['[',']'])
     .to_string();
   if server.is_empty() {
     return None;
@@ -725,7 +725,7 @@ fn convert_clash_proxy_to_node(obj: &Value) -> Option<SubscriptionNode> {
       }
       if let Some(ports_raw) = obj.get("ports").and_then(val_as_str) {
         let server_ports: Vec<String> = ports_raw
-          .split([',', '/'])
+          .split([',','/'])
           .map(str::trim)
           .filter(|s| !s.is_empty())
           .filter_map(|part| {
@@ -866,7 +866,7 @@ fn parse_uri_line(raw_line: &str) -> Option<SubscriptionNode> {
     let server = v
       .get("add")
       .and_then(val_as_str)?
-      .trim_matches(['[', ']'])
+      .trim_matches(['[',']'])
       .to_string();
     if server.is_empty() {
       return None;
@@ -948,7 +948,7 @@ fn parse_uri_line(raw_line: &str) -> Option<SubscriptionNode> {
     };
     let (method, password) = creds.split_once(':')?;
     let (server, port_str) = host_port.trim_end_matches('/').rsplit_once(':')?;
-    let clean_server = server.trim_matches(['[', ']']).to_string();
+    let clean_server = server.trim_matches(['[',']']).to_string();
     let port: u16 = port_str.parse().ok().filter(|p| *p > 0)?;
     let name = frag.unwrap_or_else(|| format!("{clean_server}:{port}"));
     let mut out = serde_json::Map::new();
@@ -980,7 +980,7 @@ fn parse_uri_line(raw_line: &str) -> Option<SubscriptionNode> {
 
   let parsed = Url::parse(line).ok()?;
   let scheme = parsed.scheme().to_ascii_lowercase();
-  let server = parsed.host_str()?.trim_matches(['[', ']']).to_string();
+  let server = parsed.host_str()?.trim_matches(['[',']']).to_string();
   let port = parsed
     .port_or_known_default()
     .or_else(|| match scheme.as_str() {
@@ -1188,17 +1188,17 @@ fn is_subscription_info_placeholder_node(node: &SubscriptionNode) -> bool {
   }
   let name = node.name.trim();
   const INFO_PATTERNS: [&str; 12] = [
-    "剩余流量",
-    "套餐到期",
-    "距离下次Reset",
-    "过期时间",
-    "官网地址",
-    "最新官网",
-    "Update订阅",
-    "永久域名",
-    "流量Reset",
-    "联系客服",
-    "已用流量",
+    "",
+    "",
+    "Reset",
+    "",
+    "",
+    "",
+    "Update",
+    "",
+    "Reset",
+    "",
+    "",
     "expire:",
   ];
   let name_low = name.to_ascii_lowercase();
@@ -1221,7 +1221,7 @@ fn push_unique_node(
 pub fn parse_subscription_content(raw: &str) -> Result<Vec<SubscriptionNode>, String> {
   let trimmed = raw.trim();
   if trimmed.is_empty() {
-    return Err("订阅内容为空".to_string());
+    return Err("".to_string());
   }
 
   let mut nodes = Vec::new();
@@ -1285,12 +1285,12 @@ pub fn parse_subscription_content(raw: &str) -> Result<Vec<SubscriptionNode>, St
       for line in trimmed.lines() {
         let stripped = line.trim_start();
         if !in_proxies {
-          if stripped.starts_with("proxies:") && !line.starts_with([' ', '\t']) {
+          if stripped.starts_with("proxies:") && !line.starts_with([' ','\t']) {
             in_proxies = true;
             section.push_str(line);
             section.push('\n');
           }
-        } else if !line.is_empty() && !line.starts_with([' ', '\t', '#']) {
+        } else if !line.is_empty() && !line.starts_with([' ','\t','#']) {
           break;
         } else {
           section.push_str(line);
@@ -1330,7 +1330,7 @@ pub fn parse_subscription_content(raw: &str) -> Result<Vec<SubscriptionNode>, St
   }
 
   if nodes.is_empty() {
-    return Err("未能从订阅内容中解析出支持的节点（支持 Clash YAML / Base64 URI / sing-box JSON）".to_string());
+    return Err("( Clash YAML / Base64 URI / sing-box JSON)".to_string());
   }
   Ok(nodes)
 }
@@ -1389,16 +1389,16 @@ async fn fetch_via_reqwest(
 ) -> Result<Vec<SubscriptionNode>, String> {
   let mut resp = send_subscription_get(url, accept_invalid_certs, no_proxy, user_agent)
     .await
-    .map_err(|e| format!("拉取订阅Failed: {}", format_error_chain(&e)))?;
+    .map_err(|e| format!("Failed: {}", format_error_chain(&e)))?;
   let status = resp.status();
   if !status.is_success() {
     let body_hint = resp.text().await.unwrap_or_default();
     let clean_hint = body_hint.trim();
     return Err(
       if !clean_hint.is_empty() && clean_hint.chars().count() <= 80 && !clean_hint.contains('<') {
-        format!("订阅服务器BackErrorStatus HTTP {} ({clean_hint})", status.as_u16())
+        format!("BackErrorStatus HTTP {} ({clean_hint})", status.as_u16())
       } else {
-        format!("订阅服务器BackErrorStatus HTTP {}", status.as_u16())
+        format!("BackErrorStatus HTTP {}", status.as_u16())
       },
     );
   }
@@ -1409,12 +1409,12 @@ async fn fetch_via_reqwest(
       Ok(Some(chunk)) => {
         buf.extend_from_slice(&chunk);
         if buf.len() > 10 * 1024 * 1024 {
-          return Err("订阅内容过大（超过 10MB）".to_string());
+          return Err("( 10MB)".to_string());
         }
       }
       Ok(None) => break,
       Err(e) => {
-        read_err = Some(format!("读取订阅响应内容Failed: {}", format_error_chain(&e)));
+        read_err = Some(format!("Failed: {}", format_error_chain(&e)));
         break;
       }
     }
@@ -1423,7 +1423,7 @@ async fn fetch_via_reqwest(
     if let Some(err) = read_err {
       return Err(err);
     }
-    return Err("订阅服务器Back空内容".to_string());
+    return Err("Back".to_string());
   }
   let body = String::from_utf8_lossy(&buf);
   let clean_body = body.strip_prefix('\u{feff}').unwrap_or(&body);
@@ -1462,15 +1462,15 @@ async fn fetch_via_system_curl(url: &str, user_agent: &str) -> Result<Vec<Subscr
     cmd.output()
   })
   .await
-  .map_err(|e| format!("curl 调用Failed: {e}"))?
-  .map_err(|e| format!("执行 curl Failed: {e}"))?;
+  .map_err(|e| format!("curl Failed: {e}"))?
+  .map_err(|e| format!(" curl Failed: {e}"))?;
 
   if !out.status.success() && out.stdout.is_empty() {
     let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
     return Err(if err.is_empty() {
-      format!("curl 请求Failed ({})", out.status)
+      format!("curl Failed ({})", out.status)
     } else {
-      format!("curl 请求Failed: {err}")
+      format!("curl Failed: {err}")
     });
   }
   let body = String::from_utf8_lossy(&out.stdout);
@@ -1508,7 +1508,7 @@ async fn race_subscription_fetch(
 pub async fn fetch_subscription_nodes(source: &str) -> Result<Vec<SubscriptionNode>, String> {
   let trimmed = source.trim();
   if trimmed.is_empty() {
-    return Err("请输入订阅链接或节点分享内容".to_string());
+    return Err("".to_string());
   }
   if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
     return tokio::time::timeout(Duration::from_secs(45), async {
@@ -1528,7 +1528,7 @@ pub async fn fetch_subscription_nodes(source: &str) -> Result<Vec<SubscriptionNo
           }
           Err(_) => {
             if first_err.is_none() {
-              first_err = Some("拉取订阅Timeout".to_string());
+              first_err = Some("Timeout".to_string());
             }
           }
         }
@@ -1560,10 +1560,10 @@ pub async fn fetch_subscription_nodes(source: &str) -> Result<Vec<SubscriptionNo
           }
         }
       }
-      Err(first_err.unwrap_or_else(|| "拉取订阅Failed".to_string()))
+      Err(first_err.unwrap_or_else(|| "Failed".to_string()))
     })
     .await
-    .unwrap_or_else(|_| Err("拉取订阅Timeout，请检查网络连接或代理Settings".to_string()));
+    .unwrap_or_else(|_| Err("Timeout, Settings".to_string()));
   }
   parse_subscription_content(trimmed)
 }
@@ -1623,7 +1623,7 @@ pub fn parse_macos_bypass_interface(netstat_output: &str) -> Option<String> {
     let [destination, gateway, flags, iface, ..] = columns.as_slice() else {
       continue;
     };
-    if !flags.contains('U') || flags.contains(['R', 'B']) {
+    if !flags.contains('U') || flags.contains(['R','B']) {
       continue;
     }
     if *destination == "default" {
@@ -1828,17 +1828,17 @@ pub fn build_manual_proxy_outbound(
   bind_interface: Option<&str>,
 ) -> Result<Value, String> {
   let parsed = crate::platform::parse_account_proxy(raw_url)?
-    .ok_or_else(|| "代理地址不能为空".to_string())?;
+    .ok_or_else(|| "".to_string())?;
   let server = parsed
     .host_str()
     .map(str::trim)
     .filter(|s| !s.is_empty())
-    .ok_or_else(|| "代理地址缺少主机名".to_string())?
-    .trim_matches(['[', ']'])
+    .ok_or_else(|| "".to_string())?
+    .trim_matches(['[',']'])
     .to_string();
   let port = parsed
     .port_or_known_default()
-    .ok_or_else(|| "代理地址缺少端口".to_string())?;
+    .ok_or_else(|| "".to_string())?;
 
   let mut out = serde_json::Map::new();
   out.insert("tag".to_string(), json!(tag));
@@ -1857,7 +1857,7 @@ pub fn build_manual_proxy_outbound(
       out.insert("type".to_string(), json!("socks"));
       out.insert("version".to_string(), json!("5"));
     }
-    other => return Err(format!("不支持的链式代理协议: {other}")),
+    other => return Err(format!(": {other}")),
   }
 
   let user = percent_decode(parsed.username());
@@ -2219,7 +2219,7 @@ pub(crate) fn apply_probe_route_info(
       .unwrap_or_default();
     result.exit_ip = Some(ip.clone());
     result.exit_location = loc;
-    result.message = format!("{route_tag} · {} · 出口 {ip}{loc_part}", result.message);
+    result.message = format!("{route_tag} · {} ·  {ip}{loc_part}", result.message);
   } else {
     result.message = format!("{route_tag} · {}", result.message);
   }
@@ -2308,7 +2308,7 @@ mod desktop_runtime {
       return Ok(PathBuf::from(exe_name));
     }
 
-    Err("未找到Built-in sing-box 核心可执行文件，请检查安装完整性或运行 scripts/fetch-sing-box.mjs".to_string())
+    Err("Built-in sing-box ,  scripts/fetch-sing-box.mjs".to_string())
   }
 
   fn which_in_path(bin: &str) -> Option<PathBuf> {
@@ -2327,10 +2327,10 @@ mod desktop_runtime {
     let mut ports = Vec::with_capacity(count);
     for _ in 0..count {
       let l = std::net::TcpListener::bind("127.0.0.1:0")
-        .map_err(|e| format!("分配本地代理端口Failed: {e}"))?;
+        .map_err(|e| format!("Failed: {e}"))?;
       let port = l
         .local_addr()
-        .map_err(|e| format!("读取本地代理端口Failed: {e}"))?
+        .map_err(|e| format!("Failed: {e}"))?
         .port();
       ports.push(port);
       held.push(l);
@@ -2356,7 +2356,7 @@ mod desktop_runtime {
     }
     let child = cmd
       .spawn()
-      .map_err(|e| format!("启动 sing-box 内核Failed: {e}"))?;
+      .map_err(|e| format!(" sing-box Failed: {e}"))?;
     #[cfg(windows)]
     crate::platform::assign_child_to_kill_on_close_job(&child);
     Ok(child)
@@ -2384,7 +2384,7 @@ mod desktop_runtime {
         }
         let detail = stderr_msg.trim();
         return Err(if detail.is_empty() {
-          format!("sing-box 启动后ErrorSign out ({status})")
+          format!("sing-box ErrorSign out ({status})")
         } else {
           format!("sing-box Failed to start: {}", detail.chars().take(240).collect::<String>())
         });
@@ -2402,7 +2402,7 @@ mod desktop_runtime {
       }
       tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    Err("等待 sing-box 本地端口就绪Timeout".to_string())
+    Err(" sing-box Timeout".to_string())
   }
 
   fn ensure_watchdog_started() {
@@ -2464,7 +2464,7 @@ mod desktop_runtime {
                   }
                 }
                 if swapped {
-                  eprintln!("[sing-box] 检测到核心进程Sign out，已Auto拉起恢复监听");
+                  eprintln!("[sing-box] Sign out, Auto");
                   backoff_secs = 15;
                   consecutive_failures = 0;
                   last_healthy = std::time::Instant::now();
@@ -2534,14 +2534,14 @@ mod desktop_runtime {
     }
     let output = cmd
       .output()
-      .map_err(|e| format!("校验 sing-box ConfigureFailed: {e}"))?;
+      .map_err(|e| format!(" sing-box ConfigureFailed: {e}"))?;
     if output.status.success() {
       Ok(())
     } else {
       let stderr = String::from_utf8_lossy(&output.stderr);
       let detail = stderr.trim();
       Err(if detail.is_empty() {
-        format!("sing-box Configure校验Failed ({})", output.status)
+        format!("sing-box ConfigureFailed ({})", output.status)
       } else {
         detail.chars().take(240).collect()
       })
@@ -2564,8 +2564,8 @@ mod desktop_runtime {
     cfg["route"]["rules"] = json!([]);
     let seq = CONFIG_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp_path = dir.join(format!("sing-box-check-{seq}.json"));
-    let bytes = serde_json::to_vec(&cfg).map_err(|e| format!("序列化校验ConfigureFailed: {e}"))?;
-    std::fs::write(&tmp_path, bytes).map_err(|e| format!("写入校验ConfigureFailed: {e}"))?;
+    let bytes = serde_json::to_vec(&cfg).map_err(|e| format!("ConfigureFailed: {e}"))?;
+    std::fs::write(&tmp_path, bytes).map_err(|e| format!("ConfigureFailed: {e}"))?;
     let res = check_singbox_config(bin, &tmp_path);
     let _ = std::fs::remove_file(&tmp_path);
     res
@@ -2683,8 +2683,8 @@ mod desktop_runtime {
     let dir = app
       .path()
       .app_data_dir()
-      .map_err(|e| format!("获取应用数据目录Failed: {e}"))?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("创建数据目录Failed: {e}"))?;
+      .map_err(|e| format!("Failed: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Failed: {e}"))?;
     Ok(dir)
   }
 
@@ -2713,7 +2713,7 @@ mod desktop_runtime {
       use std::os::windows::process::CommandExt;
       const CREATE_NO_WINDOW: u32 = 0x0800_0000;
       let script = r#"
-        $routes = Get-NetRoute -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -in @('0.0.0.0/0', '0.0.0.0/1', '128.0.0.0/1') } | Sort-Object { $_.RouteMetric + $_.InterfaceMetric }
+        $routes = Get-NetRoute -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -in @('0.0.0.0/0','0.0.0.0/1','128.0.0.0/1') } | Sort-Object { $_.RouteMetric + $_.InterfaceMetric }
         $adapters = @{}
         Get-NetAdapter -ErrorAction SilentlyContinue | ForEach-Object { $adapters[$_.ifIndex] = $_ }
         $items = @()
@@ -2898,8 +2898,8 @@ mod desktop_runtime {
           let first_reason = invalid_indices
             .first()
             .map(|(_, r)| r.as_str())
-            .unwrap_or("节点Configure无效");
-          return Err(format!("Subscription均未通过 sing-box 校验: {first_reason}"));
+            .unwrap_or("Configure");
+          return Err(format!("Subscription sing-box : {first_reason}"));
         }
         let skipped_lock =
           POOL_SKIPPED_NODES.get_or_init(|| std::sync::RwLock::new(HashMap::new()));
@@ -2953,9 +2953,9 @@ mod desktop_runtime {
       let seq = CONFIG_SEQ.fetch_add(1, Ordering::Relaxed);
       let cfg_path = rt_dir.join(format!("sing-box-runtime-{seq}.json"));
       let cfg_bytes =
-        serde_json::to_vec_pretty(&cfg_json).map_err(|e| format!("序列化 sing-box ConfigureFailed: {e}"))?;
+        serde_json::to_vec_pretty(&cfg_json).map_err(|e| format!(" sing-box ConfigureFailed: {e}"))?;
       std::fs::write(&cfg_path, cfg_bytes)
-        .map_err(|e| format!("写入 sing-box ConfigureFailed: {e}"))?;
+        .map_err(|e| format!(" sing-box ConfigureFailed: {e}"))?;
 
       let mut child = match spawn_singbox_process(&bin, &cfg_path) {
         Ok(c) => c,
@@ -2980,7 +2980,7 @@ mod desktop_runtime {
     }
 
     let Some((pool_ports, relay_port, chain_ports, cfg_path, child)) = started_tuple else {
-      return Err(last_start_err.unwrap_or_else(|| "启动 sing-box 内核Failed".to_string()));
+      return Err(last_start_err.unwrap_or_else(|| " sing-box Failed".to_string()));
     };
 
     let mut next_map: HashMap<String, Vec<PoolLocalNode>> = HashMap::new();
@@ -3057,7 +3057,7 @@ mod desktop_runtime {
     let bin = resolve_singbox_binary()?;
     let port = *allocate_free_ports(1)?
       .first()
-      .ok_or_else(|| "分配本地链式Test speed端口Failed".to_string())?;
+      .ok_or_else(|| "Test speedFailed".to_string())?;
     let bypass_iface = if relay_spec.bypass_tun {
       detect_physical_bypass_interface()
     } else {
@@ -3079,9 +3079,9 @@ mod desktop_runtime {
     let seq = CONFIG_SEQ.fetch_add(1, Ordering::Relaxed);
     let cfg_path = runtime_dir(app)?.join(format!("sing-box-chain-test-{seq}.json"));
     let cfg_bytes =
-      serde_json::to_vec_pretty(&cfg_json).map_err(|e| format!("序列化链式Test speedConfigureFailed: {e}"))?;
+      serde_json::to_vec_pretty(&cfg_json).map_err(|e| format!("Test speedConfigureFailed: {e}"))?;
     std::fs::write(&cfg_path, cfg_bytes)
-      .map_err(|e| format!("写入链式Test speedConfigureFailed: {e}"))?;
+      .map_err(|e| format!("Test speedConfigureFailed: {e}"))?;
 
     let mut child = match spawn_singbox_process(&bin, &cfg_path) {
       Ok(c) => c,
@@ -3108,7 +3108,7 @@ mod desktop_runtime {
     let _ = std::fs::remove_file(&cfg_path);
 
     let result = res?;
-    let route_tag = format!("中转({}) → 落地代理", relay_spec.label);
+    let route_tag = format!("({}) → ", relay_spec.label);
     Ok(apply_probe_route_info(result, &route_tag, exit_info))
   }
 
@@ -3128,12 +3128,12 @@ mod desktop_runtime {
       None
     };
     if let Err(err) = check_nodes_subset(&rt_dir, &bin, &[node], bypass_iface.as_deref(), enable_ipv6) {
-      return Err(format!("节点「{}」未通过 sing-box 校验：{err}", node.name));
+      return Err(format!("'{}' sing-box : {err}", node.name));
     }
 
     let port = *allocate_free_ports(1)?
       .first()
-      .ok_or_else(|| "分配本地Test speed端口Failed".to_string())?;
+      .ok_or_else(|| "Test speedFailed".to_string())?;
     let cfg_json = build_singbox_config_full(
       &[(port, node, bypass_tun)],
       None,
@@ -3145,9 +3145,9 @@ mod desktop_runtime {
     let seq = CONFIG_SEQ.fetch_add(1, Ordering::Relaxed);
     let cfg_path = rt_dir.join(format!("sing-box-node-test-{seq}.json"));
     let cfg_bytes =
-      serde_json::to_vec_pretty(&cfg_json).map_err(|e| format!("序列化节点Test speedConfigureFailed: {e}"))?;
+      serde_json::to_vec_pretty(&cfg_json).map_err(|e| format!("Test speedConfigureFailed: {e}"))?;
     std::fs::write(&cfg_path, cfg_bytes)
-      .map_err(|e| format!("写入节点Test speedConfigureFailed: {e}"))?;
+      .map_err(|e| format!("Test speedConfigureFailed: {e}"))?;
 
     let mut child = match spawn_singbox_process(&bin, &cfg_path) {
       Ok(c) => c,
@@ -3208,7 +3208,7 @@ mod desktop_runtime {
       for (i, reason) in invalid_idx {
         let node = active[i];
         let label = format!("[{}] {}", node.protocol.to_ascii_uppercase(), node.name);
-        invalid_results.push((node.id.clone(), label, Err(format!("节点Configure无效: {reason}"))));
+        invalid_results.push((node.id.clone(), label, Err(format!("Configure: {reason}"))));
       }
       valid_idx.into_iter().map(|i| active[i]).collect()
     };
@@ -3219,14 +3219,14 @@ mod desktop_runtime {
 
     let clash_api_port = *allocate_free_ports(1)?
       .first()
-      .ok_or_else(|| "分配本地Test speed端口Failed".to_string())?;
+      .ok_or_else(|| "Test speedFailed".to_string())?;
     let cfg_json = build_singbox_test_config(&valid_nodes, clash_api_port, bypass_iface, enable_ipv6);
     let seq = CONFIG_SEQ.fetch_add(1, Ordering::Relaxed);
     let cfg_path = rt_dir.join(format!("sing-box-test-{seq}.json"));
     let cfg_bytes =
-      serde_json::to_vec_pretty(&cfg_json).map_err(|e| format!("序列化Test speedConfigureFailed: {e}"))?;
+      serde_json::to_vec_pretty(&cfg_json).map_err(|e| format!("Test speedConfigureFailed: {e}"))?;
     std::fs::write(&cfg_path, cfg_bytes)
-      .map_err(|e| format!("写入Test speedConfigureFailed: {e}"))?;
+      .map_err(|e| format!("Test speedConfigureFailed: {e}"))?;
 
     let mut child = match spawn_singbox_process(bin, &cfg_path) {
       Ok(c) => c,
@@ -3248,12 +3248,12 @@ mod desktop_runtime {
       .connect_timeout(Duration::from_secs(2))
       .timeout(Duration::from_secs(9))
       .build()
-      .map_err(|e| format!("初始化Test speed客户端Failed: {e}"))?;
+      .map_err(|e| format!("Test speedFailed: {e}"))?;
 
     let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(8));
     let mut tasks = Vec::with_capacity(valid_nodes.len());
     let bypass_tag = if bypass_iface.is_some() {
-      "（已绕过 TUN）"
+      "( TUN)"
     } else {
       ""
     };
@@ -3265,7 +3265,7 @@ mod desktop_runtime {
       let suffix = bypass_tag.to_string();
       tasks.push(tokio::spawn(async move {
         let _permit = permit_sem.acquire_owned().await;
-        let mut final_res: Result<(u64, String), String> = Err("节点连接Timeout".to_string());
+        let mut final_res: Result<(u64, String), String> = Err("Timeout".to_string());
         for probe_encoded in PROBE_URLS {
           let api_url = format!(
             "http://127.0.0.1:{clash_api_port}/proxies/out_{idx}/delay?url={probe_encoded}&timeout=6000"
@@ -3276,32 +3276,32 @@ mod desktop_runtime {
               let body: Value = resp.json().await.unwrap_or(Value::Null);
               if status.is_success() {
                 if let Some(delay) = body.get("delay").and_then(|v| v.as_u64()).filter(|d| *d > 0) {
-                  final_res = Ok((delay, format!("节点连通 · 延迟 {delay}ms{suffix}")));
+                  final_res = Ok((delay, format!(" ·  {delay}ms{suffix}")));
                   break;
                 }
-                final_res = Err("Test speed未Back有效延迟".to_string());
+                final_res = Err("Test speedBack".to_string());
               } else {
                 let msg = body
                   .get("message")
                   .and_then(|v| v.as_str())
                   .unwrap_or("");
                 final_res = if status.as_u16() == 504 || msg.eq_ignore_ascii_case("Timeout") {
-                  Err("节点连接Timeout".to_string())
+                  Err("Timeout".to_string())
                 } else if !msg.is_empty() {
-                  Err(format!("节点不可用: {msg}"))
+                  Err(format!(": {msg}"))
                 } else {
-                  Err(format!("节点不可用 (HTTP {})", status.as_u16()))
+                  Err(format!(" (HTTP {})", status.as_u16()))
                 };
               }
             }
             Err(err) => {
               let is_connect = err.is_connect();
               final_res = if err.is_timeout() {
-                Err("本地Test speed响应Timeout".to_string())
+                Err("Test speedTimeout".to_string())
               } else if is_connect {
-                Err("本地Test speed进程Connection failed".to_string())
+                Err("Test speedConnection failed".to_string())
               } else {
-                Err(format!("Test speed请求Failed: {}", err.without_url()))
+                Err(format!("Test speedFailed: {}", err.without_url()))
               };
               if is_connect {
                 break;
@@ -3431,7 +3431,7 @@ pub async fn probe_chained_proxy_temp(
   _entry_url: &str,
   _enable_ipv6: bool,
 ) -> Result<crate::platform::ProxyTestResult, String> {
-  Err("当前平台不支持Built-in sing-box 二级链式代理Test".to_string())
+  Err("Built-in sing-box Test".to_string())
 }
 
 #[cfg(not(any(desktop, mobile)))]
@@ -3448,7 +3448,7 @@ pub async fn probe_subscription_node_temp(
   _enable_ipv6: bool,
   _route_tag: &str,
 ) -> Result<crate::platform::ProxyTestResult, String> {
-  Err("当前平台不支持Built-in sing-box 节点Test speed".to_string())
+  Err("Built-in sing-box Test speed".to_string())
 }
 
 #[cfg(all(test, desktop))]
@@ -3459,7 +3459,7 @@ mod tests {
   fn parse_clash_yaml_supports_all_major_protocols() {
     let yaml = r#"
 proxies:
-  - name: "美国-VLESS"
+  - name: "-VLESS"
     type: vless
     server: us.example.com
     port: 443
@@ -3470,7 +3470,7 @@ proxies:
     reality-opts:
       public-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
       short-id: abcd
-  - name: "日本-VMess"
+  - name: "-VMess"
     type: vmess
     server: jp.example.com
     port: 8443
@@ -3483,7 +3483,7 @@ proxies:
       path: /ws
       headers:
         Host: jp.example.com
-  - name: "香港-SS"
+  - name: "-SS"
     type: ss
     server: hk.example.com
     port: 8388
@@ -3495,20 +3495,20 @@ proxies:
     port: 443
     password: tpass
     sni: sg.example.com
-  - name: "美西-HY2"
+  - name: "-HY2"
     type: hysteria2
     server: hy.example.com
     port: 443
     password: hpass
     sni: hy.example.com
-  - name: "韩国-TUIC"
+  - name: "-TUIC"
     type: tuic
     server: kr.example.com
     port: 443
     uuid: 33333333-2222-3333-4444-555555555555
     password: kpass
     sni: kr.example.com
-  - name: "台湾-AnyTLS"
+  - name: "-AnyTLS"
     type: anytls
     server: tw.example.com
     port: 443
@@ -3557,7 +3557,7 @@ proxies:
   fn parse_base64_uri_list_supports_ss_vless_vmess_hy2() {
     let vmess_json = json!({
       "v": "2",
-      "ps": "日本WS",
+      "ps": "WS",
       "add": "jp.vmess.com",
       "port": "443",
       "id": "11111111-1111-1111-1111-111111111111",
@@ -3576,8 +3576,8 @@ proxies:
     let encoded_sub = base64::engine::general_purpose::STANDARD.encode(raw_uris.as_bytes());
     let nodes = parse_subscription_content(&encoded_sub).unwrap();
     assert_eq!(nodes.len(), 5);
-    assert_eq!(nodes[0].name, "日本WS");
-    assert_eq!(nodes[1].name, "香港SS");
+    assert_eq!(nodes[0].name, "WS");
+    assert_eq!(nodes[1].name, "SS");
     assert_eq!(nodes[2].name, "US-Reality");
     assert_eq!(nodes[3].protocol, "hysteria2");
     assert_eq!(nodes[4].protocol, "anytls");
@@ -3739,7 +3739,7 @@ default            192.168.1.1        UGScIg                en0
     .unwrap();
     let pool = ProxyPool {
       id: "pool_relay".to_string(),
-      name: "机场".to_string(),
+      name: "".to_string(),
       proxies: Vec::new(),
       timezone: None,
       subscription_url: None,

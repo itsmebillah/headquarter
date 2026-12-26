@@ -44,38 +44,38 @@ pub fn normalize_external_agent_input(
   created_at_ms: Option<u64>,
 ) -> Result<ExternalAgentRecord, String> {
   let clean_id = match id.map(str::trim).filter(|s| !s.is_empty()) {
-    Some(raw) => normalize_uuid(raw).ok_or_else(|| "外部Members ID 格式非法".to_string())?,
+    Some(raw) => normalize_uuid(raw).ok_or_else(|| "Members ID ".to_string())?,
     None => Uuid::new_v4().hyphenated().to_string(),
   };
   let clean_name: String = name.trim().chars().take(40).collect();
   if clean_name.is_empty() {
-    return Err("Members名称不能为空".to_string());
+    return Err("Members".to_string());
   }
 
   match kind {
     ExternalAgentKind::OpenaiApi => {
       let raw_url = base_url.trim();
       if raw_url.is_empty() {
-        return Err("API Base URL 不能为空".to_string());
+        return Err("API Base URL ".to_string());
       }
       let candidate = if raw_url.contains("://") {
         raw_url.to_string()
       } else {
         format!("https://{raw_url}")
       };
-      let parsed = Url::parse(&candidate).map_err(|_| "API Base URL 格式无效".to_string())?;
+      let parsed = Url::parse(&candidate).map_err(|_| "API Base URL ".to_string())?;
       let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
       let is_local_http = parsed.scheme() == "http"
         && matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]" | "::1");
       if parsed.scheme() != "https" && !is_local_http {
-        return Err("API Base URL 仅支持 https:// 或This device http://localhost".to_string());
+        return Err("API Base URL  https:// This device http://localhost".to_string());
       }
       if host.is_empty() {
-        return Err("API Base URL 缺少有效主机名".to_string());
+        return Err("API Base URL ".to_string());
       }
       let clean_model: String = model.trim().chars().take(120).collect();
       if clean_model.is_empty() {
-        return Err("请填写Model Name（Model）".to_string());
+        return Err("Model Name(Model)".to_string());
       }
       Ok(ExternalAgentRecord {
         id: clean_id,
@@ -98,13 +98,13 @@ pub fn normalize_external_agent_input(
     ExternalAgentKind::LocalCli => {
       let clean_cmd = command.trim();
       if clean_cmd.is_empty() {
-        return Err("CLI Command不能为空（例如 claude 或 codex）".to_string());
+        return Err("CLI Command( claude  codex)".to_string());
       }
       if clean_cmd.contains('\n') || clean_cmd.contains('\r') || clean_cmd.contains('\0') {
-        return Err("CLI Command包含非法控制字符".to_string());
+        return Err("CLI Command".to_string());
       }
       if clean_cmd.chars().count() > 260 {
-        return Err("CLI Command长度不能超过 260 个字符".to_string());
+        return Err("CLI Command 260 ".to_string());
       }
       let clean_args: Vec<String> = args
         .into_iter()
@@ -140,14 +140,14 @@ pub fn normalize_external_agent_input(
 pub fn build_openai_models_endpoint(base_url: &str) -> Result<String, String> {
   let raw_url = base_url.trim();
   if raw_url.is_empty() {
-    return Err("API Base URL 不能为空".to_string());
+    return Err("API Base URL ".to_string());
   }
   let candidate = if raw_url.contains("://") {
     raw_url.to_string()
   } else {
     format!("https://{raw_url}")
   };
-  let parsed = Url::parse(&candidate).map_err(|_| "API Base URL 格式无效".to_string())?;
+  let parsed = Url::parse(&candidate).map_err(|_| "API Base URL ".to_string())?;
   let clean = parsed.to_string().trim_end_matches('/').to_string();
   let root = clean
     .strip_suffix("/chat/completions")
@@ -168,7 +168,7 @@ pub async fn fetch_openai_models(base_url: &str, api_key: &str) -> Result<Vec<St
     .connect_timeout(Duration::from_secs(10))
     .timeout(Duration::from_secs(15))
     .build()
-    .map_err(|e| format!("初始化 HTTP 客户端Failed: {e}"))?;
+    .map_err(|e| format!(" HTTP Failed: {e}"))?;
   let build_req = |cli: &reqwest::Client| {
     let mut req = cli.get(&endpoint);
     if !api_key.trim().is_empty() {
@@ -186,7 +186,7 @@ pub async fn fetch_openai_models(base_url: &str, api_key: &str) -> Result<Vec<St
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(15))
         .build()
-        .map_err(|e| format!("初始化 HTTP/1.1 客户端Failed: {e}"))?;
+        .map_err(|e| format!(" HTTP/1.1 Failed: {e}"))?;
       build_req(&fresh)
         .send()
         .await
@@ -203,7 +203,7 @@ pub async fn fetch_openai_models(base_url: &str, api_key: &str) -> Result<Vec<St
   let raw = resp
     .text()
     .await
-    .map_err(|e| format!("读取ModelList响应Failed: {e}"))?;
+    .map_err(|e| format!("ModelListFailed: {e}"))?;
   if !status.is_success() {
     return Err(format!(
       "Fetch ModelsListBack HTTP {}: {}",
@@ -212,7 +212,7 @@ pub async fn fetch_openai_models(base_url: &str, api_key: &str) -> Result<Vec<St
     ));
   }
   let parsed: Value =
-    serde_json::from_str(&raw).map_err(|e| format!("解析ModelList JSON Failed: {e}"))?;
+    serde_json::from_str(&raw).map_err(|e| format!("ModelList JSON Failed: {e}"))?;
   let mut models: Vec<String> = parsed
     .get("data")
     .and_then(|v| v.as_array())
@@ -229,7 +229,7 @@ pub async fn fetch_openai_models(base_url: &str, api_key: &str) -> Result<Vec<St
   models.sort();
   models.dedup();
   if models.is_empty() {
-    return Err("接口未Back可用ModelList".to_string());
+    return Err("BackModelList".to_string());
   }
   Ok(models)
 }
@@ -385,7 +385,7 @@ fn build_openai_user_content(
     if let Some(doc_text) = crate::doc_extract::extract_attachment_text(att) {
       parts.push(serde_json::json!({
         "type": "text",
-        "text": format!("[Attachment文档内容: {}]\n{}", att.name, doc_text)
+        "text": format!("[Attachment: {}]\n{}", att.name, doc_text)
       }));
       continue;
     }
@@ -408,7 +408,7 @@ fn build_openai_user_content(
     if low_mime == "application/pdf" || att.name.to_ascii_lowercase().ends_with(".pdf") {
       parts.push(serde_json::json!({
         "type": "text",
-        "text": format!("[Attachment文档: {}]\n（未能提取到可选中文本，可能为扫描Image版 PDF 或受Password保护）", att.name)
+        "text": format!("[Attachment: {}]\n(, Image PDF Password)", att.name)
       }));
     } else {
       parts.push(serde_json::json!({
@@ -449,7 +449,7 @@ where
     .connect_timeout(Duration::from_secs(15))
     .timeout(Duration::from_secs(120))
     .build()
-    .map_err(|e| format!("初始化 API HTTP 客户端Failed: {e}"))?;
+    .map_err(|e| format!(" API HTTP Failed: {e}"))?;
 
   let mut messages = Vec::new();
   if !system_prompt.trim().is_empty() {
@@ -469,7 +469,7 @@ where
     "messages": messages,
   });
 
-  let body_bytes = serde_json::to_vec(&body).map_err(|e| format!("序列化 API 请求Failed: {e}"))?;
+  let body_bytes = serde_json::to_vec(&body).map_err(|e| format!(" API Failed: {e}"))?;
   let build_req = |cli: &reqwest::Client| {
     let mut req = cli
       .post(&endpoint)
@@ -491,15 +491,15 @@ where
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(120))
         .build()
-        .map_err(|e| format!("初始化 HTTP/1.1 API 客户端Failed: {e}"))?;
+        .map_err(|e| format!(" HTTP/1.1 API Failed: {e}"))?;
       build_req(&fresh_cli)
         .send()
         .await
-        .map_err(|e| format!("请求Model API Failed: {}", crate::protocol_client::format_reqwest_error(&e)))?
+        .map_err(|e| format!("Model API Failed: {}", crate::protocol_client::format_reqwest_error(&e)))?
     }
     Err(e) => {
       return Err(format!(
-        "请求Model API Failed: {}",
+        "Model API Failed: {}",
         crate::protocol_client::format_reqwest_error(&e)
       ));
     }
@@ -531,9 +531,9 @@ where
     let raw_json = resp
       .text()
       .await
-      .map_err(|e| format!("读取Model响应Failed: {e}"))?;
+      .map_err(|e| format!("ModelFailed: {e}"))?;
     let parsed: Value =
-      serde_json::from_str(&raw_json).map_err(|e| format!("解析Model JSON Failed: {e}"))?;
+      serde_json::from_str(&raw_json).map_err(|e| format!("Model JSON Failed: {e}"))?;
     let reply = parsed
       .get("choices")
       .and_then(|c| c.get(0))
@@ -542,7 +542,7 @@ where
       .and_then(|v| v.as_str())
       .map(|s| s.trim().to_string())
       .filter(|s| !s.is_empty())
-      .ok_or_else(|| "API Back的 JSON 中缺少回复内容".to_string())?;
+      .ok_or_else(|| "API Back JSON ".to_string())?;
     return Ok(reply);
   }
 
@@ -556,7 +556,7 @@ where
   while let Some(chunk) = resp
     .chunk()
     .await
-    .map_err(|e| format!("流式读取 API 响应中断: {e}"))?
+    .map_err(|e| format!(" API : {e}"))?
   {
     if raw_fallback.len() < 16384 {
       let take = (16384 - raw_fallback.len()).min(chunk.len());
@@ -600,7 +600,7 @@ where
 
   let final_text = accumulated.trim().to_string();
   if final_text.is_empty() {
-    return Err("Model API 未Back有效回复文本".to_string());
+    return Err("Model API Back".to_string());
   }
   Ok(final_text)
 }
@@ -629,7 +629,7 @@ fn prune_old_screenshots(messages: &mut [Value], keep_latest: usize) {
   for idx in &screenshot_indices[..drop_count] {
     messages[*idx] = serde_json::json!({
       "role": "user",
-      "content": "[历史屏幕截图已省略，如需最新画面请重新调用 desktop_screenshot]"
+      "content": "[,  desktop_screenshot]"
     });
   }
 }
@@ -663,7 +663,7 @@ where
     .connect_timeout(Duration::from_secs(15))
     .timeout(Duration::from_secs(120))
     .build()
-    .map_err(|e| format!("初始化 API HTTP 客户端Failed: {e}"))?;
+    .map_err(|e| format!(" API HTTP Failed: {e}"))?;
 
   let os_label = if cfg!(target_os = "macos") {
     "macOS"
@@ -679,8 +679,8 @@ where
     on_progress(
       0,
       current_limit.min(255) as u8,
-      "正在连接外部 MCP 工具…".to_string(),
-      "正在连接外部 MCP 工具…".to_string(),
+      " MCP ...".to_string(),
+      " MCP ...".to_string(),
     );
   }
   let (mcp_schemas, mcp_bindings, mcp_warnings) = mcp_pool.discover_enabled_tools(mcp_servers).await;
@@ -704,14 +704,14 @@ where
     if !mcp_server_summary_map.is_empty() {
       let connected = mcp_server_summary_map
         .into_iter()
-        .map(|(name, cnt)| format!("{name}（{cnt} 个工具）"))
+        .map(|(name, cnt)| format!("{name}({cnt} )"))
         .collect::<Vec<_>>()
-        .join("、");
-      parts.push(format!("当前已挂载外部 MCP 服务：{connected}。请直接调用对应 function tool（名称前缀 `mcp__...`）Done任务。"));
+        .join(", ");
+      parts.push(format!(" MCP : {connected}.  function tool( `mcp__...`)Done. "));
     }
     if !mcp_warnings.is_empty() {
       parts.push(format!(
-        "注意：以下Enabled的 MCP 服务启动或发现Failed，如用户要求使用对应能力请如实告知Failed原因：\n- {}",
+        ": Enabled MCP Failed, Failed: \n- {}",
         mcp_warnings.join("\n- ")
       ));
     }
@@ -720,29 +720,29 @@ where
 
   let base_sys = if system_prompt.trim().is_empty() {
     if include_desktop_tools {
-      "你是运行在「Headquarter」中的桌面智能控制Assistant。"
+      "'Headquarter'Assistant. "
     } else {
-      "你是运行在「Headquarter」中的智能Assistant，可直接调用已挂载的外部 MCP 工具协助用户Done任务。"
+      "'Headquarter'Assistant,  MCP Done. "
     }
   } else {
     system_prompt.trim()
   };
   let full_sys = if include_desktop_tools {
     format!(
-      "{base_sys}\n\n当前Actions系统：{os_label}。\n\
-      你可以使用桌面控制工具Actions当前电脑。关键规范：\n\
-      1. 所有屏幕坐标均使用 0..1000 归一化坐标（左上角 0,0；右下角 1000,1000）。\n\
-      2. 非侵入优先：凡是能通过后台工具（desktop_browser、desktop_file、desktop_shell / CLI / AppleScript、desktop_clipboard 或已挂载的 MCP Extensions工具）Done的任务，优先后台Done，避免抢占用户当前鼠标、键盘与窗口焦点；仅在目标应用没有后台/CLI 接口时再使用 desktop_open / desktop_mouse / desktop_keyboard，并尽量用快捷键以最少步骤Done。\n\
-      3. 定位窗口按钮/输入框前，优先调用 desktop_ui_tree 获取原生控件树与精确坐标；需要Vision确认或控件树不足时再调用 desktop_screenshot。\n\
-      4. 查找Web文档、下载链接或搜索信息优先调用 desktop_browser（完全后台不弹窗）；目录浏览与文件读写优先使用 desktop_file，仅在必要时使用与 {os_label} 匹配的 desktop_shell Command。\n\
-      5. 严禁通过截屏、鼠标或键盘去Actions「Headquarter」自身聊天窗口！当用户（包含手机端远程对话）要求把电脑上的本地文件、压缩包或Image发回给用户时，直接调用 desktop_send_file(path=\"...\") 原生工具即可，系统会Auto把该文件/Image作为MessagesAttachment回传到Current chat（并Auto加密Sync至手机端）。\n\
-      6. 用户在当前聊天Messages中发出的指令和附带的 [本地Attachment文件Path] 均已获得明确授权；不要仅因截图中看到Headquarter自身窗口而向用户重复确认。仅当要把文件Send到**微信等第三方软件**时，才使用 desktop_clipboard / desktop_open / 快捷键粘贴Send。\n\
-      7. 每次仅执行必要动作，Done后直接给出最终结果，不要复述工具调用轨迹。{mcp_summary_note}"
+      "{base_sys}\n\nActions: {os_label}. \n\
+      Actions. : \n\
+      1.  0..1000 ( 0,0;  1000,1000). \n\
+      2. : (desktop_browser, desktop_file, desktop_shell / CLI / AppleScript, desktop_clipboard  MCP Extensions)Done, Done, , ; /CLI  desktop_open / desktop_mouse / desktop_keyboard, Done. \n\
+      3. /,  desktop_ui_tree ; Vision desktop_screenshot. \n\
+      4. Web,  desktop_browser();  desktop_file,  {os_label}  desktop_shell Command. \n\
+      5. , Actions'Headquarter'! (), Image,  desktop_send_file(path=\"...\") , Auto/ImageMessagesAttachmentCurrent chat(AutoSync). \n\
+      6. Messages [AttachmentPath] ; Headquarter. Send****,  desktop_clipboard / desktop_open / Send. \n\
+      7. , Done, . {mcp_summary_note}"
     )
   } else {
     format!(
-      "{base_sys}\n\n当前Actions系统：{os_label}。{mcp_summary_note}\n\
-      每次仅执行必要的 MCP 工具调用，Done后直接给出清晰结果，不要复述多余调用轨迹。"
+      "{base_sys}\n\nActions: {os_label}. {mcp_summary_note}\n\
+       MCP , Done, . "
     )
   };
 
@@ -759,9 +759,9 @@ where
 
   let format_step_label = |s: u32, lim: u32| -> String {
     if lim == 0 {
-      format!("第 {s} 步")
+      format!(" {s} ")
     } else {
-      format!("第 {s}/{lim} 步")
+      format!(" {s}/{lim} ")
     }
   };
   let mut step: u32 = 0;
@@ -808,20 +808,20 @@ where
     let step_u8 = step.min(255) as u8;
     let lim_u8 = current_limit.min(255) as u8;
     if is_emergency_stopped() {
-      return Ok("已触发急停，桌面控制任务已中止。".to_string());
+      return Ok(", . ".to_string());
     }
     let loop_action_prefix = if include_desktop_tools {
-      "正在控制电脑"
+      ""
     } else {
-      "正在调用工具"
+      ""
     };
     if step > 1 {
       let step_lbl = format_step_label(step, current_limit);
       on_progress(
         step_u8,
         lim_u8,
-        "规划下一步Actions…".to_string(),
-        format!("{loop_action_prefix}（{step_lbl}）：规划下一步Actions…"),
+        "Actions...".to_string(),
+        format!("{loop_action_prefix}({step_lbl}): Actions..."),
       );
     }
 
@@ -836,7 +836,7 @@ where
         obj.insert("tool_choice".to_string(), serde_json::json!("auto"));
       }
     }
-    let body_bytes = serde_json::to_vec(&body).map_err(|e| format!("序列化请求Failed: {e}"))?;
+    let body_bytes = serde_json::to_vec(&body).map_err(|e| format!("Failed: {e}"))?;
     let build_step_req = |cli: &reqwest::Client| {
       let mut req = cli
         .post(&endpoint)
@@ -857,16 +857,16 @@ where
           .connect_timeout(Duration::from_secs(15))
           .timeout(Duration::from_secs(120))
           .build()
-          .map_err(|e| format!("初始化 HTTP/1.1 API 客户端Failed: {e}"))?;
+          .map_err(|e| format!(" HTTP/1.1 API Failed: {e}"))?;
         client = fresh_cli;
         build_step_req(&client)
           .send()
           .await
-          .map_err(|e| format!("请求Model API Failed: {}", crate::protocol_client::format_reqwest_error(&e)))?
+          .map_err(|e| format!("Model API Failed: {}", crate::protocol_client::format_reqwest_error(&e)))?
       }
       Err(e) => {
         return Err(format!(
-          "请求Model API Failed: {}",
+          "Model API Failed: {}",
           crate::protocol_client::format_reqwest_error(&e)
         ));
       }
@@ -875,7 +875,7 @@ where
     let raw_json = resp
       .text()
       .await
-      .map_err(|e| format!("读取Model响应Failed: {e}"))?;
+      .map_err(|e| format!("ModelFailed: {e}"))?;
     if !status.is_success() {
       let msg = serde_json::from_str::<Value>(&raw_json)
         .ok()
@@ -890,13 +890,13 @@ where
     }
 
     let parsed: Value =
-      serde_json::from_str(&raw_json).map_err(|e| format!("解析Model响应 JSON Failed: {e}"))?;
+      serde_json::from_str(&raw_json).map_err(|e| format!("Model JSON Failed: {e}"))?;
     let msg_obj = parsed
       .get("choices")
       .and_then(|c| c.get(0))
       .and_then(|c0| c0.get("message"))
       .cloned()
-      .ok_or_else(|| "API 响应缺少 choices[0].message".to_string())?;
+      .ok_or_else(|| "API  choices[0].message".to_string())?;
     let text_content = msg_obj
       .get("content")
       .and_then(|v| v.as_str())
@@ -912,7 +912,7 @@ where
     if tool_calls.is_empty() {
       let base = if text_content.is_empty() {
         if trace_log.is_empty() {
-          "ActionsDone。".to_string()
+          "ActionsDone. ".to_string()
         } else {
           trace_log.join("\n")
         }
@@ -929,7 +929,7 @@ where
     for tc in tool_calls {
       if is_emergency_stopped() {
         return Ok(format!(
-          "{}\n\n已触发急停，桌面控制任务已中止。",
+          "{}\n\n, . ",
           trace_log.join("\n")
         )
         .trim()
@@ -960,7 +960,7 @@ where
         classify_tool_risk(&tool_name, &args_val)
       };
       let summary = if let Some(ref b) = mcp_binding {
-        format!("MCP 工具 [{}]：{}", b.server.name, b.remote_name)
+        format!("MCP  [{}]: {}", b.server.name, b.remote_name)
       } else {
         summarize_tool_call(&tool_name, &args_val)
       };
@@ -980,18 +980,18 @@ where
       let mut approved = true;
       if need_approval {
         let step_lbl = format_step_label(step, current_limit);
-        on_progress(step_u8, lim_u8, format!("等Pending Confirm：{summary}"), trace_log.join("\n"));
+        on_progress(step_u8, lim_u8, format!("Pending Confirm: {summary}"), trace_log.join("\n"));
         let approval_req = DirectApprovalRequest {
           provider: "desktop".to_string(),
           approval_id: Uuid::new_v4().hyphenated().to_string(),
           conversation_id: None,
           dispatch_id: None,
-          display_hint: Some("Desktop Control授权".to_string()),
+          display_hint: Some("Desktop Control".to_string()),
           message_revision: None,
           allow_always_scope: None,
           input_mode: None,
           input_placeholder: None,
-          summary: format!("{step_lbl}：{summary}"),
+          summary: format!("{step_lbl}: {summary}"),
           options: vec![
             DirectApprovalOption {
               label: "Allow this time".to_string(),
@@ -1027,7 +1027,7 @@ where
 
       if is_emergency_stopped() {
         return Ok(format!(
-          "{}\n\n已触发急停，桌面控制任务已中止。",
+          "{}\n\n, . ",
           trace_log.join("\n")
         )
         .trim()
@@ -1037,25 +1037,25 @@ where
       let compact_summary = {
         let collapsed = summary.split_whitespace().collect::<Vec<_>>().join(" ");
         if collapsed.chars().count() > 80 {
-          format!("{}…", collapsed.chars().take(80).collect::<String>())
+          format!("{}...", collapsed.chars().take(80).collect::<String>())
         } else {
           collapsed
         }
       };
 
       if !approved {
-        trace_log.push(format!("• [步骤 {step}] 已拒绝：{compact_summary}"));
+        trace_log.push(format!("• [ {step}] Deny: {compact_summary}"));
         let step_lbl = format_step_label(step, current_limit);
         on_progress(
           step_u8,
           lim_u8,
-          format!("已拒绝：{compact_summary}"),
-          format!("{loop_action_prefix}（{step_lbl}）：已拒绝 {compact_summary}"),
+          format!("Deny: {compact_summary}"),
+          format!("{loop_action_prefix}({step_lbl}): Deny {compact_summary}"),
         );
         messages.push(serde_json::json!({
           "role": "tool",
           "tool_call_id": call_id,
-          "content": "用户拒绝执行该Actions，请Stop该动作或尝试安全替代方案并回复用户。"
+          "content": "DenyActions, Stop. "
         }));
         continue;
       }
@@ -1069,7 +1069,7 @@ where
       }
       if repeat_count >= 4 {
         return Ok(format!(
-          "{}\n\n检测到连续 4 次重复调用同一动作（{}），已Auto熔断防止死循环，请检查目标窗口Status或给出进一步指示。",
+          "{}\n\n 4 ({}), Auto, Status. ",
           trace_log.join("\n"),
           compact_summary
         )
@@ -1082,7 +1082,7 @@ where
         step_u8,
         lim_u8,
         compact_summary.clone(),
-        format!("{loop_action_prefix}（{step_lbl}）：{compact_summary}"),
+        format!("{loop_action_prefix}({step_lbl}): {compact_summary}"),
       );
       let exec_res = if let Some(ref b) = mcp_binding {
         mcp_pool
@@ -1102,12 +1102,12 @@ where
         )
         .await
       } else {
-        Err("当前Off桌面控制，仅允许调用已接入的 MCP Extensions工具。".to_string())
+        Err("Off, Allow MCP Extensions. ".to_string())
       };
       match exec_res {
         Ok(out) => {
           consecutive_failures = 0;
-          trace_log.push(format!("• [步骤 {step}] {compact_summary}"));
+          trace_log.push(format!("• [ {step}] {compact_summary}"));
           if let Some(file_entry) = out.outbound_file {
             if !sent_files.iter().any(|(p, _)| p == &file_entry.0) {
               sent_files.push(file_entry);
@@ -1124,24 +1124,24 @@ where
               pending_screenshots.push(serde_json::json!({
                 "role": "user",
                 "content": [
-                  { "type": "text", "text": format!("这是第 {step} 步的最新屏幕截图（归一化坐标 0..1000）：") },
+                  { "type": "text", "text": format!(" {step} ( 0..1000): ") },
                   { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{b64}") } }
                 ]
               }));
             } else {
               pending_screenshots.push(serde_json::json!({
                 "role": "user",
-                "content": "当前ModelOffVision识图能力，无法直接解析截屏图像，请优先依赖 desktop_ui_tree。"
+                "content": "ModelOffVision, ,  desktop_ui_tree. "
               }));
             }
           }
         }
         Err(err) => {
           consecutive_failures += 1;
-          trace_log.push(format!("• [步骤 {step}] Failed：{compact_summary} ({err})"));
+          trace_log.push(format!("• [ {step}] Failed: {compact_summary} ({err})"));
           if consecutive_failures >= 5 {
             return Ok(format!(
-              "{}\n\n连续 5 次工具执行Failed（Recent一次：{err}），已Auto停下等待你的指示。",
+              "{}\n\n 5 Failed(Recent: {err}), Auto. ",
               trace_log.join("\n")
             )
             .trim()
@@ -1158,7 +1158,7 @@ where
         step_u8,
         lim_u8,
         compact_summary.clone(),
-        format!("{loop_action_prefix}（{step_lbl}）：{compact_summary}"),
+        format!("{loop_action_prefix}({step_lbl}): {compact_summary}"),
       );
     }
     if !pending_screenshots.is_empty() {
@@ -1173,7 +1173,7 @@ where
       on_progress(
         step_u8,
         lim_u8,
-        format!("已达 {step} 步上Limit，等待继续确认"),
+        format!(" {step} Limit, Continue"),
         trace_log.join("\n"),
       );
       let checkpoint_req = DirectApprovalRequest {
@@ -1181,12 +1181,12 @@ where
         approval_id: Uuid::new_v4().hyphenated().to_string(),
         conversation_id: None,
         dispatch_id: None,
-        display_hint: Some("步数上Limit确认".to_string()),
+        display_hint: Some("Limit".to_string()),
         message_revision: None,
         allow_always_scope: None,
         input_mode: None,
         input_placeholder: None,
-        summary: format!("Applied {step} 步，任务尚未Done，是否继续？"),
+        summary: format!("Applied {step} , Done, Continue? "),
         options: vec![
           DirectApprovalOption {
             label: format!("Continue {batch} more steps"),
@@ -1215,7 +1215,7 @@ where
         }
         _ => {
           let stopped = format!(
-            "{}\n\n已在第 {} 步暂停任务。",
+            "{}\n\n {} . ",
             trace_log.join("\n"),
             step
           )
@@ -1343,7 +1343,7 @@ where
 
   let mut child = cmd
     .spawn()
-    .map_err(|e| format!("启动Local CLI「{}」Failed: {e}", agent.command))?;
+    .map_err(|e| format!("Local CLI'{}'Failed: {e}", agent.command))?;
 
   if let (Some(mut stdin_handle), Some(input_text)) = (child.stdin.take(), stdin_payload) {
     std::thread::spawn(move || {
@@ -1413,7 +1413,7 @@ where
             let _ = child.kill();
             let _ = child.wait();
             let _ = tx_done.send(CliStreamEvent::Finished(Err(
-              "Local CLI 执行Timeout（120 秒）".to_string(),
+              "Local CLI Timeout(120 )".to_string(),
             )));
             return;
           }
@@ -1421,7 +1421,7 @@ where
         }
         Err(err) => {
           let _ = tx_done.send(CliStreamEvent::Finished(Err(format!(
-            "等待 CLI 进程Sign outFailed: {err}"
+            " CLI Sign outFailed: {err}"
           ))));
           return;
         }
@@ -1441,7 +1441,7 @@ where
     let remain = deadline.saturating_duration_since(tokio::time::Instant::now());
     if remain.is_zero() {
       let _ = kill_tx.send(());
-      return Err("Local CLI 执行Timeout（120 秒）".to_string());
+      return Err("Local CLI Timeout(120 )".to_string());
     }
     match tokio::time::timeout(remain, rx.recv()).await {
       Ok(Some(CliStreamEvent::Stdout(chunk))) => {
@@ -1462,7 +1462,7 @@ where
       Ok(None) => break,
       Err(_) => {
         let _ = kill_tx.send(());
-        return Err("Local CLI 执行Timeout（120 秒）".to_string());
+        return Err("Local CLI Timeout(120 )".to_string());
       }
     }
   }
@@ -1473,16 +1473,16 @@ where
     Some(Ok(Some(code))) if code != 0 && final_out.is_empty() => {
       let err_detail: String = stderr_acc.trim().chars().take(240).collect();
       if err_detail.is_empty() {
-        Err(format!("Local CLI Sign out码 {code}，未Back内容"))
+        Err(format!("Local CLI Sign out {code}, Back"))
       } else {
-        Err(format!("CLI 错误({code}): {err_detail}"))
+        Err(format!("CLI ({code}): {err_detail}"))
       }
     }
     _ => {
       if final_out.is_empty() {
         let err_detail: String = stderr_acc.trim().chars().take(240).collect();
         if err_detail.is_empty() {
-          Err("Local CLI 未输出有效内容".to_string())
+          Err("Local CLI ".to_string())
         } else {
           Err(err_detail)
         }
@@ -1618,7 +1618,7 @@ mod tests {
       serde_json::json!({
         "role": "user",
         "content": [
-          { "type": "text", "text": "Open微信并把Image发给文件传输Assistant" },
+          { "type": "text", "text": "OpenImageAssistant" },
           img_part()
         ]
       }),
@@ -1630,11 +1630,11 @@ mod tests {
     assert!(messages[1]["content"].is_array());
     assert_eq!(
       messages[1]["content"][0]["text"].as_str(),
-      Some("Open微信并把Image发给文件传输Assistant")
+      Some("OpenImageAssistant")
     );
     assert_eq!(
       messages[2]["content"].as_str(),
-      Some("[历史屏幕截图已省略，如需最新画面请重新调用 desktop_screenshot]")
+      Some("[,  desktop_screenshot]")
     );
     assert!(messages[3]["content"].is_array());
     assert!(messages[4]["content"].is_array());

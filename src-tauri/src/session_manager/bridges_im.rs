@@ -85,11 +85,11 @@ impl SessionManager {
     let uuid = if provider_id.is_external() {
       let trimmed = raw_uuid.trim();
       if trimmed.is_empty() {
-        return Err("无效的外部Members ID".to_string());
+        return Err("Members ID".to_string());
       }
       trimmed.to_string()
     } else {
-      normalize_uuid(raw_uuid).ok_or_else(|| "无效的Account UUID".to_string())?
+      normalize_uuid(raw_uuid).ok_or_else(|| "Account UUID".to_string())?
     };
     let key = AccountKey {
       provider_id: provider_id.clone(),
@@ -104,21 +104,21 @@ impl SessionManager {
           .external_agents
           .iter()
           .find(|e| e.account_key() == key)
-          .ok_or_else(|| "未找到对应的 API / CLI agentsConfigure".to_string())?
+          .ok_or_else(|| " API / CLI agentsConfigure".to_string())?
           .clone();
         (None, None, Some(ext), None, locked.app_data_dir.clone())
       } else {
         let spec =
-          resolve_provider(provider_id).ok_or_else(|| "未找到对应的服务Configure".to_string())?;
+          resolve_provider(provider_id).ok_or_else(|| "Configure".to_string())?;
         let acc = locked
           .store
           .accounts
           .iter()
           .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
-          .ok_or_else(|| format!("未找到对应的 {} Account", spec.info.short_name))?
+          .ok_or_else(|| format!(" {} Account", spec.info.short_name))?
           .clone();
         if acc.auth_state != AuthState::Authenticated {
-          return Err(format!("请先Done该 {} Account的Sign In授权", spec.info.short_name));
+          return Err(format!("Done {} AccountSign In", spec.info.short_name));
         }
         let proxy_url = Self::resolve_account_effective_proxy(&locked.store, &acc)?;
         let timezone = acc.timezone.clone().or_else(|| {
@@ -154,7 +154,7 @@ impl SessionManager {
             ExternalAgentKind::OpenaiApi => {
               crate::group_transport::execute_openai_api_turn(
                 &ext,
-                "你是帮助用户分析当前Web并规划下一步Actions的Assistant，请直接清晰回复。",
+                "WebActionsAssistant, . ",
                 prompt,
                 |partial| {
                   if let Some(ref tx) = progress_tx {
@@ -196,7 +196,7 @@ impl SessionManager {
           && !crate::protocol_gemini::has_gemini_auth_cookie(&cookie_header))
     };
     if missing_auth {
-      return Err("该Account Sign-In态缺失或已过期，请先在Headquarter中重新Sign In".to_string());
+      return Err("Account Sign-In, HeadquarterSign In".to_string());
     }
 
     let outcome = tokio::select! {
@@ -312,7 +312,7 @@ impl SessionManager {
       }
       crate::protocol_client::ProtocolOutcome::FallbackWebView(msg) => Err(msg),
       crate::protocol_client::ProtocolOutcome::NeedsApproval { approval, .. } => {
-        Err(format!("服务端需要高危Actions确认：{}", approval.summary))
+        Err(format!("Actions: {}", approval.summary))
       }
     }
   }
@@ -333,7 +333,7 @@ impl SessionManager {
     regenerate_token: bool,
   ) -> Result<(ManagerSnapshot, crate::storage::BrowserBridgeStatus), String> {
     if port < 1024 {
-      return Err("端口号须在 1024 ~ 65535 之间".to_string());
+      return Err(" 1024 ~ 65535 ".to_string());
     }
     let clamped_steps = max_agent_steps.clamp(1, 30);
     let (next_cfg, snap) = {
@@ -377,7 +377,7 @@ impl SessionManager {
         .spawn()
         .is_err()
       {
-        open::that_detached(&dir).map_err(|e| format!("Open扩展目录Failed: {e}"))?;
+        open::that_detached(&dir).map_err(|e| format!("OpenFailed: {e}"))?;
       }
     }
     #[cfg(target_os = "windows")]
@@ -387,12 +387,12 @@ impl SessionManager {
         .spawn()
         .is_err()
       {
-        open::that_detached(&dir).map_err(|e| format!("Open扩展目录Failed: {e}"))?;
+        open::that_detached(&dir).map_err(|e| format!("OpenFailed: {e}"))?;
       }
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-      open::that_detached(&dir).map_err(|e| format!("Open扩展目录Failed: {e}"))?;
+      open::that_detached(&dir).map_err(|e| format!("OpenFailed: {e}"))?;
     }
     Ok(dir.to_string_lossy().to_string())
   }
@@ -436,10 +436,10 @@ impl SessionManager {
       .iter()
       .map(|g| {
         let mode = match g.workflow_mode {
-          GroupWorkflowMode::Parallel => "并发问答",
-          GroupWorkflowMode::Review => "协作Review",
-          GroupWorkflowMode::A2aRelay => "AI互传Relay",
-          GroupWorkflowMode::Commander => "Commander统筹",
+          GroupWorkflowMode::Parallel => "",
+          GroupWorkflowMode::Review => "Review",
+          GroupWorkflowMode::A2aRelay => "AIRelay",
+          GroupWorkflowMode::Commander => "Commander",
         };
         (g.id.clone(), g.name.clone(), mode)
       })
@@ -486,14 +486,14 @@ impl SessionManager {
             .find(|g| g.name.to_ascii_lowercase().contains(&needle))
         })
         .map(|g| (g.id.clone(), g.name.clone()))
-        .ok_or_else(|| format!("未找到包含「{}」的Group chat", keyword.trim()))?;
+        .ok_or_else(|| format!("'{}'Group chat", keyword.trim()))?;
       let ch = locked
         .store
         .settings
         .im_channels
         .iter_mut()
         .find(|c| c.id == channel_id)
-        .ok_or_else(|| "未找到对应的Messages通道".to_string())?;
+        .ok_or_else(|| "Messages".to_string())?;
       ch.target_kind = crate::storage::ImChannelTargetKind::Group;
       ch.target_group_id = Some(matched.0.clone());
       locked.persist_metadata()?;
@@ -544,7 +544,7 @@ impl SessionManager {
     let raw_kw = keyword.trim();
     let needle = raw_kw.to_ascii_lowercase();
     if needle.is_empty() {
-      return Err("请指定Account别名或平台名".to_string());
+      return Err("Account".to_string());
     }
     let (acc_key, display, snap) = {
       let mut locked = self.inner.lock().await;
@@ -589,7 +589,7 @@ impl SessionManager {
       let (key, display, _, _) = candidates
         .into_iter()
         .next()
-        .ok_or_else(|| format!("未找到包含「{raw_kw}」的Account"))?;
+        .ok_or_else(|| format!("'{raw_kw}'Account"))?;
 
       let ch = locked
         .store
@@ -597,7 +597,7 @@ impl SessionManager {
         .im_channels
         .iter_mut()
         .find(|c| c.id == channel_id)
-        .ok_or_else(|| "未找到对应的Messages通道".to_string())?;
+        .ok_or_else(|| "Messages".to_string())?;
       ch.target_kind = crate::storage::ImChannelTargetKind::Direct;
       ch.target_account = Some(key.clone());
       locked.persist_metadata()?;
@@ -619,7 +619,7 @@ impl SessionManager {
       .group_chats
       .iter()
       .find(|g| g.id == group_id)
-      .ok_or_else(|| "Target Group不存在".to_string())?;
+      .ok_or_else(|| "Target Group".to_string())?;
     let mut rows = Vec::with_capacity(grp.members.len());
     for (idx, mk) in grp.members.iter().enumerate() {
       let pname = if mk.provider_id.as_str() == "api" {
@@ -663,7 +663,7 @@ impl SessionManager {
         .group_chats
         .iter()
         .find(|g| g.id == group_id)
-        .ok_or_else(|| "Target Group不存在".to_string())?;
+        .ok_or_else(|| "Target Group".to_string())?;
       (grp.name.clone(), grp.max_relay_hops)
     };
     let snap = self
@@ -671,10 +671,10 @@ impl SessionManager {
       .await?;
     self.emit_snapshot(app, &snap);
     let label = match mode {
-      GroupWorkflowMode::Parallel => "并发问答",
-      GroupWorkflowMode::Review => "协作Review",
-      GroupWorkflowMode::A2aRelay => "AI互传Relay",
-      GroupWorkflowMode::Commander => "Commander统筹",
+      GroupWorkflowMode::Parallel => "",
+      GroupWorkflowMode::Review => "Review",
+      GroupWorkflowMode::A2aRelay => "AIRelay",
+      GroupWorkflowMode::Commander => "Commander",
     };
     Ok((gname, label))
   }
@@ -688,7 +688,7 @@ impl SessionManager {
   ) -> Result<(String, String), String> {
     let trimmed = selector.trim();
     if trimmed.is_empty() {
-      return Err("请指定Commander编号或名称，例如 `/commander 1`".to_string());
+      return Err("Commander,  `/commander 1`".to_string());
     }
     let (gname, hops, members) = {
       let locked = self.inner.lock().await;
@@ -697,7 +697,7 @@ impl SessionManager {
         .group_chats
         .iter()
         .find(|g| g.id == group_id)
-        .ok_or_else(|| "Target Group不存在".to_string())?;
+        .ok_or_else(|| "Target Group".to_string())?;
       let mut list = Vec::with_capacity(grp.members.len());
       for (idx, mk) in grp.members.iter().enumerate() {
         let pname = resolve_provider(&mk.provider_id)
@@ -724,7 +724,7 @@ impl SessionManager {
           })
         })
     }
-    .ok_or_else(|| format!("Group chat中未找到Members「{trimmed}」，Send `/m` 可查看编号"))?
+    .ok_or_else(|| format!("Group chatMembers'{trimmed}', Send `/m` "))?
     .clone();
 
     let snap = self
@@ -774,17 +774,17 @@ impl SessionManager {
 
     loop {
       tokio::select! {
-        _ = &mut cancel_rx => return Err("任务已Cancel".to_string()),
+        _ = &mut cancel_rx => return Err("Cancel".to_string()),
         _ = tokio::time::sleep(std::time::Duration::from_millis(400)) => {}
       }
 
       let (has_active, any_replies, finished_replies, first_err) = {
         let locked = self.inner.lock().await;
         let Some(grp) = locked.store.group_chats.iter().find(|g| g.id == group_id) else {
-          return Err("Target Group已被Delete".to_string());
+          return Err("Target GroupDelete".to_string());
         };
         let Some(u_pos) = grp.messages.iter().position(|m| m.id == user_msg_id) else {
-          return Err("未找到已派发的Group chatMessages".to_string());
+          return Err("Group chatMessages".to_string());
         };
         let tail = &grp.messages[u_pos + 1..];
         let end_idx = tail
@@ -834,16 +834,16 @@ impl SessionManager {
           if let Some(err) = first_err {
             return Err(err);
           }
-          return Err("Group chatMembers暂未Back有效回复".to_string());
+          return Err("Group chatMembersBack".to_string());
         }
 
         if reply_mode == crate::storage::ImChannelReplyMode::Summary {
           if let Some((speaker, _, text)) = finished_replies.iter().rev().find(|(_, stg, _)| {
             stg
               .as_deref()
-              .is_some_and(|s| s.starts_with("指挥汇总") || s == "Final draft")
+              .is_some_and(|s| s.starts_with("") || s == "Final draft")
           }) {
-            return Ok(format!("[{speaker} · 汇总]\n{text}"));
+            return Ok(format!("[{speaker} · ]\n{text}"));
           }
           if finished_replies.len() == 1 {
             return Ok(finished_replies[0].2.clone());
@@ -855,8 +855,8 @@ impl SessionManager {
         let formatted = finished_replies
           .into_iter()
           .map(|(speaker, stage, text)| match stage {
-            Some(s) if !s.trim().is_empty() => format!("【{speaker} · {s}】\n{text}"),
-            _ => format!("【{speaker}】\n{text}"),
+            Some(s) if !s.trim().is_empty() => format!("[{speaker} · {s}]\n{text}"),
+            _ => format!("[{speaker}]\n{text}"),
           })
           .collect::<Vec<_>>()
           .join("\n\n---\n\n");
@@ -909,12 +909,12 @@ impl SessionManager {
     if channel.enabled {
       match channel.kind {
         crate::storage::ImChannelKind::WechatIlink if channel.wechat_bot_token.is_empty() => {
-          return Err("EnableWeChat iLink 前请先扫码绑定Sign In".to_string());
+          return Err("EnableWeChat iLink Sign In".to_string());
         }
         crate::storage::ImChannelKind::QqBot
           if channel.qq_app_id.is_empty() || channel.qq_client_secret.is_empty() =>
         {
-          return Err("Enable QQ Bot前请填写 AppID 与 AppSecret".to_string());
+          return Err("Enable QQ Bot AppID  AppSecret".to_string());
         }
         _ => {}
       }
@@ -971,7 +971,7 @@ impl SessionManager {
       let before = locked.store.settings.im_channels.len();
       locked.store.settings.im_channels.retain(|c| c.id != trimmed);
       if locked.store.settings.im_channels.len() == before {
-        return Err("未找到对应的外部Messages通道".to_string());
+        return Err("Messages".to_string());
       }
       locked.persist_metadata()?;
       self.mark_store_dirty();
@@ -1023,7 +1023,7 @@ impl SessionManager {
     if append {
       let body: String = content.trim_end().chars().take(50_000).collect();
       if body.trim().is_empty() {
-        return Err("追加内容不能为空".to_string());
+        return Err("".to_string());
       }
       let appended = {
         let mut locked = self.inner.lock().await;

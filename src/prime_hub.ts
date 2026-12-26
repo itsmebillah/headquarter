@@ -773,10 +773,10 @@ export function renderPrimeBroadcastView(
                 .slice(0, 8)
                 .map((tpl) => {
                   const enTitles: Record<string, string> = {
-                    "总结核心要点": "Summarize Key Points",
-                    "中英专业翻译": "Translate Text",
-                    "代码审查与优化": "Code Review & Fix",
-                    "润色与精简表达": "Polish & Refine",
+                    "": "Summarize Key Points",
+                    "": "Translate Text",
+                    "": "Code Review & Fix",
+                    "": "Polish & Refine",
                   };
                   const enContent: Record<string, string> = {
                     "builtin-sum": "Summarize the key takeaways, important facts, and action items in clear bullet points:\n",

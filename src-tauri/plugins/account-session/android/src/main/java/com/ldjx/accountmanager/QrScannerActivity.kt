@@ -42,7 +42,7 @@ class QrScannerActivity : AppCompatActivity() {
                 startScanner()
             } else {
                 finishWith(null, false, AccountSessionLanguage.text(
-                    "请在系统Settings中允许相机权Limit后再扫码",
+                    "SettingsAllowLimit",
                     "Allow camera access in system settings to scan a code.",
                 ))
             }
@@ -58,8 +58,8 @@ class QrScannerActivity : AppCompatActivity() {
 
         val scanner = DecoratedBarcodeView(this).apply {
             setStatusText(AccountSessionLanguage.text(
-                "将另一台设备的Sync二维码放入框内",
-                "Place the other device’s sync QR code in the frame",
+                "Sync",
+                "Place the other device's sync QR code in the frame",
             ))
         }
         barcodeView = scanner

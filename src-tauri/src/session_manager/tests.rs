@@ -206,23 +206,23 @@
     let members = vec![
       (k1.clone(), "m1".to_string()),
       (k2.clone(), "m10".to_string()),
-      (k3.clone(), "小脑袋".to_string()),
+      (k3.clone(), "".to_string()),
     ];
 
     assert_eq!(
-      SessionManager::parse_at_mentions("test @m10 请和 @小脑袋帮我看看 @m1 @m10", &members),
+      SessionManager::parse_at_mentions("test @m10  @Me @m1 @m10", &members),
       (false, vec![k2.clone(), k3.clone(), k1.clone()])
     );
     assert_eq!(
-      SessionManager::parse_at_mentions("email test@m1.com 不应触发", &members),
+      SessionManager::parse_at_mentions("email test@m1.com ", &members),
       (false, vec![])
     );
     assert_eq!(
-      SessionManager::parse_at_mentions("请 @全体成员 给出结论", &members),
+      SessionManager::parse_at_mentions(" @All members ", &members),
       (true, vec![])
     );
     assert_eq!(
-      SessionManager::parse_at_mentions("@all 总结", &members),
+      SessionManager::parse_at_mentions("@all ", &members),
       (true, vec![])
     );
 
@@ -239,12 +239,12 @@
       (dup_cue.clone(), "same@gmail.com".to_string()),
     ];
     assert_eq!(
-      SessionManager::parse_at_mentions("@same@gmail.com(Cue) 你好", &dup_members),
+      SessionManager::parse_at_mentions("@same@gmail.com(Cue) ", &dup_members),
       (false, vec![dup_cue.clone()])
     );
     assert_eq!(
-      SessionManager::strip_routing_mentions("@same@gmail.com(Cue) 你好", &dup_members),
-      "你好"
+      SessionManager::strip_routing_mentions("@same@gmail.com(Cue) ", &dup_members),
+      ""
     );
 
     let m1 = AccountKey {
@@ -266,12 +266,12 @@
     );
     assert_eq!(tok2, "work@gmail.com(Muse#bb4455)");
     assert_eq!(
-      SessionManager::parse_at_mentions(&format!("请 @{tok2} 执行任务"), &same_provider_members),
+      SessionManager::parse_at_mentions(&format!(" @{tok2} "), &same_provider_members),
       (false, vec![m2.clone()])
     );
     assert_eq!(
       SessionManager::select_a2a_relay_targets(
-        &format!("已完成，下一步交给 @{tok2} 复核"),
+        &format!("Done,  @{tok2} "),
         &m1,
         &same_provider_members,
         &[],
@@ -294,9 +294,9 @@
     let u2 = "00000000-0000-4000-8000-000000000202";
     let u_removed = "00000000-0000-4000-8000-000000000203";
 
-    let mut a1 = make_test_account(ProviderId::muse(), u1, "架构师-小明");
+    let mut a1 = make_test_account(ProviderId::muse(), u1, "-");
     a1.auth_state = AuthState::Authenticated;
-    let mut a2 = make_test_account(ProviderId::hark(), u2, "代码审查-小红");
+    let mut a2 = make_test_account(ProviderId::hark(), u2, "-");
     a2.auth_state = AuthState::Authenticated;
 
     let k1 = AccountKey {
@@ -315,31 +315,31 @@
     let group_id = "grp-prompt-1".to_string();
     let group = GroupChatRecord {
       id: group_id.clone(),
-      name: "架构评审群".to_string(),
+      name: "ReviewG".to_string(),
       members: vec![k1.clone(), k2.clone()],
       created_at_ms: 100,
-      shared_context: "核心约束：低内存，禁止写注释".to_string(),
+      shared_context: ": , ".to_string(),
       shared_skills: vec![
         GroupSharedSkill {
           id: "sk1".to_string(),
-          name: "简洁输出".to_string(),
+          name: "".to_string(),
           description: String::new(),
-          content: "只输出结论与风险".to_string(),
+          content: "".to_string(),
           enabled: true,
         },
         GroupSharedSkill {
           id: "sk2".to_string(),
-          name: "已禁用".to_string(),
+          name: "Disabled".to_string(),
           description: String::new(),
-          content: "不应注入此条技能".to_string(),
+          content: "".to_string(),
           enabled: false,
         },
       ],
       member_roles: vec![GroupMemberRole {
         member: k2.clone(),
-        role: "审查并发与边界条件".to_string(),
+        role: "".to_string(),
         cue_agent_uid: None,
-        work_note: "个人长期工作笔记：优先核对锁顺序".to_string(),
+        work_note: "Note: ".to_string(),
         work_note_updated_at_ms: 100,
       }],
       workflow_mode: GroupWorkflowMode::Parallel,
@@ -357,8 +357,8 @@
           id: "msg-old-removed".to_string(),
           role: "assistant".to_string(),
           sender: Some(k_removed),
-          sender_name: "离职成员-旧名".to_string(),
-          content: "历史保留正文内容".to_string(),
+          sender_name: "Members-".to_string(),
+          content: "".to_string(),
           created_at_ms: 90,
           status: GroupReplyStatus::Done,
           targets: Vec::new(),
@@ -377,8 +377,8 @@
           id: "msg-u-1".to_string(),
           role: "user".to_string(),
           sender: None,
-          sender_name: "我".to_string(),
-          content: "@架构师-小明 @代码审查-小红 请评审".to_string(),
+          sender_name: "Me".to_string(),
+          content: "@- @- Review".to_string(),
           created_at_ms: 100,
           status: GroupReplyStatus::Done,
           targets: vec![k1.clone(), k2.clone()],
@@ -397,8 +397,8 @@
           id: "msg-a-1".to_string(),
           role: "assistant".to_string(),
           sender: Some(k1.clone()),
-          sender_name: "架构师-小明".to_string(),
-          content: "建议保持上限 2 并发以控制内存".to_string(),
+          sender_name: "-".to_string(),
+          content: "Limit 2 ".to_string(),
           created_at_ms: 101,
           status: GroupReplyStatus::Done,
           targets: Vec::new(),
@@ -417,7 +417,7 @@
           id: "msg-a-2".to_string(),
           role: "assistant".to_string(),
           sender: Some(k2.clone()),
-          sender_name: "代码审查-小红".to_string(),
+          sender_name: "-".to_string(),
           content: String::new(),
           created_at_ms: 102,
           status: GroupReplyStatus::Queued,
@@ -462,35 +462,35 @@
         11,
         "msg-a-2",
         "msg-u-1",
-        "@架构师-小明 @代码审查-小红 请评审",
+        "@- @- Review",
         None,
         0,
       )
       .await
       .unwrap();
-    assert!(p1.contains("请侧重从「审查并发与边界条件」视角回答。"));
-    assert!(p1.contains("参考背景：\n核心约束：低内存，禁止写注释"));
-    assert!(p1.contains("回答要求：\n- 《简洁输出》：只输出结论与风险"));
-    assert!(!p1.contains("不应注入此条技能"));
-    assert!(!p1.contains("[上文纪要]"));
-    assert!(p1.contains("问题：\n请评审"));
-    assert!(!p1.contains("@架构师-小明"));
-    assert!(!p1.contains("协同"));
-    assert!(!p1.contains("分工"));
+    assert!(p1.contains("''. "));
+    assert!(p1.contains(": \n: , "));
+    assert!(p1.contains(": \n- '': "));
+    assert!(!p1.contains(""));
+    assert!(!p1.contains("[]"));
+    assert!(p1.contains(": \nReview"));
+    assert!(!p1.contains("@-"));
+    assert!(!p1.contains(""));
+    assert!(!p1.contains(""));
 
     let email_members = vec![
       (k1.clone(), "alice@example.com".to_string()),
       (k2.clone(), "bob@example.com".to_string()),
     ];
     let stripped = SessionManager::strip_routing_mentions(
-      "@alice@example.com @bob@example.com 帮我分析一下市面上有哪些渠道可以免费试用该模型",
+      "@alice@example.com @bob@example.com MeModel",
       &email_members,
     );
-    assert_eq!(stripped, "帮我分析一下市面上有哪些渠道可以免费试用该模型");
-    assert_eq!(SessionManager::sanitize_history_assistant_text("仍在发送中\n空闲中"), None);
+    assert_eq!(stripped, "MeModel");
+    assert_eq!(SessionManager::sanitize_history_assistant_text("Send\n"), None);
     assert_eq!(
-      SessionManager::sanitize_history_assistant_text("我不和其他账号的助手一起协作分工，但直接找我能查资料"),
-      Some("直接找我能查资料".to_string())
+      SessionManager::sanitize_history_assistant_text("MeAccountAssistant, Me"),
+      Some("Me".to_string())
     );
 
     {
@@ -503,28 +503,28 @@
         .insert((group_id.clone(), k2.clone()), delivered_ids.into_iter().collect());
     }
     let (_, _, p2, fp2, _) = mgr
-      .build_turn_prompt_for_member(&group_id, &k2, 11, "msg-a-2", "msg-u-1", "继续确认", None, 0)
+      .build_turn_prompt_for_member(&group_id, &k2, 11, "msg-a-2", "msg-u-1", "Continue", None, 0)
       .await
       .unwrap();
     assert_eq!(fp1, fp2);
-    assert_eq!(p2, "继续确认");
+    assert_eq!(p2, "Continue");
 
     let (_, _, p3, _, _) = mgr
-      .build_turn_prompt_for_member(&group_id, &k2, 22, "msg-a-2", "msg-u-1", "重连后继续", None, 0)
+      .build_turn_prompt_for_member(&group_id, &k2, 22, "msg-a-2", "msg-u-1", "Continue", None, 0)
       .await
       .unwrap();
-    assert!(p3.contains("参考背景：\n核心约束：低内存，禁止写注释"));
+    assert!(p3.contains(": \n: , "));
 
     let new_skill = vec![GroupSharedSkill {
       id: "sk1".to_string(),
-      name: "简洁输出".to_string(),
+      name: "".to_string(),
       description: String::new(),
-      content: "只输出结论与风险".to_string(),
+      content: "".to_string(),
       enabled: true,
     }];
     let new_roles = vec![GroupMemberRole {
       member: k2.clone(),
-      role: "审查并发与边界条件".to_string(),
+      role: "".to_string(),
       cue_agent_uid: None,
       work_note: String::new(),
       work_note_updated_at_ms: 0,
@@ -532,21 +532,21 @@
     mgr
       .update_group_knowledge(
         group_id.clone(),
-        "新上下文：已通过压力测试".to_string(),
+        ": Test".to_string(),
         new_skill,
         new_roles,
       )
       .await
       .unwrap();
     let (_, _, p4, _, _) = mgr
-      .build_turn_prompt_for_member(&group_id, &k2, 11, "msg-a-2", "msg-u-1", "检查新上下文", None, 0)
+      .build_turn_prompt_for_member(&group_id, &k2, 11, "msg-a-2", "msg-u-1", "", None, 0)
       .await
       .unwrap();
-    assert!(p4.contains("参考背景：\n新上下文：已通过压力测试"));
+    assert!(p4.contains(": \n: Test"));
 
     {
       let mut locked = mgr.inner.lock().await;
-      locked.store.accounts[0].alias = "资深架构-大明".to_string();
+      locked.store.accounts[0].alias = "-".to_string();
     }
     let (_, _, p5, _, _) = mgr
       .build_turn_prompt_for_member(
@@ -555,16 +555,16 @@
         11,
         "msg-a-2",
         "msg-u-1",
-        "复核备注同步",
-        Some("请做交叉评审"),
+        "Sync",
+        Some("Cross-review"),
         0,
       )
       .await
       .unwrap();
-    assert!(p5.contains("[阶段要求]\n请做交叉评审"));
-    assert!(p5.contains("[背景资料]\n新上下文：已通过压力测试"));
-    assert!(p5.contains("- 资深架构-大明: 建议保持上限 2 并发以控制内存"));
-    assert!(p5.contains("- 离职成员-旧名: 历史保留正文内容"));
+    assert!(p5.contains("[]\nCross-review"));
+    assert!(p5.contains("[]\n: Test"));
+    assert!(p5.contains("- -: Limit 2 "));
+    assert!(p5.contains("- Members-: "));
 
     let (_, _, p5_muse, _, _) = mgr
       .build_turn_prompt_for_member(
@@ -573,14 +573,14 @@
         11,
         "msg-a-2",
         "msg-u-1",
-        "复核备注同步",
-        Some("请做交叉评审"),
+        "Sync",
+        Some("Cross-review"),
         0,
       )
       .await
       .unwrap();
-    assert!(p5_muse.contains("- 资深架构-大明: 建议保持上限 2 并发以控制内存"));
-    assert!(p5_muse.contains("- 离职成员-旧名: 历史保留正文内容"));
+    assert!(p5_muse.contains("- -: Limit 2 "));
+    assert!(p5_muse.contains("- Members-: "));
 
     let _ = std::fs::remove_dir_all(&temp_dir);
   }
@@ -642,7 +642,7 @@
       (k3.clone(), "Muse-C".to_string()),
     ];
     let picked = SessionManager::select_a2a_relay_targets(
-      "我先给出初稿，请 @DeepSeek-API 自查无意义，请 @ClaudeCLI 复核，也可问 @Muse-C",
+      "MeDraft,  @DeepSeek-API ,  @ClaudeCLI ,  @Muse-C",
       &api_key,
       &members,
       &[api_key.clone()],
@@ -653,7 +653,7 @@
     assert_eq!(picked, vec![cli_key.clone(), k3.clone()]);
 
     let visited_blocked = SessionManager::select_a2a_relay_targets(
-      "再交回 @DeepSeek-API 或 @ClaudeCLI",
+      " @DeepSeek-API  @ClaudeCLI",
       &k3,
       &members,
       &[api_key.clone(), cli_key.clone(), k3.clone()],
@@ -664,7 +664,7 @@
     assert!(visited_blocked.is_empty());
 
     let visited_returned = SessionManager::select_a2a_relay_targets(
-      "退回给 @DeepSeek-API 修改",
+      " @DeepSeek-API ",
       &k3,
       &members,
       &[api_key.clone(), cli_key.clone(), k3.clone()],
@@ -675,7 +675,7 @@
     assert_eq!(visited_returned, vec![api_key.clone()]);
 
     let return_capped = SessionManager::select_a2a_relay_targets(
-      "再次退回 @DeepSeek-API",
+      " @DeepSeek-API",
       &k3,
       &members,
       &[api_key.clone(), api_key.clone(), cli_key.clone(), k3.clone()],
@@ -692,11 +692,11 @@
       locked.store.accounts.push(acc);
       locked.store.group_chats.push(GroupChatRecord {
         id: "g-hybrid-1".to_string(),
-        name: "混合群".to_string(),
+        name: "G".to_string(),
         members: vec![api_key.clone(), cli_key.clone(), k3.clone()],
         created_at_ms: 1,
         messages: vec![],
-        shared_context: "背景约束：低功耗".to_string(),
+        shared_context: ": ".to_string(),
         shared_skills: vec![],
         member_roles: vec![],
         workflow_mode: GroupWorkflowMode::A2aRelay,
@@ -717,11 +717,11 @@
     }
 
     let (sys, usr, full, _, _) = mgr
-      .build_turn_prompt_for_member("g-hybrid-1", &api_key, 0, "m1", "u1", "开始评审", None, 0)
+      .build_turn_prompt_for_member("g-hybrid-1", &api_key, 0, "m1", "u1", "Review", None, 0)
       .await
       .unwrap();
-    assert!(sys.contains("[背景资料]\n背景约束：低功耗"));
-    assert!(usr.contains("[接力标记说明]"));
+    assert!(sys.contains("[]\n: "));
+    assert!(usr.contains("[Relay]"));
     assert!(full.contains("ClaudeCLI"));
 
     let wf_snap = mgr
@@ -747,11 +747,11 @@
   #[tokio::test]
   async fn evaluate_account_quota_handles_muse_extra_hark_caps_and_remaining_fallback() {
     let sanitized = SessionManager::sanitize_shared_context_for_prompt(
-      "核心约束：低内存\n[本轮结论汇总 · 可以帮我做什么]\n- a@gmail.com: 回复一\n- b@x.com: 回复二\n- 备注: 保留",
+      ": \n[This round · Me]\n- a@gmail.com: \n- b@x.com: \n- : ",
     );
     assert_eq!(
       sanitized,
-      "核心约束：低内存\n已有结论（议题：可以帮我做什么）\n- 观点1: 回复一\n- 观点2: 回复二\n- 备注: 保留"
+      ": \nExisting conclusion(: Me)\n- 1: \n- 2: \n- : "
     );
     let mut muse_healthy = make_test_account(
       ProviderId::muse(),
@@ -759,8 +759,8 @@
       "Muse-Healthy",
     );
     muse_healthy.quota_detail = Some(QuotaDetail {
-      plan_label: "5小时".to_string(),
-      plan_value: "剩余 80%".to_string(),
+      plan_label: "5".to_string(),
+      plan_value: " 80%".to_string(),
       plan_subtext: None,
       plan_used_percent: Some(20),
       extra_label: None,
@@ -780,12 +780,12 @@
       "Muse-Extra",
     );
     muse_using_extra.quota_detail = Some(QuotaDetail {
-      plan_label: "5小时".to_string(),
-      plan_value: "用尽".to_string(),
+      plan_label: "5".to_string(),
+      plan_value: "Used up".to_string(),
       plan_subtext: None,
       plan_used_percent: Some(100),
-      extra_label: Some("额外".to_string()),
-      extra_value: Some("剩余 70%".to_string()),
+      extra_label: Some("Extra".to_string()),
+      extra_value: Some(" 70%".to_string()),
       extra_subtext: None,
       extra_used_percent: Some(30),
     });
@@ -800,12 +800,12 @@
       "Hark-MonthFull",
     );
     hark_monthly_full.quota_detail = Some(QuotaDetail {
-      plan_label: "每日".to_string(),
-      plan_value: "剩余 90%".to_string(),
+      plan_label: "".to_string(),
+      plan_value: " 90%".to_string(),
       plan_subtext: None,
       plan_used_percent: Some(10),
-      extra_label: Some("月上限".to_string()),
-      extra_value: Some("已满".to_string()),
+      extra_label: Some("MonthlyLimit".to_string()),
+      extra_value: Some("".to_string()),
       extra_subtext: None,
       extra_used_percent: Some(100),
     });
@@ -859,7 +859,7 @@
     locked.store.accounts = vec![a1, a2, a3];
     locked.store.group_chats.push(GroupChatRecord {
       id: "g-auto-1".to_string(),
-      name: "自动轮换群".to_string(),
+      name: "AutoG".to_string(),
       members: vec![k1.clone(), k2.clone(), k3.clone()],
       created_at_ms: 1,
       messages: Vec::new(),
@@ -879,7 +879,7 @@
     });
     let eligible = SessionManager::collect_group_eligible_members_locked(&locked, 0);
 
-    // 首次选择剩余额度最高的 Muse-2
+    //  Muse-2
     let (picked1, _) = SessionManager::select_auto_channel_account_locked(
       &locked,
       "g-auto-1",
@@ -891,7 +891,7 @@
     .unwrap();
     assert_eq!(picked1, k2);
 
-    // 粘性复用：即使 Muse-2 用量涨到 70%（仍 <85%），且 Muse-1 更空闲，仍继续粘性复用 Muse-2
+    // :  Muse-2  70%( <85%),  Muse-1 , Continue Muse-2
     locked
       .group_channel_last_account
       .insert(("g-auto-1".to_string(), ProviderId::muse()), k2.clone());
@@ -907,7 +907,7 @@
     .unwrap();
     assert_eq!(picked_sticky, k2);
 
-    // 阈值切换：Muse-2 用量 >=85% 后自动切换到剩余最多的 Muse-1
+    // Switch: Muse-2  >=85% AutoSwitch Muse-1
     locked.store.accounts[1].quota_percent = Some(10); // 90% used
     let (picked_switch, _) = SessionManager::select_auto_channel_account_locked(
       &locked,
@@ -920,7 +920,7 @@
     .unwrap();
     assert_eq!(picked_switch, k1);
 
-    // 冷却与故障转移排除：Muse-1 进入冷却后，即使 Muse-2 偏低也优先于冷却中的 Muse-1；且耗尽的 Muse-3 不会被选到
+    // : Muse-1 ,  Muse-2 Low Muse-1;  Muse-3 
     locked
       .account_cooldown_until_ms
       .insert(k1.clone(), 50_000);
@@ -935,7 +935,7 @@
     .unwrap();
     assert_eq!(picked_cooldown_avoid, k2);
 
-    // 仅剩耗尽账号时返回清晰错误
+    // AccountBack
     let err = SessionManager::select_auto_channel_account_locked(
       &locked,
       "g-auto-1",
@@ -945,7 +945,7 @@
       5_000,
     )
     .unwrap_err();
-    assert!(err.contains("耗尽") || err.contains("待授权"));
+    assert!(err.contains("") || err.contains("Needs approval"));
 
     drop(locked);
     let _ = std::fs::remove_dir_all(&temp_dir);
@@ -991,7 +991,7 @@
     locked.store.accounts = vec![am1, am2, ah1, ah2];
     locked.store.group_chats.push(GroupChatRecord {
       id: "g-mutex-1".to_string(),
-      name: "互斥测试群".to_string(),
+      name: "TestG".to_string(),
       members: vec![m1.clone(), m2.clone(), h1.clone(), h2.clone()],
       created_at_ms: 1,
       messages: Vec::new(),
@@ -1011,12 +1011,12 @@
     });
     let eligible = SessionManager::collect_group_eligible_members_locked(&locked, 0);
 
-    // 显式点名 @Muse1 + 同时传 auto_channels=["muse", "hark"]：
-    // Muse 渠道与 @Muse1 互斥被过滤；跨渠道的 Hark 自动按最高剩余额度选中 Hark2
+    //  @Muse1 +  auto_channels=["muse", "hark"]: 
+    // Muse  @Muse1 ;  Hark Auto Hark2
     let routed = SessionManager::resolve_group_dispatch_targets_locked(
       &mut locked,
       "g-mutex-1",
-      "@Muse1 请看下",
+      "@Muse1 ",
       &eligible,
       Some(vec![m2.clone()]),
       Some(vec!["muse".to_string(), "hark".to_string()]),
@@ -1029,11 +1029,11 @@
     assert_eq!(routed[1].0, h2);
     assert_eq!(routed[1].2, Some(ProviderId::hark()));
 
-    // 无正文 @，仅传 target_members=[Muse1] + auto_channels=["muse", "hark"]
+    //  @,  target_members=[Muse1] + auto_channels=["muse", "hark"]
     let routed_chip = SessionManager::resolve_group_dispatch_targets_locked(
       &mut locked,
       "g-mutex-1",
-      "对比这两种实现",
+      "",
       &eligible,
       Some(vec![m1.clone()]),
       Some(vec!["muse".to_string(), "hark".to_string()]),
@@ -1053,41 +1053,41 @@
   #[test]
   fn clean_reply_text_and_hark_prompt_adaptation() {
     assert_eq!(
-      SessionManager::clean_extracted_reply_text("Gemini 说\n收到！你好，有什么我可以帮你的吗？"),
-      "收到！你好，有什么我可以帮你的吗？"
+      SessionManager::clean_extracted_reply_text("Gemini \n! , Me? "),
+      "! , Me? "
     );
     assert_eq!(
       SessionManager::clean_extracted_reply_text("Gemini said: Hello there"),
       "Hello there"
     );
     assert_eq!(
-      SessionManager::clean_extracted_reply_text("Gemini 说"),
+      SessionManager::clean_extracted_reply_text("Gemini "),
       ""
     );
     assert_eq!(
-      SessionManager::clean_extracted_reply_text("Gemini 说的是对的，确实如此。"),
-      "Gemini 说的是对的，确实如此。"
+      SessionManager::clean_extracted_reply_text("Gemini , . "),
+      "Gemini , . "
     );
 
     assert_eq!(
-      SessionManager::adapt_question_for_hark("各位好，收到请回复"),
-      "你好，收到请回复"
+      SessionManager::adapt_question_for_hark(", "),
+      ", "
     );
     assert_eq!(
-      SessionManager::adapt_question_for_hark("大家觉得这个方案怎么样"),
-      "你觉得这个方案怎么样"
+      SessionManager::adapt_question_for_hark(""),
+      ""
     );
     assert_eq!(
-      SessionManager::adapt_question_for_hark("大部分情况不受影响"),
-      "大部分情况不受影响"
+      SessionManager::adapt_question_for_hark(""),
+      ""
     );
 
     let hark_ctx = SessionManager::sanitize_shared_context_for_hark(
-      "[本轮结论汇总 · API方案]\n- a@gmail.com: 使用 REST\n- 约束: 低内存",
+      "[This round · API]\n- a@gmail.com:  REST\n- : ",
     );
-    assert!(hark_ctx.contains("背景要点（API方案）："));
-    assert!(hark_ctx.contains("- 使用 REST"));
-    assert!(!hark_ctx.contains("观点1"));
+    assert!(hark_ctx.contains("(API): "));
+    assert!(hark_ctx.contains("-  REST"));
+    assert!(!hark_ctx.contains("1"));
   }
 
   #[tokio::test]
@@ -1125,7 +1125,7 @@
       pending_cleanup: Vec::new(),
       group_chats: vec![GroupChatRecord {
         id: "g-err-1".to_string(),
-        name: "异常状态测试群".to_string(),
+        name: "ErrorStatusTestG".to_string(),
         members: vec![k1.clone(), k2.clone()],
         created_at_ms: 1,
         messages: vec![],
@@ -1193,14 +1193,14 @@
       &mut locked,
       k1.clone(),
       vid,
-      "页面出错，请检查代理或清理重登",
+      ", Clear session and sign in again",
     )
     .expect("should emit snapshot on page error");
     assert_eq!(snap_err.account_errors.len(), 1);
     assert_eq!(snap_err.account_errors[0].uuid, k1.uuid);
     assert_eq!(
       snap_err.account_errors[0].message,
-      "页面出错，请检查代理或清理重登"
+      ", Clear session and sign in again"
     );
 
     let eligible = SessionManager::collect_group_eligible_members_locked(&locked, 0);
@@ -1229,7 +1229,7 @@
       &mut locked,
       k1.clone(),
       vid,
-      "登录态异常，请退出或清理重登",
+      "Sign-inError, Sign outClear session and sign in again",
     )
     .expect("re-insert page error");
     let snap_logged_out = SessionManager::apply_logged_out_state_locked(&mut locked, &k1, vid)
@@ -1249,7 +1249,7 @@
       &mut locked,
       k1.clone(),
       vid,
-      "二次异常",
+      "Error",
     )
     .expect("insert page error while already logged out");
     let snap_still_logged_out =
@@ -1270,7 +1270,7 @@
     let mut acc = make_test_account(
       ProviderId::muse(),
       "00000000-0000-4000-8000-000000000903",
-      "待登录账号",
+      "Sign InAccount",
     );
     acc.auto_alias = true;
     acc.auth_state = AuthState::Unknown;
@@ -1332,13 +1332,13 @@
       });
     }
 
-    // 1. Soft fallback updates alias to "已登录账号" while keeping auto_alias = true.
+    // 1. Soft fallback updates alias to "Signed-in account" while keeping auto_alias = true.
     let (snap1, became_auth1, _, _, _) = SessionManager::apply_detected_metadata_locked(
       &mut locked,
       &key,
       vid,
       None,
-      Some("已登录账号".to_string()),
+      Some("Signed-in account".to_string()),
       None,
       None,
       None,
@@ -1346,10 +1346,10 @@
     );
     assert!(became_auth1);
     assert!(snap1.is_some());
-    assert_eq!(locked.store.accounts[0].alias, "已登录账号");
+    assert_eq!(locked.store.accounts[0].alias, "Signed-in account");
     assert!(locked.store.accounts[0].auto_alias);
 
-    // 2. Display name replaces generic "已登录账号" while still keeping auto_alias = true.
+    // 2. Display name replaces generic "Signed-in account" while still keeping auto_alias = true.
     let (snap2, _, _, _, _) = SessionManager::apply_detected_metadata_locked(
       &mut locked,
       &key,
@@ -1381,14 +1381,14 @@
     assert_eq!(locked.store.accounts[0].alias, "alice@gmail.com");
     assert!(!locked.store.accounts[0].auto_alias);
 
-    // 4. Logout on a soft-fallback placeholder reverts "已登录账号" -> "待登录账号".
-    locked.store.accounts[0].alias = "已登录账号".to_string();
+    // 4. Logout on a soft-fallback placeholder reverts "Signed-in account" -> "Sign InAccount".
+    locked.store.accounts[0].alias = "Signed-in account".to_string();
     locked.store.accounts[0].auto_alias = true;
     let snap_out = SessionManager::apply_logged_out_state_locked(&mut locked, &key, vid)
       .expect("logout should emit snapshot");
     let out_acc = &snap_out.accounts[0];
     assert_eq!(out_acc.auth_state, AuthState::LoggedOut);
-    assert_eq!(out_acc.alias, "待登录账号");
+    assert_eq!(out_acc.alias, "Sign InAccount");
     assert!(out_acc.auto_alias);
 
     drop(locked);
@@ -1398,17 +1398,17 @@
   #[test]
   fn format_notification_preview_truncates_and_handles_media() {
     assert_eq!(
-      SessionManager::format_notification_preview("  第一行\n\n第二行  ", false, false),
-      "第一行 第二行"
+      SessionManager::format_notification_preview("  \n\n  ", false, false),
+      " "
     );
     assert_eq!(
       SessionManager::format_notification_preview("   ", true, false),
       "[ছবি বা সংযুক্তি এসেছে]"
     );
-    let long = "啊".repeat(90);
+    let long = "".repeat(90);
     let out = SessionManager::format_notification_preview(&long, false, false);
     assert_eq!(out.chars().count(), 81);
-    assert!(out.ends_with('…'));
+    assert!(out.ends_with('...'));
   }
 
   #[cfg(desktop)]
@@ -1427,11 +1427,11 @@
     assert_eq!(SessionManager::format_popup_title(&shim), "l.meta.ai");
     assert_eq!(
       SessionManager::format_popup_title(&Url::parse("https://accounts.google.com/o/oauth2").unwrap()),
-      "登录认证 · accounts.google.com"
+      "Sign In · accounts.google.com"
     );
     assert_eq!(
       SessionManager::format_popup_title(&Url::parse("https://muse.ai/login").unwrap()),
-      "登录认证 · muse.ai"
+      "Sign In · muse.ai"
     );
 
     assert!(SessionManager::is_probable_download_url(
@@ -1570,28 +1570,28 @@
     std::fs::create_dir_all(&temp_dir).unwrap();
     let mgr = SessionManager::new(temp_dir.clone());
 
-    let mut cue_acc = make_test_account(ProviderId::cue(), "00000000-0000-4000-8000-000000000801", "Cue号");
+    let mut cue_acc = make_test_account(ProviderId::cue(), "00000000-0000-4000-8000-000000000801", "Cue");
     cue_acc.auth_state = AuthState::Authenticated;
     cue_acc.cue_agents = vec![
       crate::storage::CueAgentProfile {
         agent_uid: "r_arch".to_string(),
         session_uid: "s_arch".to_string(),
-        name: "架构师".to_string(),
+        name: "".to_string(),
         description: None,
         avatar_url: None,
         is_manus: false,
         is_custom: true,
-        role_prompt: Some("负责方案拆解".to_string()),
+        role_prompt: Some("".to_string()),
       },
       crate::storage::CueAgentProfile {
         agent_uid: "r_qa".to_string(),
         session_uid: "s_qa".to_string(),
-        name: "测试官".to_string(),
+        name: "Test".to_string(),
         description: None,
         avatar_url: None,
         is_manus: false,
         is_custom: true,
-        role_prompt: Some("负责测试用例".to_string()),
+        role_prompt: Some("Test".to_string()),
       },
     ];
     let k_arch = AccountKey {
@@ -1615,7 +1615,7 @@
 
     locked.store.group_chats.push(GroupChatRecord {
       id: "g-cmd-1".to_string(),
-      name: "Cue多角色指挥群".to_string(),
+      name: "CueRoleG".to_string(),
       members: vec![k_arch.clone(), k_qa.clone()],
       created_at_ms: 1,
       messages: Vec::new(),
@@ -1636,13 +1636,13 @@
 
     let eligible = SessionManager::collect_group_eligible_members_locked(&locked, 0);
     assert_eq!(eligible.len(), 2);
-    assert_eq!(eligible[0].1, "架构师·Cue号");
-    assert_eq!(eligible[1].1, "测试官·Cue号");
+    assert_eq!(eligible[0].1, "·Cue");
+    assert_eq!(eligible[1].1, "Test·Cue");
 
     let routed = SessionManager::resolve_group_dispatch_targets_locked(
       &mut locked,
       "g-cmd-1",
-      "帮我设计登录模块并补充测试",
+      "MeSign InTest",
       &eligible,
       None,
       None,
@@ -1664,15 +1664,15 @@
     let reply_1 = r#"
 ```note_action
 [
-  {"action":"create","title":"项目进度","content":"已完成架构设计","tags":["设计"]},
-  {"action":"append","title":"项目进度","content":"补充安全策略"},
-  {"action":"read","title":"项目进度"}
+  {"action":"create","title":"","content":"Done","tags":[""]},
+  {"action":"append","title":"","content":""},
+  {"action":"read","title":""}
 ]
 ```
 "#;
     let parsed_1 = note_agent::parse_note_actions(reply_1);
     let (recs_1, reads_1, mutated_1) =
-      SessionManager::apply_parsed_note_actions_locked(&mut store, parsed_1, "AI 单聊", true);
+      SessionManager::apply_parsed_note_actions_locked(&mut store, parsed_1, "AI Chat", true);
     assert!(mutated_1);
     assert_eq!(recs_1.len(), 3);
     assert_eq!(recs_1[0].status, AiNoteActionStatus::Executed);
@@ -1681,15 +1681,15 @@
     assert_eq!(reads_1.len(), 1);
     assert_eq!(store.notes.len(), 1);
     let note_id = store.notes[0].id.clone();
-    assert!(store.notes[0].content.contains("已完成架构设计"));
-    assert!(store.notes[0].content.contains("补充安全策略"));
+    assert!(store.notes[0].content.contains("Done"));
+    assert!(store.notes[0].content.contains(""));
 
     let reply_2 = format!(
-      "```note_action\n{{\"action\":\"replace\",\"noteId\":\"{note_id}\",\"content\":\"全新覆盖正文\"}}\n```\n```note_action\n{{\"action\":\"delete\",\"noteId\":\"{note_id}\"}}\n```"
+      "```note_action\n{{\"action\":\"replace\",\"noteId\":\"{note_id}\",\"content\":\"\"}}\n```\n```note_action\n{{\"action\":\"delete\",\"noteId\":\"{note_id}\"}}\n```"
     );
     let parsed_2 = note_agent::parse_note_actions(&reply_2);
     let (recs_2, reads_2, mutated_2) =
-      SessionManager::apply_parsed_note_actions_locked(&mut store, parsed_2, "群聊", true);
+      SessionManager::apply_parsed_note_actions_locked(&mut store, parsed_2, "Group chat", true);
     assert!(!mutated_2);
     assert!(reads_2.is_empty());
     assert_eq!(recs_2.len(), 2);
@@ -1704,15 +1704,15 @@
 
     store.group_chats.push(GroupChatRecord {
       id: "g-note-test".to_string(),
-      name: "笔记测试群".to_string(),
+      name: "NoteTestG".to_string(),
       members: Vec::new(),
       created_at_ms: 1,
       messages: vec![GroupChatMessage {
         id: "m-note-1".to_string(),
         role: "assistant".to_string(),
         sender: None,
-        sender_name: "测试AI".to_string(),
-        content: "已处理".to_string(),
+        sender_name: "TestAI".to_string(),
+        content: "".to_string(),
         created_at_ms: 2,
         status: GroupReplyStatus::Done,
         targets: Vec::new(),
@@ -1742,7 +1742,7 @@
       automation: Default::default(),
     });
 
-    // 撤销 append 恢复原文
+    // Undo append 
     SessionManager::undo_ai_note_action_locked(
       &mut store,
       "group",
@@ -1751,9 +1751,9 @@
       &append_action_id,
     )
     .expect("undo append should succeed");
-    assert_eq!(store.notes[0].content, "已完成架构设计");
+    assert_eq!(store.notes[0].content, "Done");
 
-    // 确认 replace -> 正文改写 -> 撤销恢复
+    //  replace ->  -> Undo
     assert!(
       SessionManager::resolve_ai_note_action_locked(
         &mut store,
@@ -1765,7 +1765,7 @@
       )
       .expect("approve replace should succeed")
     );
-    assert_eq!(store.notes[0].content, "全新覆盖正文");
+    assert_eq!(store.notes[0].content, "");
     SessionManager::undo_ai_note_action_locked(
       &mut store,
       "group",
@@ -1774,9 +1774,9 @@
       &replace_action_id,
     )
     .expect("undo replace should succeed");
-    assert_eq!(store.notes[0].content, "已完成架构设计");
+    assert_eq!(store.notes[0].content, "Done");
 
-    // 确认 delete -> 笔记移除 -> 撤销恢复
+    //  delete -> NoteRemove -> Undo
     assert!(
       SessionManager::resolve_ai_note_action_locked(
         &mut store,
@@ -1798,7 +1798,7 @@
     )
     .expect("undo delete should restore note");
     assert_eq!(store.notes.len(), 1);
-    assert_eq!(store.notes[0].title, "项目进度");
+    assert_eq!(store.notes[0].title, "");
   }
 
   #[test]
@@ -1834,7 +1834,7 @@
 
     for summary in [
       "Allow Muse to share information with upload.gofile.io?",
-      "upload.gofile.io への情報共有を Muse に許可しますか？",
+      "upload.gofile.io へのを Muse にしますか? ",
       "Izinkan Muse membagikan informasi dengan upload.gofile.io?",
     ] {
       let req = make_req(summary, Some("tool_consent | upload_file"), false);
@@ -1881,17 +1881,17 @@
     let mut perm_req = make_req("Allow Muse to access github.com", Some("egress"), false);
     perm_req.options = vec![
       DirectApprovalOption {
-        label: "仅允许当前".to_string(),
+        label: "Allow".to_string(),
         decision: "allow_once".to_string(),
         destructive: false,
       },
       DirectApprovalOption {
-        label: "永久允许".to_string(),
+        label: "Allow".to_string(),
         decision: "allow_always".to_string(),
         destructive: false,
       },
       DirectApprovalOption {
-        label: "拒绝".to_string(),
+        label: "Deny".to_string(),
         decision: "deny".to_string(),
         destructive: true,
       },
@@ -1920,12 +1920,12 @@
       &ProviderId::hark(),
       "https://cdn.hark.com/files/a.png"
     ));
-    // 跨服务 Cookie 不得发送
+    //  Cookie Send
     assert!(!SessionManager::should_send_cookie_for_media_url(
       &ProviderId::muse(),
       "https://api.manus.im/files/1.png"
     ));
-    // 明文 HTTP 与内网地址不得发送 Cookie / 请求
+    //  HTTP Send Cookie / 
     assert!(!SessionManager::should_send_cookie_for_media_url(
       &ProviderId::muse(),
       "http://muse.ai/fs/raw/out.pdf"
@@ -1985,7 +1985,7 @@
     std::fs::write(&zip_p, b"PK\x03\x04").expect("write zip");
 
     let md = format!(
-      "![首页]({})\n[报告](file://{})\n![视频]({})\n[压缩包]({})\n[官网](https://example.com)",
+      "![]({})\n[](file://{})\n![]({})\n[]({})\n[](https://example.com)",
       png_p.display(),
       pdf_p.display(),
       mp4_p.display(),
@@ -2000,8 +2000,8 @@
     assert_eq!(media[3].kind, "file");
     assert!(cleaned.contains("https://example.com"));
     assert!(!cleaned.contains(&png_p.to_string_lossy().to_string()));
-    assert!(cleaned.contains("报告"));
-    assert!(cleaned.contains("压缩包"));
+    assert!(cleaned.contains(""));
+    assert!(cleaned.contains(""));
 
     let _ = std::fs::remove_dir_all(&base_dir);
   }
@@ -2044,13 +2044,13 @@
       uuid: a_hark.uuid.clone(),
     };
 
-    let long_muse_reply = format!("{}结尾关键结论-M701", "方案细节".repeat(160));
+    let long_muse_reply = format!("{}-M701", "".repeat(160));
     assert!(long_muse_reply.chars().count() > 600);
 
     let group_id = "grp-cross-1".to_string();
     let group = GroupChatRecord {
       id: group_id.clone(),
-      name: "并行互看测试群".to_string(),
+      name: "ParallelTestG".to_string(),
       members: vec![k_muse.clone(), k_mail.clone(), k_hark.clone()],
       created_at_ms: 100,
       shared_context: String::new(),
@@ -2071,8 +2071,8 @@
           id: "u1".to_string(),
           role: "user".to_string(),
           sender: None,
-          sender_name: "我".to_string(),
-          content: "给出实现方案".to_string(),
+          sender_name: "Me".to_string(),
+          content: "".to_string(),
           created_at_ms: 100,
           status: GroupReplyStatus::Done,
           targets: vec![k_muse.clone()],
@@ -2112,7 +2112,7 @@
           role: "assistant".to_string(),
           sender: Some(k_mail.clone()),
           sender_name: "alice@example.com".to_string(),
-          content: "邮箱成员建议补充超时重试".to_string(),
+          content: "MembersTimeoutRetry".to_string(),
           created_at_ms: 102,
           status: GroupReplyStatus::Done,
           targets: Vec::new(),
@@ -2131,8 +2131,8 @@
           id: "u2-ask".to_string(),
           role: "user".to_string(),
           sender: None,
-          sender_name: "我".to_string(),
-          content: "@Hark1 请看下".to_string(),
+          sender_name: "Me".to_string(),
+          content: "@Hark1 ".to_string(),
           created_at_ms: 103,
           status: GroupReplyStatus::Done,
           targets: vec![k_hark.clone()],
@@ -2190,12 +2190,12 @@
     let mgr = SessionManager::new(temp_dir.clone());
 
     let (_, _, p_delta, fp_delta, delivered_ids) = mgr
-      .build_turn_prompt_for_member(&group_id, &k_hark, 1, "a2-hark", "u2-ask", "@Hark1 请看下", None, 0)
+      .build_turn_prompt_for_member(&group_id, &k_hark, 1, "a2-hark", "u2-ask", "@Hark1 ", None, 0)
       .await
       .unwrap();
-    assert!(p_delta.contains("群内其他成员最近回复："));
+    assert!(p_delta.contains("GMembersRecent: "));
     assert!(p_delta.contains("- Muse1: "));
-    assert!(p_delta.contains("- alice: 邮箱成员建议补充超时重试"));
+    assert!(p_delta.contains("- alice: MembersTimeoutRetry"));
     assert!(!p_delta.contains("@example.com"));
 
     let (_, _, p_mention, _, _) = mgr
@@ -2205,16 +2205,16 @@
         1,
         "a2-hark",
         "u2-ask",
-        "@Hark1 Muse1 说的合理吗",
+        "@Hark1 Muse1 ",
         None,
         0,
       )
       .await
       .unwrap();
-    assert!(p_mention.contains("Muse1 刚才的回复："));
-    assert!(p_mention.contains("结尾关键结论-M701"));
+    assert!(p_mention.contains("Muse1 : "));
+    assert!(p_mention.contains("-M701"));
     assert!(!p_mention.contains("- Muse1: "));
-    assert!(p_mention.contains("- alice: 邮箱成员建议补充超时重试"));
+    assert!(p_mention.contains("- alice: MembersTimeoutRetry"));
 
     {
       let mut locked = mgr.inner.lock().await;
@@ -2226,10 +2226,10 @@
         .insert((group_id.clone(), k_hark.clone()), delivered_ids.into_iter().collect());
     }
     let (_, _, p_seen, _, _) = mgr
-      .build_turn_prompt_for_member(&group_id, &k_hark, 1, "a2-hark", "u2-ask", "@Hark1 继续", None, 0)
+      .build_turn_prompt_for_member(&group_id, &k_hark, 1, "a2-hark", "u2-ask", "@Hark1 Continue", None, 0)
       .await
       .unwrap();
-    assert_eq!(p_seen, "继续");
+    assert_eq!(p_seen, "Continue");
 
     mgr
       .update_group_workflow(group_id.clone(), GroupWorkflowMode::Parallel, 2, None, Some(false), None, None)
@@ -2240,10 +2240,10 @@
       locked.group_member_context_ids.clear();
     }
     let (_, _, p_closed, _, _) = mgr
-      .build_turn_prompt_for_member(&group_id, &k_hark, 1, "a2-hark", "u2-ask", "@Hark1 Muse1 说的合理吗", None, 0)
+      .build_turn_prompt_for_member(&group_id, &k_hark, 1, "a2-hark", "u2-ask", "@Hark1 Muse1 ", None, 0)
       .await
       .unwrap();
-    assert_eq!(p_closed, "Muse1 说的合理吗");
+    assert_eq!(p_closed, "Muse1 ");
 
     {
       let mut locked = mgr.inner.lock().await;
@@ -2255,11 +2255,11 @@
         .reply_to_id = Some("m1-muse".to_string());
     }
     let (_, _, p_quote, _, _) = mgr
-      .build_turn_prompt_for_member(&group_id, &k_hark, 1, "a2-hark", "u2-ask", "@Hark1 评价一下", None, 0)
+      .build_turn_prompt_for_member(&group_id, &k_hark, 1, "a2-hark", "u2-ask", "@Hark1 ", None, 0)
       .await
       .unwrap();
-    assert!(p_quote.contains("引用内容（Muse1）："));
-    assert!(p_quote.contains("结尾关键结论-M701"));
+    assert!(p_quote.contains("Insert(Muse1): "));
+    assert!(p_quote.contains("-M701"));
     assert!(!p_quote.contains("alice"));
 
     mgr
@@ -2273,13 +2273,13 @@
       locked.group_member_context_ids.clear();
     }
     let (_, _, p_first_round, _, _) = mgr
-      .build_turn_prompt_for_member(&group_id, &k_muse, 1, "a1-first", "u1-first", "首轮提问正文", None, 0)
+      .build_turn_prompt_for_member(&group_id, &k_muse, 1, "a1-first", "u1-first", "", None, 0)
       .await
       .unwrap();
-    assert!(p_first_round.contains("[多方讨论背景] 讨论主题：并行互看测试群"));
-    assert!(p_first_round.contains("同组其他参与方：alice、Hark1"));
+    assert!(p_first_round.contains("[] Theme: ParallelTestG"));
+    assert!(p_first_round.contains(": alice, Hark1"));
     assert!(!p_first_round.contains("@example.com"));
-    assert!(p_first_round.contains("问题：\n首轮提问正文"));
+    assert!(p_first_round.contains(": \n"));
 
     let _ = std::fs::remove_dir_all(&temp_dir);
   }
@@ -2301,23 +2301,23 @@
     let steps = vec![
       GroupRelayTemplateStep {
         member: grok.clone(),
-        stage_prompt: "整理今日热点".into(),
-        expected_deliverable: "热点清单".into(),
+        stage_prompt: "".into(),
+        expected_deliverable: "".into(),
       },
       GroupRelayTemplateStep {
         member: claude.clone(),
-        stage_prompt: "根据热点写帖子".into(),
-        expected_deliverable: "帖子文案".into(),
+        stage_prompt: "".into(),
+        expected_deliverable: "".into(),
       },
       GroupRelayTemplateStep {
         member: chatgpt.clone(),
-        stage_prompt: "生成配图".into(),
-        expected_deliverable: "配图文件".into(),
+        stage_prompt: "".into(),
+        expected_deliverable: "".into(),
       },
       GroupRelayTemplateStep {
         member: grok.clone(),
-        stage_prompt: "最终审查并发布".into(),
-        expected_deliverable: "发布链接".into(),
+        stage_prompt: "".into(),
+        expected_deliverable: "".into(),
       },
     ];
 
@@ -2338,7 +2338,7 @@
       TaskDeliverable {
         id: "d1".into(),
         kind: "image".into(),
-        label: "图片 1".into(),
+        label: "Image 1".into(),
         path_or_url: "/tmp/poster.png".into(),
         from_member: Some(chatgpt.clone()),
         from_name: "ChatGPT".into(),
@@ -2354,9 +2354,9 @@
         created_at_ms: 1001,
       },
     ];
-    let prompt = SessionManager::build_a2a_relay_prompt("ChatGPT", "配图已生成", &deliverables);
-    assert!(prompt.contains("[上一跳交付物]"));
-    assert!(prompt.contains("[image] 图片 1: /tmp/poster.png"));
+    let prompt = SessionManager::build_a2a_relay_prompt("ChatGPT", "", &deliverables);
+    assert!(prompt.contains("[]"));
+    assert!(prompt.contains("[image] Image 1: /tmp/poster.png"));
     assert!(prompt.contains("[url] https://example.com/ref"));
   }
 
@@ -2372,30 +2372,30 @@
     };
     let members = vec![
       (cathy.clone(), "Cathy".to_string()),
-      (vid2.clone(), "视频二号".to_string()),
+      (vid2.clone(), "".to_string()),
     ];
 
-    // @「成员名」强边界解析与剥离
+    // @'Members'
     let (all_b, hits) = SessionManager::parse_at_mentions(
-      "@「Cathy」 收到，待复检 @「视频二号」",
+      "@'Cathy' ,  @''",
       &members,
     );
     assert!(!all_b);
     assert_eq!(hits, vec![cathy.clone(), vid2.clone()]);
 
-    let (all_kw, _) = SessionManager::parse_at_mentions("@「全体成员」 请同步进展", &members);
+    let (all_kw, _) = SessionManager::parse_at_mentions("@'All members' Sync", &members);
     assert!(all_kw);
 
     let stripped = SessionManager::strip_routing_mentions(
-      "@「Cathy」 收到，W12/W16/W20 r3版在位待帧检记下了。不重复生成，等复检结果。请回复@我。",
+      "@'Cathy' , W12/W16/W20 r3. , . @Me. ",
       &members,
     );
     assert!(!stripped.contains("Cathy"));
 
-    // 规则 A：Cathy -> 视频二号 后，视频二号仅回确认收到又 @Cathy 应触发熔断
-    let ack_reply = "@「Cathy」 收到，W12/W16/W20 r3版在位待帧检记下了。不重复生成，等复检结果。请回复@我。";
+    //  A: Cathy ->  ,  @Cathy 
+    let ack_reply = "@'Cathy' , W12/W16/W20 r3. , . @Me. ";
     assert!(SessionManager::is_low_entropy_ack_reply(ack_reply, &[], &members));
-    let chain_prev = vec![(&cathy, "请检查 W12/W16/W20", 1usize)];
+    let chain_prev = vec![(&cathy, " W12/W16/W20", 1usize)];
     let br_a = SessionManager::should_circuit_break_a2a_pingpong(
       &chain_prev,
       &vid2,
@@ -2406,8 +2406,8 @@
     );
     assert!(br_a.is_some());
 
-    // 附带明确修改动作或交付物时不应熔断
-    let real_reply = "@「Cathy」 第2镜头有侧脸缺陷，请重做并调整构图";
+    // 
+    let real_reply = "@'Cathy' 2, Manage";
     assert!(!SessionManager::is_low_entropy_ack_reply(real_reply, &[], &members));
     assert!(SessionManager::should_circuit_break_a2a_pingpong(
       &chain_prev,
@@ -2418,15 +2418,15 @@
       &members,
     ).is_none());
 
-    // 规则 B：连续 3 跳无交付物短回复往返触发熔断
+    //  B:  3 
     let pingpong_hist = vec![
-      (&vid2, "请查收", 0usize),
-      (&cathy, "三窗待复检", 0usize),
+      (&vid2, "", 0usize),
+      (&cathy, "", 0usize),
     ];
     let br_b = SessionManager::should_circuit_break_a2a_pingpong(
       &pingpong_hist,
       &vid2,
-      "@「Cathy」 正在等待中",
+      "@'Cathy' ",
       &[],
       &cathy,
       &members,
@@ -2466,10 +2466,10 @@
       allow_always_scope: None,
       input_mode: None,
       input_placeholder: None,
-      summary: "是否允许执行命令".to_string(),
+      summary: "AllowCommand".to_string(),
       options: vec![
         DirectApprovalOption {
-          label: "始终不允许".to_string(),
+          label: "Allow".to_string(),
           decision: "always_block".to_string(),
           destructive: false,
         },
@@ -2479,15 +2479,15 @@
           destructive: false,
         },
         DirectApprovalOption {
-          label: "允许".to_string(),
-          decision: "允许".to_string(),
+          label: "Allow".to_string(),
+          decision: "Allow".to_string(),
           destructive: false,
         },
       ],
     };
     assert_eq!(
       pick_protocol_auto_approve_decision(&ProviderId::hark(), &req_neg).as_deref(),
-      Some("允许")
+      Some("Allow")
     );
   }
 
@@ -2495,7 +2495,7 @@
   fn cache_user_upload_attachments_caps_text_preview_at_1500_chars() {
     let tmp = std::env::temp_dir().join(format!("maam-cap-test-{}", Uuid::new_v4().simple()));
     let _ = std::fs::create_dir_all(&tmp);
-    let long_text = "测试字符".repeat(1200);
+    let long_text = "Test".repeat(1200);
     let att = crate::protocol_client::DirectUploadAttachment {
       name: "big.pdf".to_string(),
       mime_type: "application/pdf".to_string(),

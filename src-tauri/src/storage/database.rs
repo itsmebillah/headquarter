@@ -129,7 +129,7 @@ impl Writer<'_> {
       }
     }
     if self.next.rows.insert(key, stamp).is_some() {
-      return Err(format!("{table} 中有重复记录，已CancelSave").into());
+      return Err(format!("{table} , CancelSave").into());
     }
     Ok(())
   }
@@ -150,7 +150,7 @@ impl Writer<'_> {
     let base = self.old.starts.get(&owner).copied().unwrap_or_default();
     let start = base + cache_start(messages, limit);
     if self.next.starts.insert(owner.clone(), start).is_some() {
-      return Err("Session标识重复，已CancelSave".into());
+      return Err("Session, CancelSave".into());
     }
     if self.old.starts.get(&owner) != Some(&start) {
       self.connection.prepare_cached(
@@ -169,7 +169,7 @@ impl Writer<'_> {
         let key = ("messages", owner.clone(), message.id.clone());
         if let Some(stamp) = self.old.rows.get(&key).filter(|stamp| stamp.0 == position) {
           if self.next.rows.insert(key, *stamp).is_some() {
-            return Err("Messages标识重复，已CancelSave".into());
+            return Err("Messages, CancelSave".into());
           }
           let task_key = ("tasks", owner.clone(), message.id.clone());
           if let Some(task_stamp) = self.old.rows.get(&task_key) {
@@ -303,7 +303,7 @@ impl Reader<'_> {
       let payload: String = row.get(2)?;
       let mut message: GroupChatMessage = serde_json::from_str(&payload)?;
       if message.id != id || position != first + messages.len() {
-        return Err("Messages标识或顺序不匹配".into());
+        return Err("Messages".into());
       }
       if position >= start {
         self.index.rows.insert(("messages", owner.clone(), id.clone()), (position, Sha256::digest(payload.as_bytes()).into()));
@@ -317,7 +317,7 @@ impl Reader<'_> {
       messages.push(message);
     }
     if messages.is_empty() || first + messages.len() <= start {
-      return Err("数据库缺少SessionMessages".into());
+      return Err("SessionMessages".into());
     }
     Ok(messages)
   }
@@ -329,7 +329,7 @@ impl Reader<'_> {
       .collect::<rusqlite::Result<_>>()?;
     let mut state: Vec<Value> = reader.collection("state", "")?;
     if state.len() < 2 || state.len() > 3 {
-      return Err("数据库缺少应用Configure".into());
+      return Err("Configure".into());
     }
     let cloud_account: CloudAccountSession = if state.len() == 3 {
       serde_json::from_value(state.remove(2))?
@@ -338,7 +338,7 @@ impl Reader<'_> {
     };
     let (version, last_committed, pending_cleanup) = serde_json::from_value(state.remove(1))?;
     if version != STORE_VERSION {
-      return Err("不支持此Account数据版本".into());
+      return Err("Account".into());
     }
     let mut store = AccountsStoreFile {
       version, last_committed, pending_cleanup, settings: serde_json::from_value(state.remove(0))?,
@@ -418,7 +418,7 @@ fn recover_interrupted(store: &mut AccountsStoreFile) -> bool {
       }
       if message.task.is_some() || message.content.trim().is_empty() {
         message.status = GroupReplyStatus::Error;
-        message.error.get_or_insert_with(|| "上次应用Sign out时未Done生成".to_string());
+        message.error.get_or_insert_with(|| "Sign outDone".to_string());
       } else {
         message.status = GroupReplyStatus::Done;
       }
@@ -432,9 +432,9 @@ fn recover_interrupted(store: &mut AccountsStoreFile) -> bool {
         message.status = GroupReplyStatus::Error;
         message.error.get_or_insert_with(|| {
           if had_req {
-            "上次应用Sign out导致Pending ConfirmActions已中断，请Retry".to_string()
+            "Sign outPending ConfirmActions, Retry".to_string()
           } else {
-            "上次授权请求Status不完整".to_string()
+            "Status".to_string()
           }
         });
       }
@@ -484,7 +484,7 @@ impl Database {
           "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table')", [], |row| row.get(0)
         )?;
         if nonempty || backup.try_exists()? {
-          return Err("Account数据库未初始化且存在旧数据，Stopped写入".into());
+          return Err("Account, Stopped".into());
         }
         migrated = legacy.try_exists()?;
         let mut source = if migrated { read_legacy(&legacy)? } else { AccountsStoreFile::default() };
@@ -494,22 +494,22 @@ impl Database {
         writer.write(&source)?;
         let (copy, index) = Reader::load(&transaction, true)?;
         if copy != source {
-          return Err("Account数据导入校验Failed".into());
+          return Err("AccountFailed".into());
         }
         let check: String = transaction.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
         if check != "ok" {
-          return Err("数据库完整性校验Failed".into());
+          return Err("Failed".into());
         }
         (copy, index)
       }
       SCHEMA => Reader::load(&transaction, false)?,
-      _ => return Err("数据库版本不兼容，请使用更New本的Headquarter".into()),
+      _ => return Err(", NewHeadquarter".into()),
     };
     transaction.commit()?;
     connection.execute_batch("PRAGMA journal_mode=WAL;")?;
     if migrated {
       if let Err(error) = fs::rename(&legacy, &backup) {
-        eprintln!("旧数据保留在原Path，备份重命名Failed：{error}");
+        eprintln!("Path, Failed: {error}");
       }
       trim_cache(&mut store);
     }
@@ -558,11 +558,11 @@ impl AccountStorage {
             recover_interrupted(&mut store);
             return (
               Self { database: None, legacy: Some(legacy.to_path_buf()), error: None }, store,
-              Some(format!("数据迁移未Done，暂用原存储，下次启动AutoRetry：{error}")),
+              Some(format!("Done, , AutoRetry: {error}")),
             );
           }
         }
-        let notice = format!("无法加载本地Account数据，Stopped写入并保留原文件：{error}");
+        let notice = format!("Account, Stopped: {error}");
         (
           Self { database: None, legacy: None, error: Some(notice.clone()) },
           AccountsStoreFile::default(), Some(notice),
@@ -589,7 +589,7 @@ impl AccountStorage {
     let Some(database) = &self.database else {
       return Ok(());
     };
-    let database = database.lock().map_err(|_| "数据库Error")?;
+    let database = database.lock().map_err(|_| "Error")?;
     for (owner, messages, _) in conversations(groups, chats) {
       let start = database.index.starts.get(&owner).copied().unwrap_or_default();
       if start == 0 {
@@ -641,7 +641,7 @@ impl AccountStorage {
       "SELECT COALESCE((SELECT first_live FROM threads WHERE owner=?1), 0)", [owner], |row| row.get(0)
     ).map_err(|error| error.to_string())?;
     if before == 0 || before > start {
-      return Err("当前Session已变更，请重新加载".into());
+      return Err("Session, ".into());
     }
     Self::read_history(&transaction, owner, before, 40)
   }
@@ -674,13 +674,13 @@ impl AccountStorage {
 
   pub fn save(&mut self, store: &mut AccountsStoreFile, messages: MessageWrites<'_>) -> Result<(), String> {
     if let Some(database) = &mut self.database {
-      return database.get_mut().map_err(|_| "数据库Error".to_string())?
-        .save(store, messages).map_err(|error| format!("Save本地数据Failed：{error}"));
+      return database.get_mut().map_err(|_| "Error".to_string())?
+        .save(store, messages).map_err(|error| format!("SaveFailed: {error}"));
     }
     if let Some(legacy) = &self.legacy {
       return save_store_atomic(legacy, store);
     }
-    Err(self.error.clone().unwrap_or_else(|| "本地存储不可用".to_string()))
+    Err(self.error.clone().unwrap_or_else(|| "".to_string()))
   }
 }
 

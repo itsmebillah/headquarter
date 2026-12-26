@@ -2,7 +2,7 @@ use super::*;
 
 impl SessionManager {
   pub(super) fn safe_media_cache_ext(mime: Option<&str>, name: Option<&str>, url: &str) -> &'static str {
-    for raw in [name.unwrap_or(""), url.split(['?', '#']).next().unwrap_or("")] {
+    for raw in [name.unwrap_or(""), url.split(['?','#']).next().unwrap_or("")] {
       if let Some((_, ext)) = raw.trim().rsplit_once('.') {
         let e = ext.to_ascii_lowercase();
         let matched = match e.as_str() {
@@ -170,7 +170,7 @@ impl SessionManager {
   pub(super) fn resolve_markdown_local_path(raw_target: &str) -> Option<std::path::PathBuf> {
     let trimmed = raw_target
       .trim()
-      .trim_matches(['<', '>'])
+      .trim_matches(['<','>'])
       .split_whitespace()
       .next()
       .unwrap_or("")
@@ -201,7 +201,7 @@ impl SessionManager {
       let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(std::path::PathBuf::from)?;
-      let rest = trimmed.trim_start_matches('~').trim_start_matches(['/', '\\']);
+      let rest = trimmed.trim_start_matches('~').trim_start_matches(['/','\\']);
       return Some(if rest.is_empty() { home } else { home.join(rest) });
     }
     let bytes = trimmed.as_bytes();
@@ -563,7 +563,7 @@ impl SessionManager {
                 .next()
                 .unwrap_or("")
                 .trim()
-                .trim_matches(['"', '\''])
+                .trim_matches(['"','\''])
                 .trim();
               if !name.is_empty() {
                 item.name = Some(name.to_string());
@@ -646,12 +646,12 @@ impl SessionManager {
         if let Some(abs_path) = m
           .text_preview
           .as_deref()
-          .and_then(|s| s.strip_prefix("本地大文件Path："))
+          .and_then(|s| s.strip_prefix("Path: "))
           .map(str::trim)
           .filter(|s| !s.is_empty())
         {
           return Some(format!(
-            "- {} ({}, {}, 未经 Base64 上传，请使用本地工具读取) => {}",
+            "- {} ({}, {},  Base64 , ) => {}",
             disp_name, m.kind, mime, abs_path
           ));
         }
@@ -675,7 +675,7 @@ impl SessionManager {
     if lines.is_empty() {
       None
     } else {
-      Some(format!("[本地Attachment文件Path]\n{}", lines.join("\n")))
+      Some(format!("[AttachmentPath]\n{}", lines.join("\n")))
     }
   }
 
@@ -707,7 +707,7 @@ impl SessionManager {
             mime_type: Some(resolved_mime),
             name: Some(att.name.clone()),
             local_path: None,
-            text_preview: Some(format!("本地大文件Path：{abs_path}")),
+            text_preview: Some(format!("Path: {abs_path}")),
             size_bytes: Some(att.size as u64),
             sync_blob_sha256: None,
           });
@@ -716,11 +716,11 @@ impl SessionManager {
       }
       let bytes = base64::engine::general_purpose::STANDARD
         .decode(att.data_base64.trim())
-        .map_err(|e| format!("解析上传Attachment「{}」Failed: {e}", att.name))?;
+        .map_err(|e| format!("Attachment'{}'Failed: {e}", att.name))?;
       let ext = Self::safe_media_cache_ext(mime_opt, Some(&att.name), &att.name);
       let cache_name = format!("{}.{}", Uuid::new_v4().simple(), ext);
       let cache_path = cache_dir.join(&cache_name);
-      std::fs::write(&cache_path, &bytes).map_err(|e| format!("缓存上传Attachment「{}」Failed: {e}", att.name))?;
+      std::fs::write(&cache_path, &bytes).map_err(|e| format!("Attachment'{}'Failed: {e}", att.name))?;
       let text_preview = att
         .extracted_text
         .as_deref()
@@ -781,7 +781,7 @@ impl SessionManager {
         .find(|g| g.id == group_id)
         .and_then(|g| g.messages.iter().find(|m| m.id == msg_id))
         .and_then(|m| m.stage_label.as_deref())
-        .is_some_and(|lbl| lbl.starts_with("指挥派单 · R1"));
+        .is_some_and(|lbl| lbl.starts_with(" · R1"));
     }
     false
   }
@@ -802,7 +802,7 @@ impl SessionManager {
         if let Some(raw_abs) = item
           .text_preview
           .as_deref()
-          .and_then(|s| s.strip_prefix("本地大文件Path："))
+          .and_then(|s| s.strip_prefix("Path: "))
           .map(str::trim)
           .filter(|s| !s.is_empty())
         {
@@ -863,7 +863,7 @@ impl SessionManager {
             .text_preview
             .as_deref()
             .map(str::trim)
-            .filter(|s| !s.is_empty() && !s.starts_with("本地大文件Path："))
+            .filter(|s| !s.is_empty() && !s.starts_with("Path: "))
             .map(ToString::to_string),
         },
         path,
@@ -898,7 +898,7 @@ impl SessionManager {
       || trimmed.contains("..")
       || trimmed.starts_with('.')
     {
-      return Err("无效的缓存文件名".to_string());
+      return Err("".to_string());
     }
     Ok(trimmed)
   }
@@ -946,14 +946,14 @@ impl SessionManager {
 
     let path = app_data_dir.join("media_cache").join(safe_name);
     let Some(sha256) = blob_sha_opt else {
-      return Err("缓存媒体文件不存在".to_string());
+      return Err("".to_string());
     };
     if sh_cfg.provider != CloudSyncProvider::SelfHosted
       || sh_cfg.url.trim().is_empty()
       || sh_cfg.auth_token.trim().is_empty()
       || sh_cfg.sync_passphrase.trim().chars().count() < 4
     {
-      return Err("缓存媒体文件不存在".to_string());
+      return Err("".to_string());
     }
 
     let bytes = crate::self_hosted_sync::download_encrypted_blob(
@@ -965,9 +965,9 @@ impl SessionManager {
     )
     .await?;
     let cache_dir = app_data_dir.join("media_cache");
-    std::fs::create_dir_all(&cache_dir).map_err(|e| format!("创建媒体缓存目录Failed: {e}"))?;
+    std::fs::create_dir_all(&cache_dir).map_err(|e| format!("Failed: {e}"))?;
     let tmp_path = cache_dir.join(format!("{safe_name}.dl-{}", Uuid::new_v4().simple()));
-    std::fs::write(&tmp_path, &bytes).map_err(|e| format!("写入下载媒体Failed: {e}"))?;
+    std::fs::write(&tmp_path, &bytes).map_err(|e| format!("Failed: {e}"))?;
     if std::fs::rename(&tmp_path, &path).is_err() {
       let _ = std::fs::copy(&tmp_path, &path);
       let _ = std::fs::remove_file(&tmp_path);
@@ -984,11 +984,11 @@ impl SessionManager {
     use base64::Engine as _;
     let safe_name = Self::validate_media_cache_filename(&cache_file)?.to_string();
     let path = self.ensure_media_cache_file_local(app, &safe_name).await?;
-    let meta = std::fs::metadata(&path).map_err(|_| "缓存媒体文件不存在".to_string())?;
+    let meta = std::fs::metadata(&path).map_err(|_| "".to_string())?;
     if meta.len() > 26 * 1024 * 1024 {
-      return Err("缓存文件体积过大，请使用Save功能到本地查看".to_string());
+      return Err(", Save".to_string());
     }
-    let bytes = std::fs::read(&path).map_err(|e| format!("读取缓存媒体Failed: {e}"))?;
+    let bytes = std::fs::read(&path).map_err(|e| format!("Failed: {e}"))?;
     let mime_type = Self::mime_from_cache_filename(&safe_name).to_string();
     let text_content = Self::extract_utf8_text_preview(
       &bytes,
@@ -1049,13 +1049,13 @@ impl SessionManager {
         .or_else(|| app.path().download_dir().ok().filter(|path| path.is_dir()))
         .or_else(|| app.path().desktop_dir().ok())
         .or_else(|| app.path().app_data_dir().ok())
-        .ok_or_else(|| "无法获取下载目录".to_string())?;
+        .ok_or_else(|| "".to_string())?;
       let dest = tauri::async_runtime::spawn_blocking(move || {
         Self::copy_download_file(&src_path, &directory, &filename)
       })
       .await
       .map_err(|err| err.to_string())?
-      .map_err(|err| format!("Save文件Failed: {err}"))?;
+      .map_err(|err| format!("SaveFailed: {err}"))?;
       let _ = platform::reveal_path_in_file_manager(&dest);
       Ok(dest.to_string_lossy().into_owned())
     }
@@ -1073,11 +1073,11 @@ impl SessionManager {
       .app_cache_dir()
       .map_err(|err| err.to_string())?
       .join("download_staging");
-    std::fs::create_dir_all(&directory).map_err(|err| format!("无法创建临时下载目录: {err}"))?;
+    std::fs::create_dir_all(&directory).map_err(|err| format!(": {err}"))?;
     let source = directory.join(Uuid::new_v4().to_string());
     let result = match std::fs::write(&source, content) {
       Ok(()) => Self::save_mobile_download(app, source.clone(), filename, mime_type).await,
-      Err(err) => Err(format!("Save文件Failed: {err}")),
+      Err(err) => Err(format!("SaveFailed: {err}")),
     };
     let _ = std::fs::remove_file(source);
     result
@@ -1800,7 +1800,7 @@ impl SessionManager {
                     &mid,
                     &member_key,
                     hop_depth,
-                    "Applied桌面Actions，等待继续…",
+                    "AppliedActions, Continue...",
                   )
                   .await
                 {

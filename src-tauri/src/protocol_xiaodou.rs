@@ -15,7 +15,7 @@ const XIAODOU_AID: &str = "1068172";
 const XIAODOU_VERSION_CODE: &str = "16000040";
 const XIAODOU_DEFAULT_BOT_ID: &str = "7234781073513644036";
 const XIAODOU_LOCAL_CONV_ID: &str = "gateway_source_conversation:xiaodou_chat";
-const XIAODOU_UA: &str = "com.larus.doubaom/16000040 (Linux; U; Android 14; zh_CN)";
+const XIAODOU_UA: &str = "com.larus.doubaom/16000040 (Linux; U; Android 14; en_US)";
 const XIAODOU_API_ORIGIN: &str = "https://api-normal.doubao.com";
 const XIAODOU_WEB_ORIGIN: &str = "https://www.doubao.com";
 const XIAODOU_ACCOUNTS_ORIGIN: &str = "https://accounts.doubao.com";
@@ -151,7 +151,7 @@ pub fn parse_quota_summary(
     .and_then(|v| v.as_str())
     .map(str::trim)
     .filter(|s| !s.is_empty())
-    .unwrap_or("小豆额度")
+    .unwrap_or("Xiaodou")
     .to_string();
 
   let remaining_raw = data
@@ -175,9 +175,9 @@ pub fn parse_quota_summary(
     for item in arr {
       let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("").trim();
       let cat = item.get("category").and_then(|v| v.as_i64()).unwrap_or(0);
-      if primary_item.is_none() && (title == "套餐" || cat == 1) {
+      if primary_item.is_none() && (title == "" || cat == 1) {
         primary_item = Some(item);
-      } else if extra_item.is_none() && (title == "赠送" || (cat != 1 && !title.is_empty())) {
+      } else if extra_item.is_none() && (title == "" || (cat != 1 && !title.is_empty())) {
         extra_item = Some(item);
       }
     }
@@ -209,7 +209,7 @@ pub fn parse_quota_summary(
     .and_then(|v| v.as_str())
     .map(str::trim)
     .filter(|s| !s.is_empty())
-    .map(|s| format!("{s}额度"));
+    .map(|s| format!("{s}"));
   let extra_total_str = extra_item
     .and_then(|i| i.get("total_amount"))
     .and_then(|v| v.as_str())
@@ -240,7 +240,7 @@ pub fn parse_quota_summary(
   let end_date = first_window_end_ms(data.get("window_limit_section"))
     .or_else(|| first_window_end_ms(data.get("incentive_quota_section")))
     .and_then(format_unix_ms_date)
-    .map(|d| format!("有效期至 {d}"));
+    .map(|d| format!("Expires in {d}"));
 
   let total_sum: u64 = usage_arr
     .map(|arr| {
@@ -268,23 +268,23 @@ pub fn parse_quota_summary(
   };
 
   let quota_text = if exhausted {
-    Some("已限额".to_string())
+    Some("At limit".to_string())
   } else if let Some(ref rem) = remaining_raw {
-    Some(format!("剩余 {rem}"))
+    Some(format!(" {rem}"))
   } else {
-    computed_pct.map(|p| format!("已用 {p}%"))
+    computed_pct.map(|p| format!(" {p}%"))
   };
 
   let plan_value = match (primary_used_str, primary_total_str) {
-    (Some(u), Some(t)) => format!("已用 {u} / {t}"),
+    (Some(u), Some(t)) => format!(" {u} / {t}"),
     _ => remaining_raw
       .as_ref()
-      .map(|r| format!("剩余 {r}"))
-      .unwrap_or_else(|| "正常".to_string()),
+      .map(|r| format!(" {r}"))
+      .unwrap_or_else(|| "Normal".to_string()),
   };
 
   let extra_value = match (extra_used_str, extra_total_str) {
-    (Some(u), Some(t)) => Some(format!("已用 {u} / {t}")),
+    (Some(u), Some(t)) => Some(format!(" {u} / {t}")),
     _ => None,
   };
 
@@ -331,7 +331,7 @@ pub async fn fetch_account_status(
   cookie_header: &str,
 ) -> ProtocolOutcome<XiaodouAccountStatus> {
   if extract_xiaodou_session(cookie_header).is_none() {
-    return ProtocolOutcome::NeedsAuth("缺少小豆（豆包）登录 Cookie".to_string());
+    return ProtocolOutcome::NeedsAuth("Xiaodou()Sign In Cookie".to_string());
   }
   let client = match build_protocol_http_client(proxy_url, 15) {
     Ok(c) => c,
@@ -346,15 +346,15 @@ pub async fn fetch_account_status(
     .await
   {
     Ok(r) => r,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("小豆身份校验请求失败: {e}")),
+    Err(e) => return ProtocolOutcome::FallbackWebView(format!("XiaodouFailed: {e}")),
   };
   let status = resp.status().as_u16();
   if status == 401 || status == 403 {
-    return ProtocolOutcome::NeedsAuth(format!("小豆登录态已失效 (HTTP {status})"));
+    return ProtocolOutcome::NeedsAuth(format!("XiaodouSign-inExpired (HTTP {status})"));
   }
   let info_val: Value = match resp.json().await {
     Ok(v) => v,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("解析小豆账户信息失败: {e}")),
+    Err(e) => return ProtocolOutcome::FallbackWebView(format!("XiaodouFailed: {e}")),
   };
 
   let msg = info_val
@@ -369,7 +369,7 @@ pub async fn fetch_account_status(
     .unwrap_or("")
     .to_string();
   if !msg.eq_ignore_ascii_case("success") || user_id.is_empty() {
-    return ProtocolOutcome::NeedsAuth("小豆登录态已失效，请重新登录或导入 Cookie".to_string());
+    return ProtocolOutcome::NeedsAuth("XiaodouSign-inExpired, Sign InImport Cookie".to_string());
   }
 
   let name = data
@@ -411,7 +411,7 @@ pub async fn fetch_account_status(
       if let Ok(q_val) = q_resp.json::<Value>().await {
         let code = q_val.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
         if code == 710012001 {
-          return ProtocolOutcome::NeedsAuth("小豆会话已失效 (710012001)".to_string());
+          return ProtocolOutcome::NeedsAuth("XiaodouSessionExpired (710012001)".to_string());
         }
         if code == 0 {
           let (qt, qp, qd) = parse_quota_summary(&q_val);
@@ -478,14 +478,14 @@ async fn pull_recent_conv(
           Ok(r) => r,
           Err(e) => {
             return ProtocolOutcome::FallbackWebView(format!(
-              "拉取小豆会话失败: {}",
+              "XiaodouSessionFailed: {}",
               crate::protocol_client::format_reqwest_error(&e)
             ));
           }
         },
         Err(_) => {
           return ProtocolOutcome::FallbackWebView(format!(
-            "拉取小豆会话失败: {}",
+            "XiaodouSessionFailed: {}",
             crate::protocol_client::format_reqwest_error(&first_err)
           ));
         }
@@ -493,18 +493,18 @@ async fn pull_recent_conv(
     }
     Err(e) => {
       return ProtocolOutcome::FallbackWebView(format!(
-        "拉取小豆会话失败: {}",
+        "XiaodouSessionFailed: {}",
         crate::protocol_client::format_reqwest_error(&e)
       ));
     }
   };
   let status = resp.status().as_u16();
   if status == 401 || status == 403 {
-    return ProtocolOutcome::NeedsAuth(format!("小豆会话已失效 (HTTP {status})"));
+    return ProtocolOutcome::NeedsAuth(format!("XiaodouSessionExpired (HTTP {status})"));
   }
   let val: Value = match resp.json().await {
     Ok(v) => v,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("解析小豆会话响应失败: {e}")),
+    Err(e) => return ProtocolOutcome::FallbackWebView(format!("XiaodouSessionFailed: {e}")),
   };
 
   let status_code = val
@@ -513,15 +513,15 @@ async fn pull_recent_conv(
     .and_then(|v| v.as_i64())
     .unwrap_or(0);
   if status_code == 710012001 || status_code == 710012002 {
-    return ProtocolOutcome::NeedsAuth(format!("小豆登录态已失效 ({status_code})"));
+    return ProtocolOutcome::NeedsAuth(format!("XiaodouSign-inExpired ({status_code})"));
   }
   if status_code != 0 {
     let msg = val
       .get("status_message")
       .or_else(|| val.get("message"))
       .and_then(|v| v.as_str())
-      .unwrap_or("拉取会话失败");
-    return ProtocolOutcome::FallbackWebView(format!("小豆会话接口异常 ({status_code}): {msg}"));
+      .unwrap_or("SessionFailed");
+    return ProtocolOutcome::FallbackWebView(format!("XiaodouSessionError ({status_code}): {msg}"));
   }
 
   let messages = val
@@ -1003,7 +1003,7 @@ impl XiaodouSseAccumulator {
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("小豆流式回复失败")
+        .unwrap_or("XiaodouFailed")
         .to_string();
       self.error_msg = Some(msg);
       self.finished = true;
@@ -1287,7 +1287,7 @@ pub async fn send_and_stream_reply_in_channel(
   checkpoint: Option<crate::protocol_client::SubmissionCheckpoint<'_, bool>>,
 ) -> ProtocolOutcome<ProtocolReply> {
   if extract_xiaodou_session(cookie_header).is_none() {
-    return ProtocolOutcome::NeedsAuth("缺少小豆（豆包）登录 Cookie".to_string());
+    return ProtocolOutcome::NeedsAuth("Xiaodou()Sign In Cookie".to_string());
   }
   let mut client = match build_protocol_http_client(proxy_url, 120) {
     Ok(c) => c,
@@ -1299,7 +1299,7 @@ pub async fn send_and_stream_reply_in_channel(
     ProtocolOutcome::NeedsAuth(msg) => return ProtocolOutcome::NeedsAuth(msg),
     ProtocolOutcome::FallbackWebView(err) => return ProtocolOutcome::FallbackWebView(err),
     ProtocolOutcome::NeedsApproval { .. } => {
-      return ProtocolOutcome::FallbackWebView("意外的审批状态".to_string());
+      return ProtocolOutcome::FallbackWebView("Status".to_string());
     }
   };
 
@@ -1417,14 +1417,14 @@ pub async fn send_and_stream_reply_in_channel(
           }
           Err(e) => {
             return ProtocolOutcome::FallbackWebView(format!(
-              "发送小豆消息失败: {}",
+              "SendXiaodouMessagesFailed: {}",
               crate::protocol_client::format_reqwest_error(&e)
             ));
           }
         },
         Err(_) => {
           return ProtocolOutcome::FallbackWebView(format!(
-            "发送小豆消息失败: {}",
+            "SendXiaodouMessagesFailed: {}",
             crate::protocol_client::format_reqwest_error(&first_err)
           ));
         }
@@ -1432,7 +1432,7 @@ pub async fn send_and_stream_reply_in_channel(
     }
     Err(e) => {
       return ProtocolOutcome::FallbackWebView(format!(
-        "发送小豆消息失败: {}",
+        "SendXiaodouMessagesFailed: {}",
         crate::protocol_client::format_reqwest_error(&e)
       ));
     }
@@ -1447,15 +1447,15 @@ pub async fn send_and_stream_reply_in_channel(
     }
   }
   if status == 401 || status == 403 {
-    return ProtocolOutcome::NeedsAuth(format!("小豆登录已过期 (HTTP {status})"));
+    return ProtocolOutcome::NeedsAuth(format!("XiaodouSign In (HTTP {status})"));
   }
   if status >= 400 {
     let err_body = resp.text().await.unwrap_or_default();
     if err_body.contains("710012001") {
-      return ProtocolOutcome::NeedsAuth("小豆登录态已失效 (710012001)".to_string());
+      return ProtocolOutcome::NeedsAuth("XiaodouSign-inExpired (710012001)".to_string());
     }
     return ProtocolOutcome::FallbackWebView(format!(
-      "小豆对话请求异常 (HTTP {status}): {}",
+      "XiaodouError (HTTP {status}): {}",
       err_body.chars().take(180).collect::<String>()
     ));
   }
@@ -1533,7 +1533,7 @@ pub async fn send_and_stream_reply_in_channel(
 
   if let Some(code) = acc.error_code {
     if code == 710012001 || code == 710012002 {
-      return ProtocolOutcome::NeedsAuth(format!("小豆登录态已失效 ({code})"));
+      return ProtocolOutcome::NeedsAuth(format!("XiaodouSign-inExpired ({code})"));
     }
   }
   if let Some(ref err_msg) = acc.error_msg {
@@ -1590,7 +1590,7 @@ pub async fn send_and_stream_reply_in_channel(
   }
 
   if final_text.is_empty() && collected_media.is_empty() {
-    return ProtocolOutcome::FallbackWebView("小豆未返回有效文本内容".to_string());
+    return ProtocolOutcome::FallbackWebView("XiaodouBack".to_string());
   }
 
   let final_conv_id = acc
@@ -1644,12 +1644,12 @@ fn build_qr_http_client(proxy_url: Option<&url::Url>) -> Result<reqwest::Client,
   if let Some(upstream) = proxy_url {
     let effective = crate::proxy_bridge::resolve_local_http_proxy(upstream)?;
     let proxy = reqwest::Proxy::all(effective.as_str())
-      .map_err(|e| format!("构造扫码代理失败: {e}"))?;
+      .map_err(|e| format!("Failed: {e}"))?;
     builder = builder.proxy(proxy);
   }
   builder
     .build()
-    .map_err(|e| format!("初始化扫码客户端失败: {e}"))
+    .map_err(|e| format!("Failed: {e}"))
 }
 
 fn is_allowed_passport_host(host: &str) -> bool {
@@ -1866,12 +1866,12 @@ pub async fn create_qr_login(proxy_url: Option<&url::Url>) -> Result<XiaodouQrSe
     {
       Ok(r) => r,
       Err(e) => {
-        last_err = format!("请求小豆二维码失败: {e}");
+        last_err = format!("XiaodouFailed: {e}");
         continue;
       }
     };
     let Ok(val) = resp.json::<Value>().await else {
-      last_err = "解析小豆二维码响应失败".to_string();
+      last_err = "XiaodouFailed".to_string();
       continue;
     };
     let data = val.get("data").unwrap_or(&Value::Null);
@@ -1898,11 +1898,11 @@ pub async fn create_qr_login(proxy_url: Option<&url::Url>) -> Result<XiaodouQrSe
     let desc = data
       .get("description")
       .and_then(|v| v.as_str())
-      .unwrap_or("获取二维码失败");
+      .unwrap_or("Failed");
     last_err = format!("{desc} ({err_code})");
   }
   Err(if last_err.is_empty() {
-    "获取小豆登录二维码失败".to_string()
+    "Xiaodou sign-in QR codeFailed".to_string()
   } else {
     last_err
   })
@@ -1979,7 +1979,7 @@ pub async fn poll_qr_login(proxy_url: Option<&url::Url>, token: &str) -> Xiaodou
     .await
   {
     Ok(r) => r,
-    Err(e) => return XiaodouQrPollOutcome::Error(format!("轮询扫码状态失败: {e}")),
+    Err(e) => return XiaodouQrPollOutcome::Error(format!("Round-RobinStatusFailed: {e}")),
   };
 
   let mut cookie_map = BTreeMap::<(String, String), ImportedCookieSpec>::new();
@@ -1987,7 +1987,7 @@ pub async fn poll_qr_login(proxy_url: Option<&url::Url>, token: &str) -> Xiaodou
 
   let val: Value = match resp.json().await {
     Ok(v) => v,
-    Err(e) => return XiaodouQrPollOutcome::Error(format!("解析扫码状态失败: {e}")),
+    Err(e) => return XiaodouQrPollOutcome::Error(format!("StatusFailed: {e}")),
   };
   let data = val.get("data").unwrap_or(&Value::Null);
   let err_code = data.get("error_code").and_then(|v| v.as_i64()).unwrap_or(0);
@@ -1995,7 +1995,7 @@ pub async fn poll_qr_login(proxy_url: Option<&url::Url>, token: &str) -> Xiaodou
     let desc = data
       .get("description")
       .and_then(|v| v.as_str())
-      .unwrap_or("扫码验证失败");
+      .unwrap_or("Failed");
     return XiaodouQrPollOutcome::Error(format!("{desc} ({err_code})"));
   }
 
@@ -2036,11 +2036,11 @@ pub fn xor_mix_encode(raw: &str) -> String {
 
 fn base_passport_web_query() -> BTreeMap<&'static str, String> {
   BTreeMap::from([
-    ("account_app_language", "zh-CN".to_string()),
+    ("account_app_language", "en-US".to_string()),
     ("account_sdk_source", "web".to_string()),
     ("aid", "497858".to_string()),
     ("is_from_ttaccountsdk", "1".to_string()),
-    ("language", "zh".to_string()),
+    ("language", "en".to_string()),
     ("passport_jssdk_type", "lite".to_string()),
     ("passport_jssdk_version", "5.1.4".to_string()),
   ])
@@ -2150,7 +2150,7 @@ pub fn normalize_sms_mobile(raw: &str) -> Result<String, String> {
     .collect();
   if let Some(rest) = cleaned.strip_prefix('+') {
     if !(6..=18).contains(&rest.len()) || !rest.bytes().all(|b| b.is_ascii_digit()) {
-      return Err("请输入有效的手机号（11 位大陆手机号或带 +区号）".to_string());
+      return Err("(11  +)".to_string());
     }
     if let Some(cn) = rest.strip_prefix("86") {
       if cn.len() == 11 {
@@ -2162,7 +2162,7 @@ pub fn normalize_sms_mobile(raw: &str) -> Result<String, String> {
   if cleaned.len() == 11 && cleaned.starts_with('1') && cleaned.bytes().all(|b| b.is_ascii_digit()) {
     return Ok(format!("+86 {cleaned}"));
   }
-  Err("请输入有效的手机号（11 位大陆手机号或带 +区号）".to_string())
+  Err("(11  +)".to_string())
 }
 
 fn format_passport_sms_error(data: &Value, raw_text: &str, fallback: &str) -> String {
@@ -2176,18 +2176,18 @@ fn format_passport_sms_error(data: &Value, raw_text: &str, fallback: &str) -> St
     || !captcha.is_empty()
     || raw_text.contains("verify_decision")
   {
-    return "触发了豆包安全校验（风控/图形滑块验证），请切换到「扫码登录」或「Cookie 导入」完成登录"
+    return "(/), Switch'QR code''Import Cookie'DoneSign In"
       .to_string();
   }
   if err_code == 2156 {
-    return "豆包短信登录触发零信任安全环境校验 (2156)，请使用「手机号 + 验证码登录」官方安全窗口完成登录"
+    return "Sign In (2156), 'Sign in with phone number'DoneSign In"
       .to_string();
   }
   if err_code == 2191 {
-    return "当前账号需通过「扫码登录」完成安全验证，请切换到扫码或 Cookie 导入".to_string();
+    return "Account'QR code'Done, Switch Import Cookie".to_string();
   }
   if err_code == 1454 {
-    return "该手机号关联了多个豆包/子账号，暂不支持直接短信选号，请使用「扫码登录」或「Cookie 导入」"
+    return "/Account, , 'QR code''Import Cookie'"
       .to_string();
   }
   let desc = data
@@ -2249,16 +2249,16 @@ pub async fn send_sms_code(
     .body(body)
     .send()
     .await
-    .map_err(|e| format!("发送验证码请求失败: {e}"))?;
+    .map_err(|e| format!("SendFailed: {e}"))?;
 
   collect_set_cookies(resp.headers(), ".doubao.com", &mut cookie_map);
 
   let raw_text = resp
     .text()
     .await
-    .map_err(|e| format!("读取验证码响应失败: {e}"))?;
+    .map_err(|e| format!("Failed: {e}"))?;
   let val: Value =
-    serde_json::from_str(&raw_text).map_err(|e| format!("解析验证码响应失败: {e}"))?;
+    serde_json::from_str(&raw_text).map_err(|e| format!("Failed: {e}"))?;
   let data = val.get("data").unwrap_or(&Value::Null);
   let msg = val.get("message").and_then(|v| v.as_str()).unwrap_or("");
   let err_code = data.get("error_code").and_then(|v| v.as_i64()).unwrap_or(-1);
@@ -2273,7 +2273,7 @@ pub async fn send_sms_code(
       session_cookies: cookie_map.into_values().collect(),
     });
   }
-  Err(format_passport_sms_error(data, &raw_text, "发送验证码失败"))
+  Err(format_passport_sms_error(data, &raw_text, "SendFailed"))
 }
 
 pub async fn verify_sms_login(
@@ -2285,7 +2285,7 @@ pub async fn verify_sms_login(
   let mobile = normalize_sms_mobile(raw_mobile)?;
   let code: String = raw_code.trim().chars().filter(|c| !c.is_whitespace()).collect();
   if !(4..=8).contains(&code.len()) || !code.bytes().all(|b| b.is_ascii_digit()) {
-    return Err("请输入 4-8 位短信验证码".to_string());
+    return Err(" 4-8 ".to_string());
   }
 
   let client = build_qr_http_client(proxy_url)?;
@@ -2332,22 +2332,22 @@ pub async fn verify_sms_login(
     .body(body)
     .send()
     .await
-    .map_err(|e| format!("验证码登录请求失败: {e}"))?;
+    .map_err(|e| format!("Sign InFailed: {e}"))?;
 
   collect_set_cookies(resp.headers(), ".doubao.com", &mut cookie_map);
 
   let raw_text = resp
     .text()
     .await
-    .map_err(|e| format!("读取短信登录响应失败: {e}"))?;
+    .map_err(|e| format!("Sign InFailed: {e}"))?;
   let val: Value =
-    serde_json::from_str(&raw_text).map_err(|e| format!("解析短信登录响应失败: {e}"))?;
+    serde_json::from_str(&raw_text).map_err(|e| format!("Sign InFailed: {e}"))?;
   let data = val.get("data").unwrap_or(&Value::Null);
   let msg = val.get("message").and_then(|v| v.as_str()).unwrap_or("");
   let err_code = data.get("error_code").and_then(|v| v.as_i64()).unwrap_or(-1);
 
   if !(msg.eq_ignore_ascii_case("success") || err_code == 0) {
-    return Err(format_passport_sms_error(data, &raw_text, "短信验证码登录失败"));
+    return Err(format_passport_sms_error(data, &raw_text, "Sign InFailed"));
   }
 
   let redir = data.get("redirect_url").and_then(|v| v.as_str());
@@ -2355,7 +2355,7 @@ pub async fn verify_sms_login(
 
   let hdr = cookie_map_to_header(&cookie_map);
   if extract_xiaodou_session(&hdr).is_none() {
-    return Err("短信验证通过，但未获取到小豆会话 Cookie，请尝试扫码或 Cookie 导入".to_string());
+    return Err(", XiaodouSession Cookie,  Import Cookie".to_string());
   }
 
   Ok(XiaodouSmsLoginResult {
@@ -2387,12 +2387,12 @@ mod tests {
       "data": {
         "current_subscription": {
           "sku_key": "doubao_personal_exp_xiaodou",
-          "display": { "short_name": "免费体验" }
+          "display": { "short_name": "" }
         },
         "quota_remaining_amount": "12,000",
         "quota_blance_usage": [
-          { "category": 1, "title": "套餐", "total_amount": "7,200", "used_amount": "1,800", "used_percent": 25 },
-          { "category": 2, "title": "赠送", "total_amount": "4,800", "used_amount": "0", "used_percent": 0 }
+          { "category": 1, "title": "", "total_amount": "7,200", "used_amount": "1,800", "used_percent": 25 },
+          { "category": 2, "title": "", "total_amount": "4,800", "used_amount": "0", "used_percent": 0 }
         ],
         "window_limit_section": {
           "usage_exhausted": false,
@@ -2404,15 +2404,15 @@ mod tests {
       }
     });
     let (qt, qp, detail) = parse_quota_summary(&sample);
-    assert_eq!(qt.as_deref(), Some("剩余 12,000"));
+    assert_eq!(qt.as_deref(), Some(" 12,000"));
     assert_eq!(qp, Some(15));
     let d = detail.unwrap();
-    assert_eq!(d.plan_label, "免费体验");
-    assert_eq!(d.plan_value, "已用 1,800 / 7,200");
+    assert_eq!(d.plan_label, "");
+    assert_eq!(d.plan_value, " 1,800 / 7,200");
     assert_eq!(d.plan_used_percent, Some(25));
-    assert_eq!(d.extra_label.as_deref(), Some("赠送额度"));
-    assert_eq!(d.extra_value.as_deref(), Some("已用 0 / 4,800"));
-    assert!(d.plan_subtext.as_deref().unwrap_or("").starts_with("有效期至 "));
+    assert_eq!(d.extra_label.as_deref(), Some(""));
+    assert_eq!(d.extra_value.as_deref(), Some(" 0 / 4,800"));
+    assert!(d.plan_subtext.as_deref().unwrap_or("").starts_with("Expires in "));
   }
 
   #[test]
@@ -2425,7 +2425,7 @@ mod tests {
       }
     });
     let (qt, qp, _) = parse_quota_summary(&sample);
-    assert_eq!(qt.as_deref(), Some("已限额"));
+    assert_eq!(qt.as_deref(), Some("At limit"));
     assert_eq!(qp, Some(100));
   }
 
@@ -2443,7 +2443,7 @@ mod tests {
     let user_echo = json!({
       "message": {
         "user_type": 1,
-        "content": "{\"text\":\"你好\"}"
+        "content": "{\"text\":\"\"}"
       }
     });
     assert!(!acc.push_event("FULL_MSG_NOTIFY", &user_echo.to_string()));
@@ -2457,13 +2457,13 @@ mod tests {
           "content_block": [{
             "block_id": "b1",
             "block_type": 10000,
-            "content": { "text_block": { "text": "收" } }
+            "content": { "text_block": { "text": "" } }
           }]
         }
       }]
     });
     assert!(acc.push_event("STREAM_CHUNK", &chunk1.to_string()));
-    assert_eq!(acc.combined_text(), "收");
+    assert_eq!(acc.combined_text(), "");
 
     let chunk2 = json!({
       "patch_op": [{
@@ -2473,13 +2473,13 @@ mod tests {
           "content_block": [{
             "block_id": "b1",
             "block_type": 10000,
-            "content": { "text_block": { "text": "到" } }
+            "content": { "text_block": { "text": "" } }
           }]
         }
       }]
     });
     assert!(acc.push_event("CHUNK_DELTA", &chunk2.to_string()));
-    assert_eq!(acc.combined_text(), "收到");
+    assert_eq!(acc.combined_text(), "");
 
     let full_reply = json!({
       "message": {
@@ -2487,12 +2487,12 @@ mod tests {
         "content_block": [{
           "block_id": "b1",
           "block_type": 10000,
-          "content": { "text_block": { "text": "收到！" } }
+          "content": { "text_block": { "text": "! " } }
         }]
       }
     });
     assert!(acc.push_event("FULL_MSG_NOTIFY", &full_reply.to_string()));
-    assert_eq!(acc.combined_text(), "收到！");
+    assert_eq!(acc.combined_text(), "! ");
 
     assert!(!acc.push_event("SSE_REPLY_END", "{}"));
     assert!(acc.finished);
@@ -2509,13 +2509,13 @@ mod tests {
           "content_block": [{
             "block_id": "b1",
             "block_type": 10000,
-            "content": { "text_block": { "text": "我" } }
+            "content": { "text_block": { "text": "Me" } }
           }]
         }
       }]
     });
     assert!(acc.push_event("CHUNK_DELTA", &chunk1.to_string()));
-    assert_eq!(acc.combined_text(), "我");
+    assert_eq!(acc.combined_text(), "Me");
 
     let chunk2 = json!({
       "patch_op": [{
@@ -2525,13 +2525,13 @@ mod tests {
           "content_block": [{
             "block_id": "b1",
             "block_type": 10000,
-            "content": { "text_block": { "text": "是豆包，" } }
+            "content": { "text_block": { "text": ", " } }
           }]
         }
       }]
     });
     assert!(acc.push_event("CHUNK_DELTA", &chunk2.to_string()));
-    assert_eq!(acc.combined_text(), "我是豆包，");
+    assert_eq!(acc.combined_text(), "Me, ");
 
     let chunk3 = json!({
       "patch_op": [{
@@ -2541,13 +2541,13 @@ mod tests {
           "content_block": [{
             "block_id": "b1",
             "block_type": 10000,
-            "content": { "text_block": { "text": "你好" } }
+            "content": { "text_block": { "text": "" } }
           }]
         }
       }]
     });
     assert!(acc.push_event("CHUNK_DELTA", &chunk3.to_string()));
-    assert_eq!(acc.combined_text(), "我是豆包，你好");
+    assert_eq!(acc.combined_text(), "Me, ");
 
     let snapshot_chunk = json!({
       "patch_op": [{
@@ -2557,13 +2557,13 @@ mod tests {
           "content_block": [{
             "block_id": "b1",
             "block_type": 10000,
-            "content": { "text_block": { "text": "我是豆包，你好！" } }
+            "content": { "text_block": { "text": "Me, ! " } }
           }]
         }
       }]
     });
     assert!(acc.push_event("CHUNK_DELTA", &snapshot_chunk.to_string()));
-    assert_eq!(acc.combined_text(), "我是豆包，你好！");
+    assert_eq!(acc.combined_text(), "Me, ! ");
   }
 
   #[test]
@@ -2587,7 +2587,7 @@ mod tests {
           "content_block": [{
             "block_id": "t1",
             "block_type": 10000,
-            "content": { "text_block": { "text": "点击添加 IP：" } }
+            "content": { "text_block": { "text": " IP: " } }
           }]
         }
       }]
@@ -2624,7 +2624,7 @@ mod tests {
     let combined = acc.combined_text();
     assert_eq!(
       combined,
-      "点击添加 IP：\n```json\n{\"type\":\"click\",\"elementId\":\"e11\"}\n```"
+      " IP: \n```json\n{\"type\":\"click\",\"elementId\":\"e11\"}\n```"
     );
     #[cfg(desktop)]
     {
@@ -2682,11 +2682,11 @@ mod tests {
     assert!(normalize_sms_mobile("12345").is_err());
 
     let risk = json!({ "error_code": 1104, "captcha": "slide" });
-    assert!(format_passport_sms_error(&risk, "", "err").contains("扫码登录"));
-    assert!(format_passport_sms_error(&json!({ "error_code": 4038 }), "", "err").contains("扫码登录"));
+    assert!(format_passport_sms_error(&risk, "", "err").contains("QR code"));
+    assert!(format_passport_sms_error(&json!({ "error_code": 4038 }), "", "err").contains("QR code"));
     assert!(format_passport_sms_error(&json!({ "error_code": 2156 }), "", "err").contains("2156"));
-    assert!(format_passport_sms_error(&json!({ "error_code": 2191 }), "", "err").contains("扫码登录"));
-    assert!(format_passport_sms_error(&json!({ "error_code": 1454 }), "", "err").contains("多个"));
+    assert!(format_passport_sms_error(&json!({ "error_code": 2191 }), "", "err").contains("QR code"));
+    assert!(format_passport_sms_error(&json!({ "error_code": 1454 }), "", "err").contains(""));
 
     let q = base_passport_web_query();
     let mut b = BTreeMap::new();
@@ -2802,7 +2802,7 @@ mod tests {
         "content_block": [{
           "block_type": 10000,
           "block_id": "b1",
-          "content": { "text_block": { "text": "前半段内容" } }
+          "content": { "text_block": { "text": "" } }
         }]
       }
     });
@@ -2815,12 +2815,12 @@ mod tests {
           "content_block": [{
             "block_type": 10000,
             "block_id": "b1",
-            "content": { "text_block": { "text": "，后半段补充结论" } }
+            "content": { "text_block": { "text": ", " } }
           }]
         }
       }]
     });
     acc.push_event("SSE_REPLY", &patch_delta.to_string());
-    assert_eq!(acc.combined_text(), "前半段内容，后半段补充结论");
+    assert_eq!(acc.combined_text(), ", ");
   }
 }

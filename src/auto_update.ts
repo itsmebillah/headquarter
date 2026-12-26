@@ -124,8 +124,8 @@ async function install(
 ): Promise<void> {
   updateBtn.disabled = true;
   laterBtn.disabled = true;
-  updateBtn.textContent = "Downloading…";
-  status.textContent = "Starting download…";
+  updateBtn.textContent = "Downloading...";
+  status.textContent = "Starting download...";
   const unlisten = await listen<UpdateProgress>("update-progress", (event) => {
     const p = event.payload;
     status.textContent =

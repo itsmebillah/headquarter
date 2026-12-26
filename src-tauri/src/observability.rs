@@ -483,7 +483,7 @@ pub fn is_telemetry_enabled() -> bool {
 fn format_log_line(level: &str, category: &str, message: &str) -> String {
   let ts = format_utc_timestamp_ms(now_ms());
   let clean_msg = sanitize_diagnostic_text(message)
-    .replace(['\r', '\n'], " ");
+    .replace(['\r','\n'], " ");
   let clipped: String = clean_msg.chars().take(MAX_LINE_CHARS).collect();
   let lvl = level.trim().to_ascii_uppercase();
   let cat = category.trim();
@@ -654,7 +654,7 @@ pub async fn flush_telemetry_once(
   let client = crate::platform::new_reqwest_client_builder_with_alpn(true)
     .timeout(Duration::from_secs(8))
     .build()
-    .map_err(|e| format!("创建遥测 HTTP 客户端Failed: {e}"))?;
+    .map_err(|e| format!(" HTTP Failed: {e}"))?;
 
   let req = client.post(&url).json(&json!({
     "installId": st.install_id,
@@ -670,11 +670,11 @@ pub async fn flush_telemetry_once(
     Ok(resp) if resp.status().is_success() => Ok(count_len),
     Ok(resp) => {
       restore_pending_features(st, pending);
-      Err(format!("遥测上报 HTTP {}", resp.status().as_u16()))
+      Err(format!(" HTTP {}", resp.status().as_u16()))
     }
     Err(err) => {
       restore_pending_features(st, pending);
-      Err(format!("遥测上报Failed: {err}"))
+      Err(format!("Failed: {err}"))
     }
   }
 }
@@ -692,7 +692,7 @@ pub async fn submit_diagnostic_report_to_server(
   let client = crate::platform::new_reqwest_client_builder_with_alpn(true)
     .timeout(Duration::from_secs(15))
     .build()
-    .map_err(|e| format!("创建日志上报 HTTP 客户端Failed: {e}"))?;
+    .map_err(|e| format!(" HTTP Failed: {e}"))?;
 
   let clean_summary = sanitize_diagnostic_text(summary);
   let clean_logs = sanitize_diagnostic_text(logs);
@@ -709,7 +709,7 @@ pub async fn submit_diagnostic_report_to_server(
     req = req.bearer_auth(tok);
   }
 
-  let resp = req.send().await.map_err(|e| format!("日志上报网络Failed: {e}"))?;
+  let resp = req.send().await.map_err(|e| format!("Failed: {e}"))?;
   let status = resp.status();
   let body_text = resp.text().await.unwrap_or_default();
   if !status.is_success() {
@@ -717,17 +717,17 @@ pub async fn submit_diagnostic_report_to_server(
       .ok()
       .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(ToString::to_string))
       .unwrap_or_else(|| format!("HTTP {}", status.as_u16()));
-    return Err(format!("日志上报Failed: {msg}"));
+    return Err(format!("Failed: {msg}"));
   }
 
   let parsed: Value = serde_json::from_str(&body_text)
-    .map_err(|_| "日志上报响应格式Error".to_string())?;
+    .map_err(|_| "Error".to_string())?;
   let report_id = parsed
     .get("reportId")
     .and_then(|v| v.as_str())
     .map(str::trim)
     .filter(|s| !s.is_empty())
-    .ok_or_else(|| "服务端未Back工单号".to_string())?
+    .ok_or_else(|| "Back".to_string())?
     .to_string();
   Ok(report_id)
 }
@@ -739,7 +739,7 @@ mod tests {
   #[test]
   fn sanitize_redacts_all_secret_categories_without_corrupting_normal_text() {
     let raw = "\
-[2026-12-18 08:30:00.123] [WARN] [protocol] status=409 error=TLS handshake timeout 中文报错\n\
+[2026-12-18 08:30:00.123] [WARN] [protocol] status=409 error=TLS handshake timeout \n\
 Cookie: __Secure-session=super_secret_cookie_val; cf_clearance=xyz\n\
 Set-Cookie: sid=abc; HttpOnly\n\
 Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMifQ.signaturepart\n\
@@ -749,7 +749,7 @@ paths /Users/example/Library/Application Support /home/bob/data C:\\Users\\Admin
 
     let clean = sanitize_diagnostic_text(raw);
 
-    assert!(clean.contains("status=409 error=TLS handshake timeout 中文报错"));
+    assert!(clean.contains("status=409 error=TLS handshake timeout "));
     assert!(!clean.contains("super_secret_cookie_val"));
     assert!(!clean.contains("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"));
     assert!(!clean.contains("sk-abc1234567890def"));

@@ -110,10 +110,10 @@
       <div class="frame" id="dh-frame"></div>
       <div class="bar" id="dh-bar">
         <span class="dot"></span>
-        <span class="label" id="dh-label">Headquarter AI 正在运行…</span>
-        <button class="btn warn" id="dh-takeover-btn" type="button">人工接管</button>
-        <button class="btn primary" id="dh-resume-btn" type="button" style="display:none;">交还 AI 继续</button>
-        <button class="btn danger" id="dh-stop-btn" type="button">停止</button>
+        <span class="label" id="dh-label">Headquarter AI Running...</span>
+        <button class="btn warn" id="dh-takeover-btn" type="button"></button>
+        <button class="btn primary" id="dh-resume-btn" type="button" style="display:none;"> AI Continue</button>
+        <button class="btn danger" id="dh-stop-btn" type="button">Stop</button>
       </div>
     `;
 
@@ -151,13 +151,13 @@
       (takeover
         ? isEn
           ? "AI paused — take over directly in the page"
-          : "已暂停 AI，你可直接操作页面"
+          : " AI, Actions"
         : isEn
-        ? "Headquarter AI controlling page…"
-        : "Headquarter AI 正在操控…");
-    takeBtn.textContent = isEn ? "Take Over" : "人工接管";
-    resBtn.textContent = isEn ? "Hand Back to AI" : "交还 AI 继续";
-    stopBtn.textContent = isEn ? "Stop" : "停止";
+        ? "Headquarter AI controlling page..."
+        : "Headquarter AI ...");
+    takeBtn.textContent = isEn ? "Take Over" : "";
+    resBtn.textContent = isEn ? "Hand Back to AI" : " AI Continue";
+    stopBtn.textContent = isEn ? "Stop" : "Stop";
     takeBtn.style.display = takeover ? "none" : "inline-block";
     resBtn.style.display = takeover ? "inline-block" : "none";
   }

@@ -22,7 +22,7 @@ pub(super) const PROTOCOL_CAPTURE_INIT_JS: &str = r#"(() => {
         }
         return out;
       }
-      return typeof val === 'string' && val.length > 800 ? val.slice(0, 800) + '…' : val;
+      return typeof val === 'string' && val.length > 800 ? val.slice(0, 800) + '...' : val;
     };
     const summarizeBody = (body) => {
       if (body == null) return null;
@@ -147,7 +147,7 @@ pub(super) const PROTOCOL_CAPTURE_INIT_JS: &str = r#"(() => {
       }
 
       const capHost = (location.hostname || '').toLowerCase();
-      const skipProtoWsHook = ['muse.ai', 'museai.com', 'metaaivm.com', 'ecto1usercontent.com', 'metaaiusercontent.com', 'meta-agents-apps.workers.dev', 'd2wd4rtwmj1kpu.cloudfront.net', 'hatch.ai', 'meta.ai', 'meta.com', 'hark.com', 'hark.ai', 'e2b.dev', 'e2b.app', 'daytona.io', 'browserbase.com', 'livekit.cloud', 'novnc.com'].some((d) => capHost === d || capHost.endsWith('.' + d));
+      const skipProtoWsHook = ['muse.ai','museai.com','metaaivm.com','ecto1usercontent.com','metaaiusercontent.com','meta-agents-apps.workers.dev','d2wd4rtwmj1kpu.cloudfront.net','hatch.ai','meta.ai','meta.com','hark.com','hark.ai','e2b.dev','e2b.app','daytona.io','browserbase.com','livekit.cloud','novnc.com'].some((d) => capHost === d || capHost.endsWith('.' + d));
       if (!skipProtoWsHook && typeof window.WebSocket === 'function') {
         const PrevWS = window.WebSocket;
         const origWsSend = PrevWS.prototype.send;
@@ -201,7 +201,7 @@ pub(super) const PROTOCOL_CAPTURE_INIT_JS: &str = r#"(() => {
         const el = e.target && e.target.closest ? e.target.closest('button, [role="button"], [role="dialog"] *') : null;
         if (!el) return;
         const txt = ((el.innerText || el.textContent || el.getAttribute && el.getAttribute('aria-label')) || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-        if (/允许|拒绝|批准|授权|上传|图片|文件|allow|approve|deny|reject|upload|attach|file|image/i.test(txt)) {
+        if (/Allow|Deny||||Image||allow|approve|deny|reject|upload|attach|file|image/i.test(txt)) {
           pushLog({ kind: 'ui_click', text: txt, tag: el.tagName });
         }
       } catch (_) {}
@@ -309,18 +309,18 @@ pub(super) const BACKGROUND_RAF_INIT_JS: &str = r#"(() => {
 
 pub(super) const WEBVIEW_AUTO_APPROVE_WATCHER_JS: &str = r#"      if (!window.__maamAutoApproveWatcher) {
         window.__maamAutoApproveWatcher = true;
-        const DANGER_RE = /注销(?:账号|账户)|退出登录|退出账户|确认退出|删除账号|删除账户|停用账号|永久封禁|确认支付|确认付款|立即购买|确认订阅|充值|转账|更改邮箱|delete\s+(?:my\s+)?account|logout|log\s+out|sign\s+out|payment\s+checkout|purchase\s+now|transfer\s+money|deactivate\s+account|reset\s+account/i;
+        const DANGER_RE = /(?:Account|)|Sign Out|Sign out|Sign out|DeleteAccount|Delete|DisableAccount|||||||||delete\s+(?:my\s+)?account|logout|log\s+out|sign\s+out|payment\s+checkout|purchase\s+now|transfer\s+money|deactivate\s+account|reset\s+account/i;
         window.__maamIsDangerText = (s) => DANGER_RE.test(String(s || ''));
-        const PROMPT_RE = /授权|审批|权限|批准|请求允许|请求执行|需要你的允许|需要您的允许|需要确认|是否(?:允许|批准|授权|同意)|要允许|你的助手想要|助手想要|仅允许当前|永久允许|始终允许|总是允许|想(?:要|使用|访问|运行|执行|打开|上传|下载|读取|写入|查看|获取|调用|连接|发送)|允许.{0,28}(?:此操作|此次|使用|运行|执行|访问|操作|工具|命令|浏览|上传|下载|读取|写入|修改|打开|连接|发送|调用|查看|获取)|approve|approval|authorize|permission|wants to|would like to|asks? to|needs approval|allow\s+.{0,32}\bto\b|allow\s+.{0,24}(?:this|use|run|execute|access|tool|command|browser|upload|download|read|write|open|connect|send)/i;
+        const PROMPT_RE = /||Limit||Allow||Allow|Allow||(?:Allow|||)|Allow|Assistant|Assistant|Allow|Allow|Always allow|Allow|(?:|||||Open|||||||||Send)|Allow.{0,28}(?:Actions||||||Actions||Command|||||||Open||Send|||)|approve|approval|authorize|permission|wants to|would like to|asks? to|needs approval|allow\s+.{0,32}\bto\b|allow\s+.{0,24}(?:this|use|run|execute|access|tool|command|browser|upload|download|read|write|open|connect|send)/i;
         const AUTH_PAGE_HOST_RE = /(?:^|\.)(?:auth\.meta\.com|facebook\.com|instagram\.com|accounts\.google\.com|appleid\.apple\.com|idmsa\.apple\.com|login\.microsoftonline\.com)$/i;
         const AUTH_PAGE_PATH_RE = /\/(?:login|signin|sign-in|oauth|checkpoint|two_factor|two-factor|2fa|authenticator|verify|sso)\b/i;
-        const EMPTY_PANEL_RE = /暂无(?:批准|审批)记录|没有(?:待处理|新的)?(?:批准|审批)|no\s+approvals?|approval\s+history/i;
-        const SHORT_AMBIGUOUS_BTN_RE = /^(?:批准|信任|同意|确认|approve|trust|accept|confirm)$/i;
-        const ALWAYS_APPROVE_BTN_RE = /^(?:永久(?:允许|批准|同意|授权|信任)|始终(?:允许|批准|同意|授权)|总是(?:允许|批准|同意|授权)|一律(?:允许|批准|同意)|一直(?:允许|批准)|以后(?:都|均)(?:允许|批准)|全部(?:允许|批准|同意)|不再询问|记住此选择|always\s+(?:allow|approve|accept|permit|grant)|(?:allow|approve|accept|permit|grant)\s+(?:always|forever|permanently|all)|permanently\s+(?:allow|approve)|trust\s+always|remember\s+this(?:\s+choice)?)$/i;
-        const SESSION_APPROVE_BTN_RE = /^(?:本(?:轮|次会话|次任务|对话)允许|此对话允许|会话内允许|allow\s+(?:for\s+)?(?:this\s+)?(?:session|chat|conversation)|allow\s+in\s+this\s+(?:chat|session|conversation))$/i;
-        const SINGLE_APPROVE_BTN_RE = /^(?:仅?(?:允许|批准)(?:当前|本次|这一次|这次|此次|一次)|(?:允许|批准)(?:当前|本次|一次)?|本次(?:允许|批准)|同意(?:并继续)?|确认(?:授权|允许|继续)|继续执行|allow(?:\s+(?:once|this\s+time|current|this\s+\w+|access|upload|download|run|execute|use))?|approve(?:\s+(?:once|this\s+\w+))?|authorize|grant)$/i;
-        const APPROVE_BTN_RE = /^(?:(?:仅?允许|仅?本次允许|永久允许|始终允许|总是允许|一律允许|一直允许|以后都允许|以后均允许|全部允许|本轮允许|本次会话允许|允许当前|允许一次|仅允许当前|永久批准|始终批准|总是批准|以后都批准|永久信任|始终信任|批准|信任)[^，。！？]{0,24}|同意(?:并继续)?|确认(?:授权|允许|继续)|继续执行|不再询问|记住此选择|(?:(?:always|permanently)\s+)?(?:allow|approve|authorize|grant|permit|accept|trust|remember)(?:\s+[\w\s'.:()/,-]{1,42})?)$/i;
-        const REJECT_BTN_RE = /^(?:(?:拒绝|不允许|不批准|永不允许|永久拒绝|始终拒绝)[^，。！？]{0,12}|取消|暂不|以后再说|(?:deny|decline|reject|don't allow|do not allow|refuse)(?:\s+[\w\s'-]{1,20})?|cancel|block|never|not now)$/i;
+        const EMPTY_PANEL_RE = /(?:|)|(?:|)?(?:|)|no\s+approvals?|approval\s+history/i;
+        const SHORT_AMBIGUOUS_BTN_RE = /^(?:||||approve|trust|accept|confirm)$/i;
+        const ALWAYS_APPROVE_BTN_RE = /^(?:(?:Allow||||)|(?:Allow|||)|(?:Allow|||)|(?:Allow||)|(?:Allow|)|(?:|)(?:Allow|)|All(?:Allow||)|||always\s+(?:allow|approve|accept|permit|grant)|(?:allow|approve|accept|permit|grant)\s+(?:always|forever|permanently|all)|permanently\s+(?:allow|approve)|trust\s+always|remember\s+this(?:\s+choice)?)$/i;
+        const SESSION_APPROVE_BTN_RE = /^(?:(?:|Session||)Allow|Allow|SessionAllow|allow\s+(?:for\s+)?(?:this\s+)?(?:session|chat|conversation)|allow\s+in\s+this\s+(?:chat|session|conversation))$/i;
+        const SINGLE_APPROVE_BTN_RE = /^(?:?(?:Allow|)(?:|||||)|(?:Allow|)(?:||)?|(?:Allow|)|(?:Continue)?|(?:|Allow|Continue)|Continue|allow(?:\s+(?:once|this\s+time|current|this\s+\w+|access|upload|download|run|execute|use))?|approve(?:\s+(?:once|this\s+\w+))?|authorize|grant)$/i;
+        const APPROVE_BTN_RE = /^(?:(?:?Allow|?Allow|Allow|Always allow|Allow|Allow|Allow|Allow|Allow|AllAllow|This roundAllow|SessionAllow|Allow|Allow once|Allow||||||||)[^, . ! ? ]{0,24}|(?:Continue)?|(?:|Allow|Continue)|Continue|||(?:(?:always|permanently)\s+)?(?:allow|approve|authorize|grant|permit|accept|trust|remember)(?:\s+[\w\s'.:()/,-]{1,42})?)$/i;
+        const REJECT_BTN_RE = /^(?:(?:Deny|Allow||Allow|Deny|Always deny)[^, . ! ? ]{0,12}|Cancel|||(?:deny|decline|reject|don't allow|do not allow|refuse)(?:\s+[\w\s'-]{1,20})?|cancel|block|never|not now)$/i;
         const MODAL_BOX_SEL = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog, [class*="permission" i], [class*="approval" i], [class*="approve" i], [class*="authorize" i], [class*="consent" i], [data-testid*="approv" i], [data-testid*="permiss" i]';
         const clickedAt = new WeakMap();
         const clickCounts = new WeakMap();
@@ -381,7 +381,7 @@ pub(super) const WEBVIEW_AUTO_APPROVE_WATCHER_JS: &str = r#"      if (!window.__
           btns.filter((x) => ALWAYS_APPROVE_BTN_RE.test(getBtnLabel(x))).forEach(pushUnique);
           btns.filter((x) => {
             const l = getBtnLabel(x);
-            return /永久|始终|总是|always|forever|permanent/i.test(l) && !REJECT_BTN_RE.test(l);
+            return /|||always|forever|permanent/i.test(l) && !REJECT_BTN_RE.test(l);
           }).forEach(pushUnique);
           btns.filter((x) => SESSION_APPROVE_BTN_RE.test(getBtnLabel(x))).forEach(pushUnique);
           btns.filter((x) => SINGLE_APPROVE_BTN_RE.test(getBtnLabel(x))).forEach(pushUnique);
@@ -525,7 +525,7 @@ pub(super) const WEBVIEW_AUTO_APPROVE_WATCHER_JS: &str = r#"      if (!window.__
                   childList: true,
                   subtree: true,
                   attributes: true,
-                  attributeFilter: ['disabled', 'aria-disabled', 'open', 'aria-hidden', 'class', 'hidden'],
+                  attributeFilter: ['disabled','aria-disabled','open','aria-hidden','class','hidden'],
                 });
               }
             } catch (_) {}
@@ -636,7 +636,7 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
     const BAD_EMAIL_RE = /^(?:support|privacy|help|legal|press|noreply|no-reply|info|security|contact|abuse|feedback|sales|terms|hello|team|admin|postmaster|notifications)@/i;
     const EMAIL_STRICT_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
     const PROVIDER_EMAIL_RE = /@(?:[a-z0-9-]+\.)?(?:muse\.ai|hark\.com|meta\.com|facebook\.com)$/i;
-    const BAD_NAME_RE = /^(?:Meta|Muse|Hark|Button|Settings|Profile|Account|User|Avatar|Loading|Unknown|Hatch|Home|Chat|New Chat|Log in|Sign up|待登录账号|已登录账号|通用|设置)$/i;
+    const BAD_NAME_RE = /^(?:Meta|Muse|Hark|Button|Settings|Profile|Account|User|Avatar|Loading|Unknown|Hatch|Home|Chat|New Chat|Log in|Sign up|Sign InAccount|Signed-in account||Settings)$/i;
     const isGoodEmail = (s) => {
       if (typeof s !== 'string') return false;
       const clean = s.trim().toLowerCase();
@@ -695,12 +695,12 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
       const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
       const targetStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
       const diffDays = Math.round((targetStart - todayStart) / 86400000);
-      if (diffDays === 0) return '今天 ' + hhmm + ' 重置';
-      if (diffDays === 1) return '明天 ' + hhmm + ' 重置';
+      if (diffDays === 0) return ' ' + hhmm + ' Reset';
+      if (diffDays === 1) return ' ' + hhmm + ' Reset';
       if (d.getFullYear() === now.getFullYear()) {
-        return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hhmm + ' 重置';
+        return (d.getMonth() + 1) + 'Monthly' + d.getDate() + ' ' + hhmm + ' Reset';
       }
-      return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hhmm + ' 重置';
+      return d.getFullYear() + '' + (d.getMonth() + 1) + 'Monthly' + d.getDate() + ' ' + hhmm + ' Reset';
     };
     const mapHarkSub = (node) => {
       if (!(location.hostname || '').toLowerCase().endsWith('hark.com')) return null;
@@ -721,19 +721,19 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
           const monthlyPct = hasMonthly ? Math.max(0, Math.min(100, Math.round((meters.poolUsed / meters.poolLimit) * 100))) : null;
           if (hasDaily) {
             return {
-              planLabel: shortPlan ? (shortPlan + ' · 每日') : '每日上限',
-              planValue: '已使用 ' + dailyPct + '%',
+              planLabel: shortPlan ? (shortPlan + ' · ') : 'Limit',
+              planValue: ' ' + dailyPct + '%',
               planSubtext: formatHarkReset(meters.dailyResetsAt),
               planUsedPercent: dailyPct,
-              extraLabel: hasMonthly ? '每月上限' : null,
-              extraValue: hasMonthly ? ('已使用 ' + monthlyPct + '%') : null,
+              extraLabel: hasMonthly ? 'MonthlyLimit' : null,
+              extraValue: hasMonthly ? (' ' + monthlyPct + '%') : null,
               extraSubtext: hasMonthly ? formatHarkReset(meters.poolResetsAt) : null,
               extraUsedPercent: monthlyPct
             };
           }
           return {
-            planLabel: shortPlan ? (shortPlan + ' · 每月') : '每月上限',
-            planValue: '已使用 ' + monthlyPct + '%',
+            planLabel: shortPlan ? (shortPlan + ' · Monthly') : 'MonthlyLimit',
+            planValue: ' ' + monthlyPct + '%',
             planSubtext: formatHarkReset(meters.poolResetsAt),
             planUsedPercent: monthlyPct,
             extraLabel: null,
@@ -748,22 +748,22 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
       const rem = u.remaining ?? u.remaining_credits ?? u.remainingCredits ?? u.credits_remaining ?? u.creditsRemaining ?? u.balance ?? u.creditBalance ?? u.left;
       const tot = u.total ?? u.limit ?? u.total_credits ?? u.totalCredits ?? u.max ?? u.allowance;
       const used = u.used ?? u.used_credits ?? u.usedCredits ?? u.consumed;
-      const planName = u.plan_name || u.planName || u.plan || node.plan_name || node.planName || node.plan || (typeof node.tier === 'string' ? node.tier : null) || (typeof u.name === 'string' ? u.name : null) || 'Hark 额度';
+      const planName = u.plan_name || u.planName || u.plan || node.plan_name || node.planName || node.plan || (typeof node.tier === 'string' ? node.tier : null) || (typeof u.name === 'string' ? u.name : null) || 'Hark ';
       if (typeof rem === 'number' || typeof used === 'number') {
         let usedPct = null;
         let planVal = '';
         if (typeof tot === 'number' && tot > 0) {
           const actualUsed = typeof used === 'number' ? used : (tot - (typeof rem === 'number' ? rem : 0));
           usedPct = Math.max(0, Math.min(100, Math.round((actualUsed / tot) * 100)));
-          planVal = '已使用 ' + usedPct + '%';
+          planVal = ' ' + usedPct + '%';
         } else if (typeof rem === 'number') {
-          planVal = '剩余 ' + rem;
+          planVal = ' ' + rem;
         }
         const resetsAt = u.resets_at ?? u.resetsAt;
         return {
           planLabel: String(planName),
           planValue: planVal,
-          planSubtext: resetsAt ? ('将在 ' + new Date(resetsAt).toLocaleDateString() + ' 重置') : (u.period ? ('周期: ' + u.period) : null),
+          planSubtext: resetsAt ? (' ' + new Date(resetsAt).toLocaleDateString() + ' Reset') : (u.period ? ('Wk: ' + u.period) : null),
           planUsedPercent: usedPct,
           extraLabel: null,
           extraValue: null,
@@ -790,7 +790,7 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
       const planLabel = (typeof s.usageRowLabel === 'string' && s.usageRowLabel.trim())
         || (typeof s.usage_row_label === 'string' && s.usage_row_label.trim())
         || tierName
-        || (subType === 'PAID' ? '订阅版' : subType === 'COMPLIMENTARY' ? '赠送版' : subType === 'FREE' ? '免费版' : '基础额度');
+        || (subType === 'PAID' ? '' : subType === 'COMPLIMENTARY' ? '' : subType === 'FREE' ? 'Free' : '');
       const rawPct = typeof u.percentUsed === 'number' ? u.percentUsed : u.percent_used;
       const qStatus = u.quotaStatus || u.quota_status || '';
       let planUsedPercent = null;
@@ -803,11 +803,11 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
         || (typeof s.usage_row_value_label === 'string' && s.usage_row_value_label.trim())
         || '';
       const planValue = rawVal
-        || (u.state === 'UNLIMITED' ? '无限额度'
-          : planUsedPercent !== null ? ('已使用 ' + planUsedPercent + '%')
-          : qStatus === 'DEPLETED' ? '已用尽'
-          : qStatus === 'LOW' ? '额度偏低'
-          : '额度充足');
+        || (u.state === 'UNLIMITED' ? 'Limit'
+          : planUsedPercent !== null ? (' ' + planUsedPercent + '%')
+          : qStatus === 'DEPLETED' ? 'Used up'
+          : qStatus === 'LOW' ? 'Low quota'
+          : '');
       let planSubtext = (typeof s.statusSubtitle === 'string' && s.statusSubtitle.trim())
         || (typeof s.status_subtitle === 'string' && s.status_subtitle.trim())
         || (typeof s.usageRowFooter === 'string' && s.usageRowFooter.trim())
@@ -819,7 +819,7 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
           const ms = rawReset > 100000000000 ? rawReset : rawReset * 1000;
           const d = new Date(ms);
           if (!Number.isNaN(d.getTime())) {
-            planSubtext = '将在 ' + (d.getMonth() + 1) + '月' + d.getDate() + '日重置';
+            planSubtext = ' ' + (d.getMonth() + 1) + 'Monthly' + d.getDate() + 'Reset';
           }
         }
       }
@@ -835,12 +835,12 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
       if (topupVal || (typeof topupTot === 'number' && topupTot > 0)) {
         extraLabel = (typeof s.topupRowLabel === 'string' && s.topupRowLabel.trim())
           || (typeof s.topup_row_label === 'string' && s.topup_row_label.trim())
-          || '额外的使用额度';
+          || 'Extra';
         if (typeof topupTot === 'number' && topupTot > 0 && typeof topupBal === 'number') {
           extraUsedPercent = Math.max(0, Math.min(100, Math.round(((topupTot - topupBal) / topupTot) * 100)));
         }
-        extraValue = topupVal || (extraUsedPercent !== null ? ('已使用 ' + extraUsedPercent + '%') : null);
-        extraSubtext = '从不过期';
+        extraValue = topupVal || (extraUsedPercent !== null ? (' ' + extraUsedPercent + '%') : null);
+        extraSubtext = '';
       }
       return {
         planLabel,
@@ -1002,10 +1002,10 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
             credentials: 'include',
             cache: 'no-store',
             headers: {
-              'Content-Type': 'application/json',
-              'Connect-Protocol-Version': '1',
-              'x-product-name': 'manus-agents',
-              'x-client-type': 'web',
+              'Content-Type':'application/json',
+              'Connect-Protocol-Version':'1',
+              'x-product-name':'manus-agents',
+              'x-client-type':'web',
               authorization: 'Bearer ' + tok
             },
             body: '{}'
@@ -1299,10 +1299,10 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
                   credentials: 'include',
                   cache: 'no-store',
                   headers: {
-                    'Content-Type': 'application/json',
-                    'Connect-Protocol-Version': '1',
-                    'x-product-name': 'manus-agents',
-                    'x-client-type': 'web',
+                    'Content-Type':'application/json',
+                    'Connect-Protocol-Version':'1',
+                    'x-product-name':'manus-agents',
+                    'x-client-type':'web',
                     authorization: 'Bearer ' + tok
                   },
                   body: '{}'
@@ -1339,12 +1339,12 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
         return;
       }
       const EMAIL_KEYS = [
-        'email', 'user_email', 'userEmail', 'contact_email', 'contactEmail',
-        'primary_email', 'primaryEmail', 'email_address', 'emailAddress',
-        'billing_email', 'billingEmail', 'customer_email', 'customerEmail',
-        'login_email', 'loginEmail', 'account_email', 'accountEmail',
-        'verified_email', 'verifiedEmail', 'display_label', 'displayLabel',
-        'contact_point', 'contactPoint'
+        'email','user_email','userEmail','contact_email','contactEmail',
+        'primary_email','primaryEmail','email_address','emailAddress',
+        'billing_email','billingEmail','customer_email','customerEmail',
+        'login_email','loginEmail','account_email','accountEmail',
+        'verified_email','verifiedEmail','display_label','displayLabel',
+        'contact_point','contactPoint'
       ];
       for (const ek of EMAIL_KEYS) {
         if (typeof node[ek] === 'string' && node[ek].includes('@')) {
@@ -1358,7 +1358,7 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
         'subscriptionType' in node || 'subscription_type' in node || 'is_verified' in node ||
         'username' in node || 'user_name' in node || 'email' in node;
       if (hasUserHint) {
-        const NAME_KEYS = ['display_name', 'displayName', 'full_name', 'fullName', 'username', 'user_name', 'userName', 'preferred_username', 'name'];
+        const NAME_KEYS = ['display_name','displayName','full_name','fullName','username','user_name','userName','preferred_username','name'];
         for (const nk of NAME_KEYS) {
           if (typeof node[nk] === 'string') {
             recordApiName(node[nk]);
@@ -1384,13 +1384,13 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
         const total = node.total_credits ?? node.monthly_limit ?? node.quota_limit;
         if (typeof total === 'number' && total > 0) {
           const pct = Math.max(0, Math.min(100, Math.round((remCredits / total) * 100)));
-          setQuota('剩余 ' + remCredits + '/' + total, pct);
+          setQuota(' ' + remCredits + '/' + total, pct);
         } else {
-          setQuota('剩余额度 ' + remCredits, null);
+          setQuota(' ' + remCredits, null);
         }
       }
       if (node.code === 'out_of_credits' || node.error === 'rate_limit_exceeded') {
-        setQuota('额度已用尽', 0);
+        setQuota('Used up', 0);
       }
       const keys = Object.keys(node);
       for (let i = 0; i < keys.length && i < 40; i++) {
@@ -1539,7 +1539,7 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
                       const nextCid = (typeof node.conversationId === 'string' && node.conversationId.trim()) || convCtx;
                       const nextDisp = (typeof node.dispatchId === 'string' && node.dispatchId.trim()) || dispCtx;
                       const objStatus = String(node.status || '').toLowerCase();
-                      const terminal = ['completed', 'cancelled', 'failed', 'resolved', 'approved', 'denied'].includes(objStatus);
+                      const terminal = ['completed','cancelled','failed','resolved','approved','denied'].includes(objStatus);
                       if (!terminal && (node.userInputResolution === undefined || node.userInputResolution === null) && node.userInputRequest && typeof node.userInputRequest === 'object') {
                         const req = node.userInputRequest;
                         const rid = String(req.requestId || req.id || '').trim();
@@ -1551,14 +1551,14 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
                             let chosenVal = null;
                             if (Array.isArray(req.choices) && req.choices.length > 0) {
                               const validChoices = req.choices.filter((c) => typeof c === 'string' && c.trim());
-                              const isNeg = (s) => /deny|reject|decline|block|cancel|never|拒绝|不允许|不批准|禁止|取消/i.test(s);
+                              const isNeg = (s) => /deny|reject|decline|block|cancel|never|Deny|Allow|||Cancel/i.test(s);
                               const nonNeg = validChoices.map((c) => c.trim()).filter((s) => !isNeg(s));
                               chosenVal =
                                 nonNeg.find((s) => /^(allow_always|always_allow|approve_always|always_approve|allow_forever|allow_permanent)$/i.test(s)) ||
-                                nonNeg.find((s) => /永久|始终|总是|always|forever|permanent/i.test(s)) ||
+                                nonNeg.find((s) => /|||always|forever|permanent/i.test(s)) ||
                                 nonNeg.find((s) => /^(allow_session|approve_session|allow_conversation)$/i.test(s)) ||
-                                nonNeg.find((s) => /^(allow_once|approve|allow|approve_once|grant|accept|confirm|yes|ok|continue|允许|同意|确认|继续|批准)$/i.test(s)) ||
-                                nonNeg.find((s) => /允许|同意|确认|继续|allow|approve/i.test(s)) ||
+                                nonNeg.find((s) => /^(allow_once|approve|allow|approve_once|grant|accept|confirm|yes|ok|continue|Allow|||Continue|)$/i.test(s)) ||
+                                nonNeg.find((s) => /Allow|||Continue|allow|approve/i.test(s)) ||
                                 null;
                             } else {
                               chosenVal = 'approve';
@@ -1570,7 +1570,7 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
                               origFetch('/api/messages/tool-response', {
                                 method: 'POST',
                                 credentials: 'include',
-                                headers: { 'Content-Type': 'application/json' },
+                                headers: { 'Content-Type':'application/json' },
                                 body: JSON.stringify({
                                   conversationId: cid,
                                   dispatchId: did,
@@ -1611,7 +1611,7 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
         };
       }
       const OrigWS = window.WebSocket;
-      const skipWsHook = ['muse.ai', 'museai.com', 'metaaivm.com', 'ecto1usercontent.com', 'metaaiusercontent.com', 'meta-agents-apps.workers.dev', 'd2wd4rtwmj1kpu.cloudfront.net', 'hatch.ai', 'meta.ai', 'meta.com', 'hark.com', 'hark.ai', 'e2b.dev', 'e2b.app', 'daytona.io', 'browserbase.com', 'livekit.cloud', 'novnc.com'].some((d) => initHost === d || initHost.endsWith('.' + d));
+      const skipWsHook = ['muse.ai','museai.com','metaaivm.com','ecto1usercontent.com','metaaiusercontent.com','meta-agents-apps.workers.dev','d2wd4rtwmj1kpu.cloudfront.net','hatch.ai','meta.ai','meta.com','hark.com','hark.ai','e2b.dev','e2b.app','daytona.io','browserbase.com','livekit.cloud','novnc.com'].some((d) => initHost === d || initHost.endsWith('.' + d));
       if (!skipWsHook && typeof OrigWS === 'function') {
         window.WebSocket = new Proxy(OrigWS, {
           construct(target, args, newTarget) {
@@ -1632,7 +1632,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
       if (/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(v)) {
         window.__maamTypedIdentity = v.toLowerCase();
         try { sessionStorage.setItem('__maam_typed_identity__', window.__maamTypedIdentity); } catch (_) {}
-      } else if (/^\+?\d[\d\s-]{6,16}$/.test(v) && (el.type === 'tel' || /手机|phone|tel/i.test(el.placeholder || el.name || ''))) {
+      } else if (/^\+?\d[\d\s-]{6,16}$/.test(v) && (el.type === 'tel' || /|phone|tel/i.test(el.placeholder || el.name || ''))) {
         window.__maamTypedPhone = v.replace(/\s+/g, '');
         try { sessionStorage.setItem('__maam_typed_phone__', window.__maamTypedPhone); } catch (_) {}
       }
@@ -1734,7 +1734,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
       };
       const isPageBusy = () => {
         try {
-          const stopEls = document.querySelectorAll('button[aria-label*="Stop" i], button[aria-label*="停止"], button[data-testid*="stop" i]');
+          const stopEls = document.querySelectorAll('button[aria-label*="Stop" i], button[aria-label*="Stop"], button[data-testid*="stop" i]');
           for (const b of stopEls) {
             if (b.closest && b.closest('nav, aside, header')) continue;
             if (!b.disabled && b.getAttribute('aria-disabled') !== 'true' && isVisibleBox(b, 12, 12)) {
@@ -1746,7 +1746,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
             if (b.closest && b.closest('nav, aside, header')) continue;
             if (b.disabled || b.getAttribute('aria-disabled') === 'true' || !isVisibleBox(b, 12, 12)) continue;
             const lbl = normText(b.innerText || b.getAttribute('aria-label') || b.getAttribute('title') || '');
-            if (/^(停止|停止生成|Stop|Stop generating)$/i.test(lbl)) return true;
+            if (/^(Stop|Stop|Stop|Stop generating)$/i.test(lbl)) return true;
             const formOrBar = b.closest && b.closest('form, [class*="composer" i], [class*="input" i]');
             if (formOrBar && formOrBar.querySelector('textarea, [contenteditable="true"], [role="textbox"]')) {
               const rectSvg = b.querySelector('svg rect');
@@ -1774,7 +1774,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
           if (h === 'muse.ai' || h.endsWith('.muse.ai') || h === 'app.hark.com' || h.endsWith('.hark.com')) {
             const mainEl = document.querySelector('main, [role="main"]');
             const mainTxt = (mainEl && mainEl.innerText) ? mainEl.innerText.slice(-1600) : '';
-            if (/(?:正在生成|正在回复|正在思考|正在处理|努力思考中|努力工作中|正在搜索|正在检索|Researching|Searching)/i.test(mainTxt)) {
+            if (/(?:||||Thinking||||Researching|Searching)/i.test(mainTxt)) {
               return true;
             }
           }
@@ -1894,8 +1894,8 @@ __MAAM_AUTO_APPROVE_WATCHER__
           if (!btn || btn.disabled || btn.getAttribute('aria-disabled') === 'true' || !isVisibleBox(btn, 12, 12)) return;
           if (btn.closest && btn.closest('nav, aside, header')) return;
           const lbl = ((btn.getAttribute('aria-label') || '') + ' ' + (btn.getAttribute('title') || '') + ' ' + (btn.getAttribute('data-testid') || '') + ' ' + (btn.innerText || '')).trim().toLowerCase();
-          if (/stop|停止|attach|upload|voice|mic|record|menu|plus|add|上传|附件|附加|语音|录音|听写|dictat|模型|新建|历史/.test(lbl)) return;
-          const isExplicitSend = btn.getAttribute('type') === 'submit' || /send|submit|发送|提交|提问/.test(lbl);
+          if (/stop|Stop|attach|upload|voice|mic|record|menu|plus|add||Attachment|||||dictat|Model||/.test(lbl)) return;
+          const isExplicitSend = btn.getAttribute('type') === 'submit' || /send|submit|Send||/.test(lbl);
           const scope = (btn.closest && btn.closest('form')) || btn.parentElement?.parentElement || btn.parentElement;
           const comp = scope && scope.querySelector ? scope.querySelector('textarea, [contenteditable="true"], [role="textbox"]') : null;
           const compTxt = comp ? readComposerText(comp) : '';
@@ -1972,7 +1972,7 @@ pub(super) const DOM_PAINT_READY_JS: &str = r#"(() => {
     const isLoadingOnlyText = (t) => {
       const s = (t || '').trim();
       if (!s) return true;
-      return /^(loading|加载中|正在加载|请稍候|please wait|\.{1,3}|meta|muse|hark)$/i.test(s);
+      return /^(loading||||please wait|\.{1,3}|meta|muse|hark)$/i.test(s);
     };
 
     let domReady = false;
@@ -2147,7 +2147,7 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
     if (document.readyState === 'loading') {
       return makeLoading();
     }
-    const loginInputs = document.querySelectorAll('input[type="email"], input[type="password"], input[type="tel"], input[autocomplete="one-time-code"], input[autocomplete*="email" i], input[inputmode="email"], input[inputmode="numeric"], input[name*="email" i], input[name*="phone" i], input[name*="code" i], input[name*="otp" i], input[id*="email" i], input[id*="code" i], input[id*="otp" i], input[maxlength="1"], input[maxlength="6"], input[placeholder*="邮箱"], input[placeholder*="手机"], input[placeholder*="验证码"], input[placeholder*="email" i], input[placeholder*="phone" i], input[placeholder*="code" i], input[aria-label*="邮箱"], input[aria-label*="验证码"], input[aria-label*="email" i], input[aria-label*="code" i]');
+    const loginInputs = document.querySelectorAll('input[type="email"], input[type="password"], input[type="tel"], input[autocomplete="one-time-code"], input[autocomplete*="email" i], input[inputmode="email"], input[inputmode="numeric"], input[name*="email" i], input[name*="phone" i], input[name*="code" i], input[name*="otp" i], input[id*="email" i], input[id*="code" i], input[id*="otp" i], input[maxlength="1"], input[maxlength="6"], input[placeholder*=""], input[placeholder*=""], input[placeholder*=""], input[placeholder*="email" i], input[placeholder*="phone" i], input[placeholder*="code" i], input[aria-label*=""], input[aria-label*=""], input[aria-label*="email" i], input[aria-label*="code" i]');
     const hasVisibleLoginInput = () => {
       for (const inp of loginInputs) {
         if (inp.disabled || inp.readOnly) continue;
@@ -2197,7 +2197,7 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
           }
         }
         const metaEmail = validMeta.find((e) => !providerMeta.test(e)) || validMeta[0] || '';
-        if (!metaEmail && /Log in to Meta|登录\s*Meta|Create a Meta account|创建\s*Meta\s*账户|Sign up for Meta/i.test(metaBodyText)) {
+        if (!metaEmail && /Log in to Meta|Sign In\s*Meta|Create a Meta account|\s*Meta\s*|Sign up for Meta/i.test(metaBodyText)) {
           return makeLoggedOut(false);
         }
         return JSON.stringify({ auth: false, loggedOut: false, staleSession: false, pageError: '', typed: typed || phone, email: metaEmail, displayName: '', avatar: '', quotaText: '', quotaPct: null, quotaDetail: null, pendingHotkey });
@@ -2248,7 +2248,7 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
     };
     const isDomLoginSuspected =
       (!hasChatComposer && !/^\/(settings|profile|account)\b/.test(path) && (hasVisibleLoginInput() || hasFocusedInput)) ||
-      (!hasChatComposer && /登录或创建账户|登录\s*Muse|Log in to Muse|使用其他账户|Use another account|Log in or sign up|Sign in to|登录以继续|通过 Google 继续|Continue with Google|通过 Apple 继续|Continue with Apple|Continue with email|使用邮箱继续|输入验证码|验证码|verification code|enter the code|enter code|check your email|检查你的邮箱|手机号或邮箱/i.test(getBodyText()));
+      (!hasChatComposer && /Sign In|Sign In\s*Muse|Log in to Muse||Use another account|Log in or sign up|Sign in to|Sign InContinue| Google Continue|Continue with Google| Apple Continue|Continue with Apple|Continue with email|Continue|||verification code|enter the code|enter code|check your email||/i.test(getBodyText()));
     if (isDomLoginSuspected) {
       if (host.endsWith('muse.ai')) {
         const acMuse = window.__maamAuthCheck;
@@ -2272,7 +2272,7 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
       return makeLoading();
     }
     if (host.endsWith('muse.ai') && /^\/blocked\b/.test(path)) {
-      return makePageError('账号需安全验证或受限，请在右侧处理');
+      return makePageError('AccountRestricted, ');
     }
     if (hasChatComposer && window.__maamAuthCheck && window.__maamAuthCheck.status === 'invalid') {
       if (Date.now() - (window.__maamAuthCheck.checkedAt || 0) > 5000) {
@@ -2295,17 +2295,17 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
           if (st.display === 'none' || st.visibility === 'hidden') return false;
         } catch (_) {}
         const label = ((el.innerText || el.getAttribute('aria-label') || '') + '').trim();
-        return /^(?:重试|Try again|退出|Log out)$/i.test(label);
+        return /^(?:Retry|Try again|Sign out|Log out)$/i.test(label);
       });
       const isErrorScreen =
-        /(?:^|\n)\s*(?:出错了|Something went wrong|Application Error|应用出错)\s*(?:\n|$)/.test(getBodyText()) &&
+        /(?:^|\n)\s*(?:|Something went wrong|Application Error|)\s*(?:\n|$)/.test(getBodyText()) &&
         hasErrorActionBtn;
       const isDegradedMuseSettings =
         host.endsWith('muse.ai') &&
-        /(?:Meta\s*账户|Meta\s*Account)/i.test(getBodyText()) &&
-        /(?:帮助与支持|Help\s*&\s*support)/i.test(getBodyText()) &&
-        /(?:^|\n)\s*(?:退出|Log out)\s*(?:\n|$)/i.test(getBodyText()) &&
-        !/订阅|使用量|用量|Subscription|Usage|Billing/i.test(getBodyText());
+        /(?:Meta\s*|Meta\s*Account)/i.test(getBodyText()) &&
+        /(?:|Help\s*&\s*support)/i.test(getBodyText()) &&
+        /(?:^|\n)\s*(?:Sign out|Log out)\s*(?:\n|$)/i.test(getBodyText()) &&
+        !/|||Subscription|Usage|Billing/i.test(getBodyText());
       if (typeof window.__maamVerifySession === 'function') {
         window.__maamVerifySession(false);
       }
@@ -2316,7 +2316,7 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
         if (ac.status === 'invalid') {
           return makeLoggedOut(true);
         }
-        return makePageError(isDegradedMuseSettings ? '登录态异常，请退出或清理重登' : '页面出错，请检查代理或清理重登');
+        return makePageError(isDegradedMuseSettings ? 'Sign-inError, Sign outClear session and sign in again' : ', Clear session and sign in again');
       }
       if (!/^\/(settings|profile|account)\b/.test(path) && (!ac || ac.status !== 'ok')) {
         return makeLoading();
@@ -2780,32 +2780,32 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
 
       if (host.endsWith('hark.com')) {
         const harkText = getBodyText();
-        const mDaily = harkText.match(/(?:已使用每日上限的\s*(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*%\s*of\s*daily\s*limit\s*used)/i);
-        const mMonthly = harkText.match(/(?:已使用每月上限的\s*(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*%\s*of\s*monthly\s*limit\s*used)/i);
+        const mDaily = harkText.match(/(?:Limit\s*(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*%\s*of\s*daily\s*limit\s*used)/i);
+        const mMonthly = harkText.match(/(?:MonthlyLimit\s*(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*%\s*of\s*monthly\s*limit\s*used)/i);
         if (mDaily || mMonthly) {
           const dPct = mDaily ? Math.max(0, Math.min(100, Math.round(parseFloat(mDaily[1] || mDaily[2])))) : null;
           const mPct = mMonthly ? Math.max(0, Math.min(100, Math.round(parseFloat(mMonthly[1] || mMonthly[2])))) : null;
-          const mDailyReset = harkText.match(/(?:每日重置|Daily reset)[\s:：·]*([^\n\r]{2,28})/i);
-          const mMonthlyReset = harkText.match(/(?:每月重置|Monthly reset)[\s:：·]*([^\n\r]{2,28})/i);
+          const mDailyReset = harkText.match(/(?:Reset|Daily reset)[\s:: ·]*([^\n\r]{2,28})/i);
+          const mMonthlyReset = harkText.match(/(?:MonthlyReset|Monthly reset)[\s:: ·]*([^\n\r]{2,28})/i);
           const fmtDomReset = (m) => {
             if (!m || !m[1]) return null;
             const s = m[1].trim();
-            return s ? (s.endsWith('重置') ? s : (s + ' 重置')) : null;
+            return s ? (s.endsWith('Reset') ? s : (s + ' Reset')) : null;
           };
           const d = dPct !== null
             ? {
-                planLabel: '每日上限',
-                planValue: '已使用 ' + dPct + '%',
+                planLabel: 'Limit',
+                planValue: ' ' + dPct + '%',
                 planSubtext: fmtDomReset(mDailyReset),
                 planUsedPercent: dPct,
-                extraLabel: mPct !== null ? '每月上限' : null,
-                extraValue: mPct !== null ? ('已使用 ' + mPct + '%') : null,
+                extraLabel: mPct !== null ? 'MonthlyLimit' : null,
+                extraValue: mPct !== null ? (' ' + mPct + '%') : null,
                 extraSubtext: mPct !== null ? fmtDomReset(mMonthlyReset) : null,
                 extraUsedPercent: mPct
               }
             : {
-                planLabel: '每月上限',
-                planValue: '已使用 ' + mPct + '%',
+                planLabel: 'MonthlyLimit',
+                planValue: ' ' + mPct + '%',
                 planSubtext: fmtDomReset(mMonthlyReset),
                 planUsedPercent: mPct,
                 extraLabel: null,
@@ -2826,9 +2826,9 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
             if (max > 0) {
               const pct = Math.max(0, Math.min(100, Math.round((cur / max) * 100)));
               const d = {
-                planLabel: 'Hark 用量',
-                planValue: '已使用 ' + pct + '%',
-                planSubtext: '当前 ' + cur + ' / ' + max,
+                planLabel: 'Hark ',
+                planValue: ' ' + pct + '%',
+                planSubtext: ' ' + cur + ' / ' + max,
                 planUsedPercent: pct,
                 extraLabel: null,
                 extraValue: null,
@@ -2842,10 +2842,10 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
         }
       }
 
-      if (window.__maamQuota && window.__maamQuota.text && window.__maamQuota.text !== '剩余额度 100%') {
+      if (window.__maamQuota && window.__maamQuota.text && window.__maamQuota.text !== ' 100%') {
         return { text: window.__maamQuota.text, pct: window.__maamQuota.pct, detail: null };
       }
-      return { text: '正在同步额度…', pct: null, detail: null };
+      return { text: 'Sync...', pct: null, detail: null };
     };
 
     const avatar = extractAvatar();
@@ -2895,7 +2895,7 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
             window.__maamNextFLen = nfLen;
             const nfEmails = [];
             let nfName = window.__maamNextFName || '';
-            const badNameRe = /^(?:Meta|Muse|Hark|Button|Settings|Profile|Account|User|Avatar|Loading|Unknown|Hatch|Home|Chat|New Chat|Log in|Sign up|待登录账号|已登录账号|通用|设置)$/i;
+            const badNameRe = /^(?:Meta|Muse|Hark|Button|Settings|Profile|Account|User|Avatar|Loading|Unknown|Hatch|Home|Chat|New Chat|Log in|Sign up|Sign InAccount|Signed-in account||Settings)$/i;
             const keyedEmailRe = /\\?"(?:email|user_email|userEmail|contact_email|contactEmail|primary_email|primaryEmail|email_address|emailAddress|billing_email|billingEmail|customer_email|customerEmail|login_email|loginEmail|account_email|accountEmail|verified_email|verifiedEmail|display_label|displayLabel|contact_point|contactPoint)\\?"\s*:\s*\\?"([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\\?"/g;
             const keyedNameRe = /\\?"(?:display_name|displayName|full_name|fullName|preferred_username)\\?"\s*:\s*\\?"([^"\\]{2,60})\\?"/g;
             for (let i = 0; i < nfLen; i++) {
@@ -3089,8 +3089,8 @@ pub(super) fn build_group_attach_file_js(adapter: &SiteAdapterConfig, attachment
         inp.getAttribute('aria-label') || '',
         inp.getAttribute('data-testid') || '',
       ].join(' ').toLowerCase();
-      if (/avatar|profile|portrait|headshot|logo|cover|banner|头像|个人资料/.test(meta)) return true;
-      if (inp.closest && inp.closest('header, nav, aside, [role="dialog"], [role="alertdialog"], [aria-modal="true"], [class*="avatar" i], [id*="avatar" i], [data-testid*="avatar" i], [aria-label*="avatar" i], [aria-label*="头像"], [class*="profile" i], [data-testid*="profile" i], [class*="sidebar" i]')) {
+      if (/avatar|profile|portrait|headshot|logo|cover|banner||/.test(meta)) return true;
+      if (inp.closest && inp.closest('header, nav, aside, [role="dialog"], [role="alertdialog"], [aria-modal="true"], [class*="avatar" i], [id*="avatar" i], [data-testid*="avatar" i], [aria-label*="avatar" i], [aria-label*=""], [class*="profile" i], [data-testid*="profile" i], [class*="sidebar" i]')) {
         return true;
       }
       return false;
@@ -3263,8 +3263,8 @@ pub(super) fn build_group_attach_binary_files_js(
         inp.getAttribute('aria-label') || '',
         inp.getAttribute('data-testid') || '',
       ].join(' ').toLowerCase();
-      if (/avatar|profile|portrait|headshot|logo|cover|banner|头像|个人资料/.test(meta)) return true;
-      if (inp.closest && inp.closest('header, nav, aside, [role="dialog"], [role="alertdialog"], [aria-modal="true"], [class*="avatar" i], [id*="avatar" i], [data-testid*="avatar" i], [aria-label*="avatar" i], [aria-label*="头像"], [class*="profile" i], [data-testid*="profile" i], [class*="sidebar" i]')) {
+      if (/avatar|profile|portrait|headshot|logo|cover|banner||/.test(meta)) return true;
+      if (inp.closest && inp.closest('header, nav, aside, [role="dialog"], [role="alertdialog"], [aria-modal="true"], [class*="avatar" i], [id*="avatar" i], [data-testid*="avatar" i], [aria-label*="avatar" i], [aria-label*=""], [class*="profile" i], [data-testid*="profile" i], [class*="sidebar" i]')) {
         return true;
       }
       return false;
@@ -3387,7 +3387,7 @@ pub(super) fn build_group_check_attached_js(adapter: &SiteAdapterConfig, filenam
     const barText = (bar && bar.innerText ? bar.innerText : '').toLowerCase();
     const stem = fileName.toLowerCase();
     const hasName = Boolean(stem && (barText.includes(stem) || (document.body?.innerText || '').toLowerCase().includes(stem)));
-    const uploading = /上传中|uploading|parsing|解析中/i.test(barText);
+    const uploading = /|uploading|parsing|/i.test(barText);
     return JSON.stringify({ ready: hasName && !uploading, uploading, hasName });
   } catch (err) {
     return JSON.stringify({ ready: false, error: String(err) });
@@ -3566,8 +3566,8 @@ pub(super) fn build_hark_read_expanded_js(card_preview: &str) -> String {
 
     let extracted = extractStructuredText(candidates[0]);
     extracted = extracted
-      .replace(/^(?:摘要|Summary|Brief)\s*\r?\n+/i, '')
-      .replace(/(?:\r?\n+\s*(?:摘要|Summary|Brief)\s*)+$/i, '')
+      .replace(/^(?:|Summary|Brief)\s*\r?\n+/i, '')
+      .replace(/(?:\r?\n+\s*(?:|Summary|Brief)\s*)+$/i, '')
       .trim();
     return JSON.stringify({ text: extracted });
   } catch (err) {
@@ -3587,7 +3587,7 @@ pub(super) fn build_hark_close_expanded_js() -> String {
       const r = b.getBoundingClientRect();
       return r.width >= 20 && r.height >= 20 && r.top >= 0 && r.top <= 110 && r.left >= 0 && r.left <= 140;
     });
-    const labeled = btns.find((b) => /close|collapse|back|收起|关闭|返回/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '')));
+    const labeled = btns.find((b) => /close|collapse|back|Collapse|Close|Back/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '')));
     const target = labeled || btns.find((b) => Boolean(b.querySelector('svg')));
     if (target) {
       target.click();
@@ -3640,12 +3640,12 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
       for (const box of containers) {
         if (!isVisibleEl(box, 120, 60)) continue;
         const txt = (box.innerText || '').trim();
-        if (!/授权|允许|始终允许|批准|请求访问|权限|approve|authorize|permission/i.test(txt)) continue;
+        if (!/|Allow|Always allow|||Limit|approve|authorize|permission/i.test(txt)) continue;
         const btns = box.querySelectorAll('button, [role="button"]');
         for (const b of btns) {
           if (!isVisibleEl(b, 20, 16) || b.disabled) continue;
           const label = ((b.innerText || b.getAttribute('aria-label') || '') + '').trim();
-          if (/^(允许|始终允许|本次允许|批准|确认授权|同意|allow|allow once|always allow|approve|authorize)$/i.test(label)) {
+          if (/^(Allow|Always allow|Allow||||allow|allow once|always allow|approve|authorize)$/i.test(label)) {
             return txt.slice(0, 140);
           }
         }
@@ -3661,7 +3661,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
 
     const authReason = findAuthPrompt();
     if (authReason) {
-      return JSON.stringify({ ok: false, status: 'needs_auth', error: '检测到页面授权确认，请前往该账号页面点击允许' });
+      return JSON.stringify({ ok: false, status: 'needs_auth', error: ', AccountAllow' });
     }
 
     const loginInputs = document.querySelectorAll('input[type="password"], input[type="email"]');
@@ -3677,7 +3677,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
       const type = (el.getAttribute('type') || '').toLowerCase();
       if (type === 'hidden' || type === 'password' || type === 'email' || type === 'search') return false;
       const ph = ((el.getAttribute('placeholder') || el.getAttribute('aria-label') || '') + '').toLowerCase();
-      if (/\b(search|filter)\b|搜索|筛选/.test(ph)) return false;
+      if (/\b(search|filter)\b||/.test(ph)) return false;
       return isVisibleEl(el, 80, 16);
     };
 
@@ -3713,29 +3713,29 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
 
     if (!composer) {
       if ((window.__maamAuthCheck && window.__maamAuthCheck.status === 'invalid') || hasLoginForm || /^\/(login|signin|signup|auth)\b/.test(path)) {
-        return JSON.stringify({ ok: false, status: 'logged_out', error: '该账号登录态已失效，请前往重新登录' });
+        return JSON.stringify({ ok: false, status: 'logged_out', error: 'Account Sign-InExpired, Sign In' });
       }
       const bodyTxt = (document.body && document.body.innerText) || '';
       const hasRetryBtn = Array.from(document.querySelectorAll('button, a, [role="button"]')).some((el) => {
         if (!isVisibleEl(el, 16, 12)) return false;
         const label = ((el.innerText || el.getAttribute('aria-label') || '') + '').trim();
-        return /^(?:重试|Try again|退出|Log out)$/i.test(label);
+        return /^(?:Retry|Try again|Sign out|Log out)$/i.test(label);
       });
-      if (/^\/blocked\b/.test(path) || (/(?:^|\n)\s*(?:出错了|Something went wrong|Application Error|应用出错)\s*(?:\n|$)/.test(bodyTxt) && hasRetryBtn)) {
-        return JSON.stringify({ ok: false, status: 'page_error', error: '该账号页面出错，请检查代理或清理重登' });
+      if (/^\/blocked\b/.test(path) || (/(?:^|\n)\s*(?:|Something went wrong|Application Error|)\s*(?:\n|$)/.test(bodyTxt) && hasRetryBtn)) {
+        return JSON.stringify({ ok: false, status: 'page_error', error: 'Account, Clear session and sign in again' });
       }
       if (host.includes('hark.com')) {
         const tabs = Array.from(document.querySelectorAll('button, a, [role="tab"]'));
         for (const tb of tabs) {
           if (!isVisibleEl(tb, 20, 14)) continue;
           const label = (tb.innerText || tb.getAttribute('aria-label') || '').trim();
-          if (/^(聊天|Chat)$/i.test(label)) {
+          if (/^(|Chat)$/i.test(label)) {
             try { tb.click(); } catch (_) {}
             break;
           }
         }
       }
-      return JSON.stringify({ ok: false, status: 'no_composer', error: '当前页面未找到聊天输入框，请切换至该账号会话页检查' });
+      return JSON.stringify({ ok: false, status: 'no_composer', error: ', SwitchAccountSession' });
     }
 
     const resolveChatColumn = (comp) => {
@@ -3772,7 +3772,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
 
     const adapterAsst = Array.isArray(adapter.assistantMessageSelectors) ? adapter.assistantMessageSelectors.filter(Boolean) : [];
     const baseMsgSelector = '[data-message-author-role], [data-role], [data-testid="message-bubble"], [data-testid="message-text"], [data-testid*="assistant" i], [data-testid*="response" i], [data-testid*="turn" i], article, [class*="markdown" i], [class*="prose" i]';
-    const msgSelector = adapterAsst.length ? adapterAsst.join(', ') + ', ' + baseMsgSelector : baseMsgSelector;
+    const msgSelector = adapterAsst.length ? adapterAsst.join(',') + ',' + baseMsgSelector : baseMsgSelector;
     const isExcludedContainer = (el) => Boolean((composerBar && composerBar.contains(el)) || (el.closest && el.closest('nav, aside, header, footer, form')));
     const isMessageWrapper = (el) => {
       const tid = (el.getAttribute('data-testid') || '').toLowerCase();
@@ -3871,7 +3871,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
     const stripBaselineTail = (raw) => {
       let s = (raw || '').trim();
       for (let k = 0; k < 6; k++) {
-        const next = s.replace(/(?:\r?\n|\s|^)(?:\d{1,2}:\d{2}|Muse|Hark|已阅读|已发送|已连接|空闲中|复制|Copy)$/i, '').trim();
+        const next = s.replace(/(?:\r?\n|\s|^)(?:\d{1,2}:\d{2}|Muse|Hark||Send|||Copy|Copy)$/i, '').trim();
         if (next === s) break;
         s = next;
       }
@@ -3913,7 +3913,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
       .map((bt) => normWs(stripBaselineTail(bt)))
       .filter((s) => s.length >= 8);
     const lines = promptText.split('\n').map((l) => l.trim()).filter(Boolean);
-    const isFooterLine = (l) => l.includes('不要复述上方方括号标题') || l.includes('不要重复上方协议标签') || l.includes('不要重复以上协议标签');
+    const isFooterLine = (l) => l.includes('') || l.includes('') || l.includes('');
     const promptNeedle = (lines.length >= 2 && isFooterLine(lines[lines.length - 1]))
       ? lines[lines.length - 2]
       : (lines.length > 0 ? lines[lines.length - 1] : promptText.trim());
@@ -3923,11 +3923,11 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
       return n40 && (!baselineMainNorm || !baselineMainNorm.includes(n40));
     }) || headCandidates[0] || '';
     const promptHead = headPick.slice(0, 48);
-    const endMarker = '（请直接回答「当前问题」，不要复述上方方括号标题）';
+    const endMarker = '('', )';
     const baselineMarkerCount = baselineMainText ? (baselineMainText.split(endMarker).length - 1) : 0;
     const baselineNeedleCount = (baselineMainText && promptNeedle) ? (baselineMainText.split(promptNeedle).length - 1) : 0;
     const baselineHeadCount = (baselineMainText && promptHead) ? (baselineMainText.split(promptHead).length - 1) : 0;
-    const busyRe = /Researching\s+\w+|Searching\s+for\b|正在搜索|正在联网搜索|正在检索|正在读取|正在解析|正在加载|正在生成|正在处理|努力思考中|努力工作中/gi;
+    const busyRe = /Researching\s+\w+|Searching\s+for\b|||||||||Thinking|/gi;
     const baselineBodyBusyCount = ((document.body && document.body.innerText) ? (document.body.innerText.match(busyRe) || []).length : 0);
 
     if (window.__maamNet) {
@@ -4030,7 +4030,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
       if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true') return false;
       if (!isVisibleEl(b, 16, 16)) return false;
       const label = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('data-testid') || '') + ' ' + (b.innerText || '')).trim().toLowerCase();
-      if (/stop|停止|attach|upload|voice|mic|record|menu|上传|附件|附加|语音|录音|听写|dictat|模型/.test(label)) return false;
+      if (/stop|Stop|attach|upload|voice|mic|record|menu||Attachment|||||dictat|Model/.test(label)) return false;
       return true;
     };
 
@@ -4066,7 +4066,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
         for (const b of btns) {
           if (!isUsableSendBtn(b)) continue;
           const label = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('data-testid') || '') + ' ' + (b.innerText || '')).trim().toLowerCase();
-          if (b.getAttribute('type') === 'submit' || /send|submit|发送|提交|提问/.test(label)) {
+          if (b.getAttribute('type') === 'submit' || /send|submit|Send||/.test(label)) {
             return b;
           }
         }
@@ -4090,7 +4090,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
           const btns = Array.from(near.querySelectorAll('button, [role="button"]')).filter((b) => {
             if (!isUsableSendBtn(b)) return false;
             const label = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('data-testid') || '') + ' ' + (b.innerText || '')).trim().toLowerCase();
-            if (/plus|add|新建|历史/.test(label)) return false;
+            if (/plus|add||/.test(label)) return false;
             return Boolean(b.querySelector('svg'));
           });
           if (btns.length > 0) return btns[btns.length - 1];
@@ -4102,7 +4102,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
     const dispatchEnter = () => {
       try {
         composer.focus();
-        ['keydown', 'keypress', 'keyup'].forEach((evType) => {
+        ['keydown','keypress','keyup'].forEach((evType) => {
           composer.dispatchEvent(new KeyboardEvent(evType, {
             key: 'Enter',
             code: 'Enter',
@@ -4170,7 +4170,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
     const jobId = __JOB_ID__;
     const job = window.__maamGroupJobs && window.__maamGroupJobs[jobId];
     if (!job) {
-      return JSON.stringify({ state: 'error', text: '', error: '页面已刷新或任务上下文已丢失' });
+      return JSON.stringify({ state: 'error', text: '', error: 'Refresh' });
     }
 
     const isVisibleEl = (el, minW = 16, minH = 12) => {
@@ -4211,13 +4211,13 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
 
     const findInteractiveInputPrompt = (mainComposer) => {
       const inputs = Array.from(document.querySelectorAll('input'));
-      const secretRe = /密码|口令|sudo|password|passphrase|验证码|otp|2fa|pin|token|密匙|密钥/i;
+      const secretRe = /Password||sudo|password|passphrase||otp|2fa|pin|token||/i;
       const pathLower = (location.pathname || '').toLowerCase();
       for (const inp of inputs) {
         if (inp === mainComposer) continue;
         if (inp.disabled || inp.readOnly) continue;
         const itype = (inp.type || 'text').toLowerCase();
-        if (!['password', 'text', 'number', 'tel'].includes(itype)) continue;
+        if (!['password','text','number','tel'].includes(itype)) continue;
         if (inp.closest && inp.closest('nav, aside, header')) continue;
         if (!isVisibleEl(inp, 40, 16)) continue;
         const container = (inp.closest && inp.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog, form, [class*="modal" i], [class*="dialog" i], [class*="card" i], [class*="prompt" i], [class*="auth" i]')) || inp.parentElement;
@@ -4229,16 +4229,16 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
         if ((pathLower.includes('/login') || pathLower.includes('/signin')) && !job.lastText && !boxTxt.includes('sudo')) {
           continue;
         }
-        const summaryRaw = boxTxt || ph || (isPassword ? '页面请求输入密码以继续执行' : '页面请求输入校验信息以继续执行');
+        const summaryRaw = boxTxt || ph || (isPassword ? 'PasswordContinue' : 'Continue');
         const summary = summaryRaw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, 4).join(' · ').slice(0, 180);
         return {
           kind: 'webview_input',
           inputMode: isPassword ? 'password' : 'text',
-          placeholder: ph || (isPassword ? '请输入密码或口令（不会保存到记录）' : '请输入确认内容'),
-          summary: summary || '页面需要输入验证信息后才能继续',
+          placeholder: ph || (isPassword ? 'Enter password or passphrase (never saved to history)' : ''),
+          summary: summary || 'Continue',
           options: [
-            { label: '提交并继续', decision: 'submit', destructive: false },
-            { label: '取消', decision: 'deny', destructive: true },
+            { label: 'Continue', decision: 'submit', destructive: false },
+            { label: 'Cancel', decision: 'deny', destructive: true },
           ],
         };
       }
@@ -4255,8 +4255,8 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
             placeholder: null,
             summary: String(hit).slice(0, 180),
             options: [
-              { label: '允许', decision: 'click:allow', destructive: false },
-              { label: '拒绝', decision: 'click:deny', destructive: true },
+              { label: 'Allow', decision: 'click:allow', destructive: false },
+              { label: 'Deny', decision: 'click:deny', destructive: true },
             ],
           };
         }
@@ -4266,10 +4266,10 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
         if (box.closest && box.closest('nav, aside')) continue;
         if (!isVisibleEl(box, 120, 60)) continue;
         const txt = (box.innerText || '').trim();
-        if (!/授权|允许|始终允许|批准|请求访问|权限|确认继续|approve|authorize|permission/i.test(txt)) continue;
+        if (!/|Allow|Always allow|||Limit|Continue|approve|authorize|permission/i.test(txt)) continue;
         const btns = Array.from(box.querySelectorAll('button, [role="button"]')).filter((b) => isVisibleEl(b, 20, 16) && !b.disabled);
-        const allowRe = /^(允许|始终允许|本次允许|批准|确认授权|同意|继续|确认|allow|allow once|always allow|approve|authorize|confirm|continue)$/i;
-        const denyRe = /^(拒绝|取消|不同意|deny|reject|cancel|decline)$/i;
+        const allowRe = /^(Allow|Always allow|Allow||||Continue||allow|allow once|always allow|approve|authorize|confirm|continue)$/i;
+        const denyRe = /^(Deny|Cancel||deny|reject|cancel|decline)$/i;
         const opts = [];
         for (const b of btns) {
           const label = ((b.innerText || b.getAttribute('aria-label') || '') + '').trim();
@@ -4303,7 +4303,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
     const sendBtns = Array.from(document.querySelectorAll('button, [role="button"]')).filter((b) => {
       if (!isInteractiveBtn(b)) return false;
       const t = (b.innerText || b.getAttribute('aria-label') || b.getAttribute('title') || b.getAttribute('data-testid') || '').trim();
-      return /^(发送|发送消息|Send|Send message)$/i.test(t);
+      return /^(Send|SendMessages|Send|Send message)$/i.test(t);
     });
     const overlapsSendBtn = (el) => {
       if (!el || !sendBtns.length) return false;
@@ -4316,8 +4316,8 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
     };
 
     const adapterStops = Array.isArray(adapter.stopButtonSelectors) ? adapter.stopButtonSelectors.filter(Boolean) : [];
-    const baseStopSelector = 'button[aria-label*="Stop" i], button[aria-label*="停止"], button[data-testid*="stop" i]';
-    const stopSelector = adapterStops.length ? adapterStops.join(', ') + ', ' + baseStopSelector : baseStopSelector;
+    const baseStopSelector = 'button[aria-label*="Stop" i], button[aria-label*="Stop"], button[data-testid*="stop" i]';
+    const stopSelector = adapterStops.length ? adapterStops.join(',') + ',' + baseStopSelector : baseStopSelector;
     let domGenerating = false;
     let stopEls = [];
     try { stopEls = document.querySelectorAll(stopSelector); } catch (_) { stopEls = document.querySelectorAll(baseStopSelector); }
@@ -4332,7 +4332,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
       for (const b of allBtns) {
         if (!isInteractiveBtn(b) || overlapsSendBtn(b)) continue;
         const txt = (b.innerText || b.getAttribute('aria-label') || b.getAttribute('title') || '').trim();
-        if (/^(停止|停止生成|Stop|Stop generating)$/i.test(txt)) {
+        if (/^(Stop|Stop|Stop|Stop generating)$/i.test(txt)) {
           domGenerating = true;
           break;
         }
@@ -4408,7 +4408,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
       }
     }
 
-    const busyRe = /Researching\s+\w+|Searching\s+for\b|正在搜索|正在联网搜索|正在检索|正在读取|正在解析|正在加载|正在生成|正在处理|努力思考中|努力工作中/gi;
+    const busyRe = /Researching\s+\w+|Searching\s+for\b|||||||||Thinking|/gi;
     const curBodyBusyCount = ((document.body && document.body.innerText) ? (document.body.innerText.match(busyRe) || []).length : 0);
     if (curBodyBusyCount > (job.baselineBodyBusyCount || 0)) {
       domGenerating = true;
@@ -4417,37 +4417,37 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
     const extraWords = Array.isArray(adapter.transientStatusWords)
       ? adapter.transientStatusWords.map((w) => String(w || '').trim()).filter(Boolean)
       : [];
-    const extraIdleRe = /^(?:空闲中|已连接|已阅读|消息|Idle|Connected|Hark|Muse)$/i;
+    const extraIdleRe = /^(?:|||Messages|Idle|Connected|Hark|Muse)$/i;
     let statusBusy = false;
     let progressText = '';
-    const isIdleOnlyStatus = (s) => /^(?:(?:Muse|Hark|空闲中|已连接|已阅读|消息|Idle|Connected)[….\s]*)+$/i.test((s || '').trim());
+    const isIdleOnlyStatus = (s) => /^(?:(?:Muse|Hark||||Messages|Idle|Connected)[....\s]*)+$/i.test((s || '').trim());
     const isTransientStatusText = (s) => {
       const t = (s || '').trim();
       if (!t) return false;
       if (extraWords.some((w) => t === w || t === ('Muse\n' + w) || t === ('Hark\n' + w))) {
         return true;
       }
-      return /^(?:(?:Muse|Hark)[ \t\r\n]+(?:正在[\u4e00-\u9fa5]{1,10}|[\u4e00-\u9fa5]{1,8}中|已连接|已阅读|消息|Thinking|Warming\s*up|Sending|Working|Searching|Researching|Replying|Retrieving|Loading|Idle|Connected)[….\s]*|(?:Muse|Hark)[ \t\r\n]*|(?:正在预热|预热中|空闲中|已连接|连接中|正在连接|仍在发送中|发送中|努力工作中|工作中|努力思考中|正在思考|思考中|正在搜索|正在搜索网页|正在联网搜索|搜索中|正在检索|检索中|正在回复|回复中|正在分析|分析中|正在查询|查询中|正在处理|处理中|正在生成|生成中|正在准备|准备中|加载中|待命中|已阅读|消息|Thinking|Warming\s*up|Sending|Working|Searching|Researching|Replying|Retrieving|Loading|Idle|Connected)[….\s]*)+$/i.test(t);
+      return /^(?:(?:Muse|Hark)[ \t\r\n]+(?:[\u4e00-\u9fa5]{1,10}|[\u4e00-\u9fa5]{1,8}|||Messages|Thinking|Warming\s*up|Sending|Working|Searching|Researching|Replying|Retrieving|Loading|Idle|Connected)[....\s]*|(?:Muse|Hark)[ \t\r\n]*|(?:||||||Send|Send|||Thinking||Thinking||Web||||||Replying||||||||||||||Messages|Thinking|Warming\s*up|Sending|Working|Searching|Researching|Replying|Retrieving|Loading|Idle|Connected)[....\s]*)+$/i.test(t);
     };
     const isTransientProgressOnly = (txt) => {
       const s = (txt || '').trim();
       if (!s) return false;
       if (isTransientStatusText(s)) return !isIdleOnlyStatus(s);
-      const lines = s.split(/\r?\n/).map((l) => l.trim().replace(/[。….\s]+$/g, '')).filter(Boolean);
+      const lines = s.split(/\r?\n/).map((l) => l.trim().replace(/[. ....\s]+$/g, '')).filter(Boolean);
       if (lines.length === 0 || lines.length > 3 || s.length > 100) return false;
       return lines.every((l) =>
         /^(?:Muse|Hark|ChatGPT|Claude|Gemini|DeepSeek)$/i.test(l)
-        || /^(?:正在|努力|准备|开始)[^\n。！？!?]{1,32}$/.test(l)
-        || /^[\u4e00-\u9fa5A-Za-z0-9 _\-]{1,18}中$/.test(l)
-        || /^(?:正在|努力|开始)?(?:搜索|联网搜索|检索|查询|思考|深度思考|分析|阅读|读取|读入|解析|打开|下载|提取|整合|合并|修订|完善|优化|确认|等待|接收|获取|拉取|同步|写入|保存|浏览|整理|生成|处理|准备|加载|连接|预热|调用|执行|工作|研究|检查|审阅|评审|核对|评估|起草|撰写|编写|规划|制定|综合|汇总|梳理|对比|查看|构思|草拟|校验|复核|总结)[^\n。！？!?]{0,30}$/.test(l)
-        || /^(?:已(?:搜索|阅读|读取|检索|解析|接收|获取|加载|打开|提取|合并|整合|浏览|思考|检查|审阅|核对)[^\n。！？!?]{0,24})$/.test(l)
+        || /^(?:|||)[^\n. ! ? !?]{1,32}$/.test(l)
+        || /^[\u4e00-\u9fa5A-Za-z0-9 _\-]{1,18}$/.test(l)
+        || /^(?:||)?(?:|||||||||||Open|||||||||||||Sync||Save|||||||||||||||Review|||||||||||||||||)[^\n. ! ? !?]{0,30}$/.test(l)
+        || /^(?:(?:||||||||Open||||||||)[^\n. ! ? !?]{0,24})$/.test(l)
         || /^(?:Searching|Researching|Thinking|Analyzing|Reading|Browsing|Generating|Loading|Fetching|Parsing|Opening|Merging|Synthesizing|Processing|Preparing|Running|Calling|Executing|Working|Warming\s*up|Sending|Retrieving|Checking|Reviewing|Drafting|Writing|Planning|Summarizing|Verifying|Evaluating)\b[^\n.!?]{0,70}$/i.test(l)
       );
     };
     const escRe = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const cleanChrome = (txt) => {
       let s = (txt || '')
-        .replace(/(\r?\n\s*(复制|Copy|Copy code|Regenerate|重新生成|重试|Retry|Share|分享|Edit|编辑|Like|Dislike)\s*)+$/gi, '')
+        .replace(/(\r?\n\s*(Copy|Copy|Copy code|Regenerate|Regenerate|Retry|Retry|Share||Edit|Edit|Like|Dislike)\s*)+$/gi, '')
         .trim();
       if (isTransientProgressOnly(s)) {
         statusBusy = true;
@@ -4458,18 +4458,18 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
         if (!isIdleOnlyStatus(s) && !extraIdleRe.test(s)) statusBusy = true;
         return '';
       }
-      const leadStatusRe = /^(?:(?:Muse|Hark)\s*\r?\n+|(?:正在预热|预热中|空闲中|仍在发送中|发送中|正在搜索网页|正在联网搜索|正在搜索|搜索中|正在思考|思考中|读取中|解析中|处理中|生成中|正在[^\r\n。！？!?]{1,28}[。….]?|已(?:搜索|阅读|读取|检索|解析)[^\r\n]{0,20}[。….]?|Thinking[.\s]*|Searching[.\s]*|Reading[.\s]*|Thought for \d+s?)\s*\r?\n+)+/i;
+      const leadStatusRe = /^(?:(?:Muse|Hark)\s*\r?\n+|(?:|||Send|Send|Web|||||Thinking|||||[^\r\n. ! ? !?]{1,28}[. ....]?|(?:||||)[^\r\n]{0,20}[. ....]?|Thinking[.\s]*|Searching[.\s]*|Reading[.\s]*|Thought for \d+s?)\s*\r?\n+)+/i;
       s = s.replace(leadStatusRe, '').trim();
-      const leadSpeakerRe = /^(?:(?:Gemini|ChatGPT|Claude|DeepSeek|Grok|Kimi)\s*(?:说|said|says)\s*[:：]?\s*\r?\n+|(?:Gemini|ChatGPT|Claude|DeepSeek|Grok|Kimi)\s*(?:说|said|says)\s*[:：]\s*)+/i;
+      const leadSpeakerRe = /^(?:(?:Gemini|ChatGPT|Claude|DeepSeek|Grok|Kimi)\s*(?:|said|says)\s*[:: ]?\s*\r?\n+|(?:Gemini|ChatGPT|Claude|DeepSeek|Grok|Kimi)\s*(?:|said|says)\s*[:: ]\s*)+/i;
       s = s.replace(leadSpeakerRe, '').trim();
-      if (/^(?:Gemini|ChatGPT|Claude|DeepSeek|Grok|Kimi)\s*(?:说|said|says)\s*[:：]?$/i.test(s)) {
+      if (/^(?:Gemini|ChatGPT|Claude|DeepSeek|Grok|Kimi)\s*(?:|said|says)\s*[:: ]?$/i.test(s)) {
         return '';
       }
-      const tailRe = /(?:(?:Muse|Hark)[ \t\r\n]+(?:正在[\u4e00-\u9fa5]{1,10}|[\u4e00-\u9fa5]{1,8}中|已连接|已阅读|消息|Thinking|Warming\s*up|Sending|Working|Searching|Researching|Replying|Retrieving|Loading|Idle|Connected)(?:[ \t\r\n]+消息)?)+$|(?:\r?\n|\s|^)(?:Muse|Hark|已连接|连接中|正在连接|正在预热|预热中|空闲中|仍在发送中|发送中|努力工作中|工作中|努力思考中|正在思考|思考中|正在搜索|正在搜索网页|搜索中|正在检索|检索中|正在回复|回复中|正在分析|分析中|正在查询|查询中|正在处理|处理中|正在生成|生成中|正在准备|准备中|加载中|待命中|消息|停止|发送|Sending|已阅读|给\s*Hark\s*发消息|附加文件|开始听写|添加附件|发送消息|留下心情|共享页面|更多选项|Go to Ideas|Customize your Feed|\d{1,2}:\d{2})$/i;
+      const tailRe = /(?:(?:Muse|Hark)[ \t\r\n]+(?:[\u4e00-\u9fa5]{1,10}|[\u4e00-\u9fa5]{1,8}|||Messages|Thinking|Warming\s*up|Sending|Working|Searching|Researching|Replying|Retrieving|Loading|Idle|Connected)(?:[ \t\r\n]+Messages)?)+$|(?:\r?\n|\s|^)(?:Muse|Hark|||||||Send|Send|||Thinking||Thinking||Web|||||Replying|||||||||||||Messages|Stop|Send|Sending||\s*Hark\s*Messages|||Attachment|SendMessages||||Go to Ideas|Customize your Feed|\d{1,2}:\d{2})$/i;
       for (let k = 0; k < 10; k++) {
         let next = s.replace(tailRe, '').trim();
         for (const ew of extraWords) {
-          const ewRe = new RegExp('(?:\\r?\\n|\\s|^)(?:(?:Muse|Hark)\\s+)?' + escRe(ew) + '$', 'i');
+          const ewRe = new RegExp('(?:\\r?\\n|\\s|^)(?:(?:Muse|Hark)\\s+)?' + escRe(ew) + '$','i');
           next = next.replace(ewRe, '').trim();
         }
         if (next === s) break;
@@ -4497,9 +4497,9 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
       const nt = normWs(s);
       if (nt.length >= 12 && promptNormWs.includes(nt)) return true;
       if (job.promptHead && s.includes(job.promptHead) && s.length <= promptNorm.length + 120) return true;
-      if (promptNorm.startsWith('[阶段要求]') && s.startsWith('[阶段要求]') && s.length <= promptNorm.length + 120) return true;
+      if (promptNorm.startsWith('[]') && s.startsWith('[]') && s.length <= promptNorm.length + 120) return true;
       if (job.promptNeedle && s === job.promptNeedle && s.length <= promptNorm.length + 12) return true;
-      if ((s.includes('不要复述上方方括号标题') || s.includes('不要重复上方协议标签') || s.includes('不要重复以上协议标签')) && (s.includes('[当前问题]') || s.includes('[用户问题]') || s.includes('[当前群聊发言]'))) return true;
+      if ((s.includes('') || s.includes('') || s.includes('')) && (s.includes('[]') || s.includes('[]') || s.includes('[Group chat]'))) return true;
       return false;
     };
 
@@ -4609,7 +4609,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
     const stripTailLite = (raw) => {
       let s = (raw || '').trim();
       for (let k = 0; k < 6; k++) {
-        const next = s.replace(/(?:\r?\n|\s|^)(?:\d{1,2}:\d{2}|Muse|Hark|已阅读|已发送|已连接|空闲中|复制|Copy)$/i, '').trim();
+        const next = s.replace(/(?:\r?\n|\s|^)(?:\d{1,2}:\d{2}|Muse|Hark||Send|||Copy|Copy)$/i, '').trim();
         if (next === s) break;
         s = next;
       }
@@ -4658,13 +4658,13 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
 
     const adapterAsst = Array.isArray(adapter.assistantMessageSelectors) ? adapter.assistantMessageSelectors.filter(Boolean) : [];
     const baseMsgSelector = '[data-message-author-role], [data-role], [data-testid="message-bubble"], [data-testid="message-text"], [data-testid*="assistant" i], [data-testid*="response" i], [data-testid*="turn" i], article, [class*="markdown" i], [class*="prose" i]';
-    const allNodesSelector = adapterAsst.length ? adapterAsst.join(', ') + ', ' + baseMsgSelector : baseMsgSelector;
+    const allNodesSelector = adapterAsst.length ? adapterAsst.join(',') + ',' + baseMsgSelector : baseMsgSelector;
     let rawNodeList = [];
     try { rawNodeList = Array.from(searchRoot.querySelectorAll(allNodesSelector)); } catch (_) { rawNodeList = Array.from(searchRoot.querySelectorAll(baseMsgSelector)); }
     const allNodes = rawNodeList.filter((el) => !isExcluded(el) && !isMessageWrapper(el) && isVisibleEl(el, 20, 12));
 
     const fullMain = extractCleanText(searchRoot, true);
-    const endMarker = '（请直接回答「当前问题」，不要复述上方方括号标题）';
+    const endMarker = '('', )';
     const markerIdx = fullMain.lastIndexOf(endMarker);
     const needleIdx = job.promptNeedle ? fullMain.lastIndexOf(job.promptNeedle) : -1;
     const curMarkerCount = fullMain ? (fullMain.split(endMarker).length - 1) : 0;
@@ -4720,7 +4720,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
 
     let userTurnBox = userAnchorEl;
     if (userTurnBox) {
-      const trivialSiblingRe = /^(?:\d{1,2}:\d{2}|👍|❤️|😂|🎉|复制|编辑|重试|Copy|Edit|Retry|已发送|已读)$/i;
+      const trivialSiblingRe = /^(?:\d{1,2}:\d{2}|👍|❤️|😂|🎉|Copy|Edit|Retry|Copy|Edit|Retry|Send|)$/i;
       let cur = userTurnBox.parentElement;
       while (cur && cur !== searchRoot && cur !== chatCol && cur !== document.body) {
         if (composerBar && cur.contains(composerBar)) break;
@@ -4829,7 +4829,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
 
       if (!candidateText && (confirmedNewTurn || hasNewUserTurn || allNodes.length > (job.baselineCount || 0))) {
         const baseAsstSelector = '[data-message-author-role="assistant"], [data-role="assistant"], [data-testid*="assistant" i]';
-        const assistantSelector = adapterAsst.length ? adapterAsst.join(', ') + ', ' + baseAsstSelector : baseAsstSelector;
+        const assistantSelector = adapterAsst.length ? adapterAsst.join(',') + ',' + baseAsstSelector : baseAsstSelector;
         let rawAsstNodes = [];
         try { rawAsstNodes = Array.from(searchRoot.querySelectorAll(assistantSelector)); } catch (_) { rawAsstNodes = Array.from(searchRoot.querySelectorAll(baseAsstSelector)); }
         const assistantNodes = rawAsstNodes.filter((el) => !isExcluded(el) && !isMessageWrapper(el) && isVisibleEl(el, 20, 12));
@@ -4926,8 +4926,8 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
       const trimmedLines = job.lastText.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
       const lastLine = trimmedLines.length ? trimmedLines[trimmedLines.length - 1] : '';
       const looksIncomplete =
-        (job.lastText.length < 24 && !/[。！？.!?]$/.test(job.lastText))
-        || /(?:[:：\-—*•]|^(?:#{1,6}\s+|\d+[.、]\s*)[^\n。！？.!?]{1,28})$/.test(lastLine);
+        (job.lastText.length < 24 && !/[. ! ? .!?]$/.test(job.lastText))
+        || /(?:[:: \-—*•]|^(?:#{1,6}\s+|\d+[., ]\s*)[^\n. ! ? .!?]{1,28})$/.test(lastLine);
       const neededStableMs = isAsyncAgent
         ? (looksIncomplete ? 9000 : (job.lastText.length < 40 ? 6000 : 4500))
         : (looksIncomplete ? 3600 : (job.lastText.length < 24 ? 1800 : 1400));
@@ -4973,7 +4973,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
               const r = img.getBoundingClientRect();
               if (r.width < 64 && r.height < 64) continue;
               const alt = (img.getAttribute('alt') || '').trim();
-              if (/avatar|头像|logo|icon/i.test(alt)) continue;
+              if (/avatar||logo|icon/i.test(alt)) continue;
               let src = (img.currentSrc || img.src || '').trim();
               if (!src) continue;
               if (src.startsWith('blob:') && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
@@ -5045,21 +5045,21 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
     if (!isGenerating && fatalChatNet && (now - (fatalChatNet.updatedAt || fatalChatNet.startedAt)) >= 2500) {
       cleanupJob();
       const msg = (fatalChatNet.status === 401 || fatalChatNet.status === 403)
-        ? ('目标站点鉴权失效（HTTP ' + fatalChatNet.status + '），请前往该账号页面重新登录')
+        ? ('Auth(HTTP ' + fatalChatNet.status + '), AccountSign In')
         : fatalChatNet.status === 429
-          ? '触发目标站点限流（HTTP 429），请稍后点击重试'
-          : ('目标接口报错（HTTP ' + fatalChatNet.status + (fatalChatNet.errorSnippet ? '：' + fatalChatNet.errorSnippet : '') + '）');
+          ? 'Rate limited(HTTP 429), Retry'
+          : ('(HTTP ' + fatalChatNet.status + (fatalChatNet.errorSnippet ? ':' + fatalChatNet.errorSnippet : '') + ')');
       return JSON.stringify({ state: 'error', text: '', error: msg });
     }
 
-    const stuckStillSending = Boolean(progressText && progressText.includes('仍在发送中') && elapsedMs >= 15000);
+    const stuckStillSending = Boolean(progressText && progressText.includes('Send') && elapsedMs >= 15000);
     if (stuckStillSending) {
       cleanupJob();
       return JSON.stringify({ state: 'stalled_retry', text: '' });
     }
 
     const bodyHead = ((document.body && document.body.innerText) || '').slice(0, 900);
-    const isWarmingUp = /(?:正在预热|预热中|正在连接|连接中|重连中|正在启动|初始化中|Warming up|Connecting|Reconnecting|Starting)/i.test(bodyHead);
+    const isWarmingUp = /(?:|||||||Warming up|Connecting|Reconnecting|Starting)/i.test(bodyHead);
     const detectDisabledSendBtn = () => {
       if (!activeComposer) return false;
       const scopes = [];
@@ -5075,7 +5075,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
         if (!b || !b.isConnected) return false;
         if (!b.disabled && b.getAttribute('aria-disabled') !== 'true') return false;
         const label = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('data-testid') || '') + ' ' + (b.innerText || '')).trim().toLowerCase();
-        if (/stop|停止|attach|upload|voice|mic|record|menu|上传|附件|附加|语音|录音|听写|dictat|模型/.test(label)) return false;
+        if (/stop|Stop|attach|upload|voice|mic|record|menu||Attachment|||||dictat|Model/.test(label)) return false;
         return true;
       };
       const adapterSendSels = Array.isArray(adapter.sendButtonSelectors) ? adapter.sendButtonSelectors : [];
@@ -5093,7 +5093,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
         for (const b of scope.querySelectorAll('button, [role="button"]')) {
           if (!isDisabledMatched(b)) continue;
           const label = ((b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.getAttribute('data-testid') || '') + ' ' + (b.innerText || '')).trim().toLowerCase();
-          if (b.getAttribute('type') === 'submit' || /send|submit|发送|提交|提问/.test(label)) return true;
+          if (b.getAttribute('type') === 'submit' || /send|submit|Send||/.test(label)) return true;
         }
       }
       return false;
@@ -5102,8 +5102,8 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
 
     if (isAsyncAgent && !job.lastText && !progressText && sentIntoDom && elapsedMs >= 7000) {
       progressText = okPost
-        ? ('服务端已接收（HTTP ' + okPost.status + '），等待异步回复…')
-        : '消息已发出，等待服务端响应…';
+        ? ('(HTTP ' + okPost.status + '), ...')
+        : 'Messages, ...';
     }
 
     const timedOut = stillUnsent
@@ -5115,12 +5115,12 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
       cleanupJob();
       const waitedSec = Math.round(elapsedMs / 1000);
       const msg = stillUnsent
-        ? '消息已填入但未能自动触发发送，请前往该账号页面检查输入框'
+        ? 'MessagesAutoSend, Account'
         : okPost
-          ? ('服务端已接收消息（HTTP ' + okPost.status + '，已等待 ' + waitedSec + ' 秒），但未返回回复（可能服务端静默跳过或长连接中断），可前往查看或手动重试')
+          ? ('Messages(HTTP ' + okPost.status + ',  ' + waitedSec + ' ), Back(), ViewRetry')
           : (!sentIntoDom && !relevantNet.some((e) => e.method === 'POST'))
-            ? '未检测到发送请求发出，请检查该账号登录或网络状态后重试'
-            : ('发送后未检测到新回复（已等待 ' + waitedSec + ' 秒），可前往查看或手动重试');
+            ? 'Send, Account Sign-InStatusRetry'
+            : ('Send( ' + waitedSec + ' ), ViewRetry');
       return JSON.stringify({ state: 'error', text: '', error: msg });
     }
 
@@ -5153,13 +5153,13 @@ pub(super) fn build_webview_interaction_js(
       return r.width >= 16 && r.height >= 12;
     };
     if (kind === 'webview_input') {
-      const secretRe = /密码|口令|sudo|password|passphrase|验证码|otp|2fa|pin|token|密匙|密钥/i;
+      const secretRe = /Password||sudo|password|passphrase||otp|2fa|pin|token||/i;
       const inputs = Array.from(document.querySelectorAll('input')).filter((inp) => {
         if (inp.disabled || inp.readOnly || !isVisibleEl(inp)) return false;
         if (inp.closest && inp.closest('nav, aside, header')) return false;
         const t = (inp.type || 'text').toLowerCase();
         if (t === 'password') return true;
-        if (!['text', 'number', 'tel'].includes(t)) return false;
+        if (!['text','number','tel'].includes(t)) return false;
         const ph = (inp.getAttribute('placeholder') || inp.getAttribute('aria-label') || inp.getAttribute('name') || '');
         const box = (inp.closest('[role="dialog"], form, [class*="modal" i], [class*="dialog" i], [class*="prompt" i]') || inp.parentElement);
         return secretRe.test(ph) || secretRe.test((box && box.innerText) || '');
@@ -5175,7 +5175,7 @@ pub(super) fn build_webview_interaction_js(
       const btns = container ? Array.from(container.querySelectorAll('button, [role="button"], input[type="submit"]')).filter(isVisibleEl) : [];
       const submitBtn = btns.find((b) => {
         const lbl = ((b.innerText || b.value || b.getAttribute('aria-label') || '') + '').trim();
-        return /^(确定|确认|提交|继续|验证|完成|发送|Allow|Submit|Confirm|Continue|OK|Verify|Enter)$/i.test(lbl) || b.type === 'submit';
+        return /^(|||Continue||Done|Send|Allow|Submit|Confirm|Continue|OK|Verify|Enter)$/i.test(lbl) || b.type === 'submit';
       }) || btns[btns.length - 1];
       if (submitBtn) {
         submitBtn.click();
@@ -5188,9 +5188,9 @@ pub(super) fn build_webview_interaction_js(
       return JSON.stringify({ ok: true });
     }
     const wantLabel = decision.startsWith('click:') ? decision.slice(6).trim() : decision;
-    const isDeny = /deny|reject|cancel|拒绝|取消/i.test(wantLabel);
-    const allowRe = /^(允许|始终允许|本次允许|批准|确认授权|同意|继续|确认|allow|allow once|always allow|approve|authorize|confirm|continue)$/i;
-    const denyRe = /^(拒绝|取消|不同意|deny|reject|cancel|decline)$/i;
+    const isDeny = /deny|reject|cancel|Deny|Cancel/i.test(wantLabel);
+    const allowRe = /^(Allow|Always allow|Allow||||Continue||allow|allow once|always allow|approve|authorize|confirm|continue)$/i;
+    const denyRe = /^(Deny|Cancel||deny|reject|cancel|decline)$/i;
     const containers = document.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog, [class*="permission" i], [class*="approval" i], [class*="authorize" i], [class*="consent" i]');
     const candidates = [];
     for (const box of containers) {
@@ -5227,7 +5227,7 @@ pub(super) fn build_group_sync_latest_js(
     const adapter = __ADAPTER__;
     const rawUserContent = __QUERY__;
     const matchOriginal = __MATCH_ORIGINAL__;
-    const endMarker = '（请直接回答「当前问题」，不要复述上方方括号标题）';
+    const endMarker = '('', )';
 
     const isVisibleEl = (el, minW = 16, minH = 12) => {
       if (!el || !el.isConnected) return false;
@@ -5403,46 +5403,46 @@ pub(super) fn build_group_sync_latest_js(
     const extraWords = Array.isArray(adapter.transientStatusWords)
       ? adapter.transientStatusWords.map((w) => String(w || '').trim()).filter(Boolean)
       : [];
-    const isIdleOnlyStatus = (s) => /^(?:(?:Muse|Hark|空闲中|已连接|已阅读|消息|Idle|Connected)[….\s]*)+$/i.test((s || '').trim());
+    const isIdleOnlyStatus = (s) => /^(?:(?:Muse|Hark||||Messages|Idle|Connected)[....\s]*)+$/i.test((s || '').trim());
     const isTransientStatusText = (s) => {
       const t = (s || '').trim();
       if (!t) return false;
       if (extraWords.some((w) => t === w || t === ('Muse\n' + w) || t === ('Hark\n' + w))) {
         return true;
       }
-      return /^(?:(?:Muse|Hark)[ \t\r\n]+(?:正在[\u4e00-\u9fa5]{1,10}|[\u4e00-\u9fa5]{1,8}中|已连接|已阅读|消息|Thinking|Warming\s*up|Sending|Working|Searching|Researching|Replying|Retrieving|Loading|Idle|Connected)[….\s]*|(?:Muse|Hark)[ \t\r\n]*|(?:正在预热|预热中|空闲中|已连接|连接中|正在连接|仍在发送中|发送中|努力工作中|工作中|努力思考中|正在思考|思考中|正在搜索|正在搜索网页|正在联网搜索|搜索中|正在检索|检索中|正在回复|回复中|正在分析|分析中|正在查询|查询中|正在处理|处理中|正在生成|生成中|正在准备|准备中|加载中|待命中|已阅读|消息|Thinking|Warming\s*up|Sending|Working|Searching|Researching|Replying|Retrieving|Loading|Idle|Connected)[….\s]*)+$/i.test(t);
+      return /^(?:(?:Muse|Hark)[ \t\r\n]+(?:[\u4e00-\u9fa5]{1,10}|[\u4e00-\u9fa5]{1,8}|||Messages|Thinking|Warming\s*up|Sending|Working|Searching|Researching|Replying|Retrieving|Loading|Idle|Connected)[....\s]*|(?:Muse|Hark)[ \t\r\n]*|(?:||||||Send|Send|||Thinking||Thinking||Web||||||Replying||||||||||||||Messages|Thinking|Warming\s*up|Sending|Working|Searching|Researching|Replying|Retrieving|Loading|Idle|Connected)[....\s]*)+$/i.test(t);
     };
     const isTransientProgressOnly = (txt) => {
       const s = (txt || '').trim();
       if (!s) return false;
       if (isTransientStatusText(s)) return !isIdleOnlyStatus(s);
-      const lines = s.split(/\r?\n/).map((l) => l.trim().replace(/[。….\s]+$/g, '')).filter(Boolean);
+      const lines = s.split(/\r?\n/).map((l) => l.trim().replace(/[. ....\s]+$/g, '')).filter(Boolean);
       if (lines.length === 0 || lines.length > 3 || s.length > 100) return false;
       return lines.every((l) =>
         /^(?:Muse|Hark|ChatGPT|Claude|Gemini|DeepSeek)$/i.test(l)
-        || /^(?:正在|努力|准备|开始)[^\n。！？!?]{1,32}$/.test(l)
-        || /^[\u4e00-\u9fa5A-Za-z0-9 _\-]{1,18}中$/.test(l)
-        || /^(?:正在|努力|开始)?(?:搜索|联网搜索|检索|查询|思考|深度思考|分析|阅读|读取|读入|解析|打开|下载|提取|整合|合并|修订|完善|优化|确认|等待|接收|获取|拉取|同步|写入|保存|浏览|整理|生成|处理|准备|加载|连接|预热|调用|执行|工作|研究|检查|审阅|评审|核对|评估|起草|撰写|编写|规划|制定|综合|汇总|梳理|对比|查看|构思|草拟|校验|复核|总结)[^\n。！？!?]{0,30}$/.test(l)
-        || /^(?:已(?:搜索|阅读|读取|检索|解析|接收|获取|加载|打开|提取|合并|整合|浏览|思考|检查|审阅|核对)[^\n。！？!?]{0,24})$/.test(l)
+        || /^(?:|||)[^\n. ! ? !?]{1,32}$/.test(l)
+        || /^[\u4e00-\u9fa5A-Za-z0-9 _\-]{1,18}$/.test(l)
+        || /^(?:||)?(?:|||||||||||Open|||||||||||||Sync||Save|||||||||||||||Review|||||||||||||||||)[^\n. ! ? !?]{0,30}$/.test(l)
+        || /^(?:(?:||||||||Open||||||||)[^\n. ! ? !?]{0,24})$/.test(l)
         || /^(?:Searching|Researching|Thinking|Analyzing|Reading|Browsing|Generating|Loading|Fetching|Parsing|Opening|Merging|Synthesizing|Processing|Preparing|Running|Calling|Executing|Working|Warming\s*up|Sending|Retrieving|Checking|Reviewing|Drafting|Writing|Planning|Summarizing|Verifying|Evaluating)\b[^\n.!?]{0,70}$/i.test(l)
       );
     };
     const escRe = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const cleanChrome = (txt) => {
       let s = (txt || '')
-        .replace(/(\r?\n\s*(复制|Copy|Copy code|Regenerate|重新生成|重试|Retry|Share|分享|Edit|编辑|Like|Dislike)\s*)+$/gi, '')
+        .replace(/(\r?\n\s*(Copy|Copy|Copy code|Regenerate|Regenerate|Retry|Retry|Share||Edit|Edit|Like|Dislike)\s*)+$/gi, '')
         .trim();
       if (isTransientProgressOnly(s) || isTransientStatusText(s)) return '';
-      const leadStatusRe = /^(?:(?:Muse|Hark)\s*\r?\n+|(?:正在预热|预热中|空闲中|仍在发送中|发送中|正在搜索网页|正在联网搜索|正在搜索|搜索中|正在思考|思考中|读取中|解析中|处理中|生成中|正在[^\r\n。！？!?]{1,28}[。….]?|已(?:搜索|阅读|读取|检索|解析)[^\r\n]{0,20}[。….]?|Thinking[.\s]*|Searching[.\s]*|Reading[.\s]*|Thought for \d+s?)\s*\r?\n+)+/i;
+      const leadStatusRe = /^(?:(?:Muse|Hark)\s*\r?\n+|(?:|||Send|Send|Web|||||Thinking|||||[^\r\n. ! ? !?]{1,28}[. ....]?|(?:||||)[^\r\n]{0,20}[. ....]?|Thinking[.\s]*|Searching[.\s]*|Reading[.\s]*|Thought for \d+s?)\s*\r?\n+)+/i;
       s = s.replace(leadStatusRe, '').trim();
-      const leadSpeakerRe = /^(?:(?:Gemini|ChatGPT|Claude|DeepSeek|Grok|Kimi)\s*(?:说|said|says)\s*[:：]?\s*\r?\n+|(?:Gemini|ChatGPT|Claude|DeepSeek|Grok|Kimi)\s*(?:说|said|says)\s*[:：]\s*)+/i;
+      const leadSpeakerRe = /^(?:(?:Gemini|ChatGPT|Claude|DeepSeek|Grok|Kimi)\s*(?:|said|says)\s*[:: ]?\s*\r?\n+|(?:Gemini|ChatGPT|Claude|DeepSeek|Grok|Kimi)\s*(?:|said|says)\s*[:: ]\s*)+/i;
       s = s.replace(leadSpeakerRe, '').trim();
-      if (/^(?:Gemini|ChatGPT|Claude|DeepSeek|Grok|Kimi)\s*(?:说|said|says)\s*[:：]?$/i.test(s)) return '';
-      const tailRe = /(?:(?:Muse|Hark)[ \t\r\n]+(?:正在[\u4e00-\u9fa5]{1,10}|[\u4e00-\u9fa5]{1,8}中|已连接|已阅读|消息|Thinking|Warming\s*up|Sending|Working|Searching|Researching|Replying|Retrieving|Loading|Idle|Connected)(?:[ \t\r\n]+消息)?)+$|(?:\r?\n|\s|^)(?:Muse|Hark|已连接|连接中|正在连接|正在预热|预热中|空闲中|仍在发送中|发送中|努力工作中|工作中|努力思考中|正在思考|思考中|正在搜索|正在搜索网页|搜索中|正在检索|检索中|正在回复|回复中|正在分析|分析中|正在查询|查询中|正在处理|处理中|正在生成|生成中|正在准备|准备中|加载中|待命中|消息|停止|发送|Sending|已阅读|给\s*Hark\s*发消息|附加文件|开始听写|添加附件|发送消息|留下心情|共享页面|更多选项|Go to Ideas|Customize your Feed|\d{1,2}:\d{2})$/i;
+      if (/^(?:Gemini|ChatGPT|Claude|DeepSeek|Grok|Kimi)\s*(?:|said|says)\s*[:: ]?$/i.test(s)) return '';
+      const tailRe = /(?:(?:Muse|Hark)[ \t\r\n]+(?:[\u4e00-\u9fa5]{1,10}|[\u4e00-\u9fa5]{1,8}|||Messages|Thinking|Warming\s*up|Sending|Working|Searching|Researching|Replying|Retrieving|Loading|Idle|Connected)(?:[ \t\r\n]+Messages)?)+$|(?:\r?\n|\s|^)(?:Muse|Hark|||||||Send|Send|||Thinking||Thinking||Web|||||Replying|||||||||||||Messages|Stop|Send|Sending||\s*Hark\s*Messages|||Attachment|SendMessages||||Go to Ideas|Customize your Feed|\d{1,2}:\d{2})$/i;
       for (let k = 0; k < 10; k++) {
         let next = s.replace(tailRe, '').trim();
         for (const ew of extraWords) {
-          const ewRe = new RegExp('(?:\\r?\\n|\\s|^)(?:(?:Muse|Hark)\\s+)?' + escRe(ew) + '$', 'i');
+          const ewRe = new RegExp('(?:\\r?\\n|\\s|^)(?:(?:Muse|Hark)\\s+)?' + escRe(ew) + '$','i');
           next = next.replace(ewRe, '').trim();
         }
         if (next === s) break;
@@ -5466,14 +5466,14 @@ pub(super) fn build_group_sync_latest_js(
       if (rawQ && s === rawQ) return true;
       const ns = normWs(s);
       if (rawQNorm && ns.length >= 12 && rawQNorm.includes(ns)) return true;
-      if ((s.includes('不要复述上方方括号标题') || s.includes('不要重复上方协议标签') || s.includes('不要重复以上协议标签')) && (s.includes('[当前问题]') || s.includes('[用户问题]') || s.includes('[当前群聊发言]'))) return true;
-      if (s.startsWith('[阶段要求]') && s.includes(endMarker)) return true;
+      if ((s.includes('') || s.includes('') || s.includes('')) && (s.includes('[]') || s.includes('[]') || s.includes('[Group chat]'))) return true;
+      if (s.startsWith('[]') && s.includes(endMarker)) return true;
       return false;
     };
 
     const adapterAsst = Array.isArray(adapter.assistantMessageSelectors) ? adapter.assistantMessageSelectors.filter(Boolean) : [];
     const baseMsgSelector = '[data-message-author-role], [data-role], [data-testid="message-bubble"], [data-testid="message-text"], [data-testid*="assistant" i], [data-testid*="response" i], [data-testid*="turn" i], article, [class*="markdown" i], [class*="prose" i]';
-    const allNodesSelector = adapterAsst.length ? adapterAsst.join(', ') + ', ' + baseMsgSelector : baseMsgSelector;
+    const allNodesSelector = adapterAsst.length ? adapterAsst.join(',') + ',' + baseMsgSelector : baseMsgSelector;
     let rawNodeList = [];
     try { rawNodeList = Array.from(searchRoot.querySelectorAll(allNodesSelector)); } catch (_) { rawNodeList = Array.from(searchRoot.querySelectorAll(baseMsgSelector)); }
     const allNodes = rawNodeList.filter((el) => !isExcluded(el) && !isMessageWrapper(el) && isVisibleEl(el, 20, 12));
@@ -5484,23 +5484,23 @@ pub(super) fn build_group_sync_latest_js(
       const matches = users.filter((el) => rawQNorm && normWs(getNodeText(el)) === rawQNorm
         && !users.some((nested) => nested !== el && el.contains(nested) && normWs(getNodeText(nested)) === rawQNorm));
       if (matches.length !== 1) {
-        return JSON.stringify({ ok: false, error: '未能确认原请求，请前往原会话查看' });
+        return JSON.stringify({ ok: false, error: ', Session' });
       }
       const anchor = matches[0];
       const nextUser = users.find((el) => !anchor.contains(el) && !el.contains(anchor)
         && (anchor.compareDocumentPosition(el) & 4));
-      const stopSelectors = (adapter.stopButtonSelectors || []).filter(Boolean).join(', ');
+      const stopSelectors = (adapter.stopButtonSelectors || []).filter(Boolean).join(',');
       if (!nextUser && stopSelectors && Array.from(chatCol.querySelectorAll(stopSelectors)).some((el) => isVisibleEl(el, 16, 16))) {
-        return JSON.stringify({ ok: false, error: '原请求仍在生成，请稍后再同步' });
+        return JSON.stringify({ ok: false, error: ', Sync' });
       }
-      const assistantSelector = [...adapterAsst, '[data-message-author-role="assistant"]', '[data-role="assistant"]'].join(', ');
+      const assistantSelector = [...adapterAsst, '[data-message-author-role="assistant"]','[data-role="assistant"]'].join(',');
       const replies = Array.from(searchRoot.querySelectorAll(assistantSelector)).filter((el) =>
         !isExcluded(el) && isVisibleEl(el, 20, 12) && !el.contains(anchor) && !el.closest(userSelector)
         && !el.querySelector(userSelector) && (anchor.compareDocumentPosition(el) & 4)
         && (!nextUser || (!el.contains(nextUser) && (el.compareDocumentPosition(nextUser) & 4))));
       const text = replies.filter((el) => !replies.some((other) => el !== other && other.contains(el)))
         .map((el) => cleanChrome(getNodeText(el))).filter(Boolean).join('\n\n');
-      return JSON.stringify({ ok: Boolean(text), text, error: text ? '' : '原请求暂未返回可同步的回复' });
+      return JSON.stringify({ ok: Boolean(text), text, error: text ? '' : 'BackSync' });
     }
 
     let userAnchorEl = null;
@@ -5530,7 +5530,7 @@ pub(super) fn build_group_sync_latest_js(
     if (!userAnchorEl) {
       for (let i = allNodes.length - 1; i >= 0; i--) {
         const rawT = getNodeText(allNodes[i]);
-        if (rawT && (rawT.includes(endMarker) || rawT.includes('[当前问题]') || rawT.includes('[阶段要求]'))) {
+        if (rawT && (rawT.includes(endMarker) || rawT.includes('[]') || rawT.includes('[]'))) {
           userAnchorEl = allNodes[i];
           break;
         }
@@ -5543,7 +5543,7 @@ pub(super) fn build_group_sync_latest_js(
             const p = tNode.parentElement;
             if (!p || isExcluded(p)) continue;
             const v = (tNode.nodeValue || '').trim();
-            if (v && (v.includes(endMarker) || v.includes('[当前问题]') || v.includes('[阶段要求]'))) {
+            if (v && (v.includes(endMarker) || v.includes('[]') || v.includes('[]'))) {
               userAnchorEl = p;
             }
           }
@@ -5553,7 +5553,7 @@ pub(super) fn build_group_sync_latest_js(
 
     let userTurnBox = userAnchorEl;
     if (userTurnBox) {
-      const trivialSiblingRe = /^(?:\d{1,2}:\d{2}|👍|❤️|😂|🎉|复制|编辑|重试|Copy|Edit|Retry|已发送|已读)$/i;
+      const trivialSiblingRe = /^(?:\d{1,2}:\d{2}|👍|❤️|😂|🎉|Copy|Edit|Retry|Copy|Edit|Retry|Send|)$/i;
       let cur = userTurnBox.parentElement;
       while (cur && cur !== searchRoot && cur !== chatCol && cur !== document.body) {
         if (composerBar && cur.contains(composerBar)) break;
@@ -5629,7 +5629,7 @@ pub(super) fn build_group_sync_latest_js(
 
     if (!text) {
       const baseAsstSelector = '[data-message-author-role="assistant"], [data-role="assistant"], [data-testid*="assistant" i]';
-      const assistantSelector = adapterAsst.length ? adapterAsst.join(', ') + ', ' + baseAsstSelector : baseAsstSelector;
+      const assistantSelector = adapterAsst.length ? adapterAsst.join(',') + ',' + baseAsstSelector : baseAsstSelector;
       let rawAsstNodes = [];
       try { rawAsstNodes = Array.from(searchRoot.querySelectorAll(assistantSelector)); } catch (_) { rawAsstNodes = Array.from(searchRoot.querySelectorAll(baseAsstSelector)); }
       const assistantNodes = rawAsstNodes.filter((el) => !isExcluded(el) && !isMessageWrapper(el) && isVisibleEl(el, 20, 12));
@@ -5653,7 +5653,7 @@ pub(super) fn build_group_sync_latest_js(
         if (userTurnBox && isBeforeUserAnchor(el)) continue;
         if (el.getAttribute('data-message-author-role') === 'user' || el.getAttribute('data-role') === 'user') continue;
         const rawT = getNodeText(el);
-        if (!rawT || rawT.includes('[阶段要求]') || rawT.includes(endMarker) || (qNeedle && rawT.includes(qNeedle))) continue;
+        if (!rawT || rawT.includes('[]') || rawT.includes(endMarker) || (qNeedle && rawT.includes(qNeedle))) continue;
         const t = cleanChrome(rawT);
         if (!t || isPromptOverlap(t)) continue;
         text = t;
@@ -5664,7 +5664,7 @@ pub(super) fn build_group_sync_latest_js(
     return JSON.stringify({
       ok: Boolean(text),
       text: text || '',
-      error: text ? '' : '未在当前页面检测到可同步的助手回复',
+      error: text ? '' : 'SyncAssistant',
     });
   } catch (err) {
     return JSON.stringify({ ok: false, text: '', error: String(err) });

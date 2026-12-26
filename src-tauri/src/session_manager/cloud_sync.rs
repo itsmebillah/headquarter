@@ -58,7 +58,7 @@ impl SessionManager {
     ) = {
       let locked = self.inner.lock().await;
       if !locked.conflicts.is_empty() {
-        return Err("存在 UUID 归属冲突，请先处理冲突后再Export".to_string());
+        return Err(" UUID , Export".to_string());
       }
       let all_accounts = locked
         .store
@@ -416,7 +416,7 @@ impl SessionManager {
     {
       let mut locked = self.inner.lock().await;
       if !locked.conflicts.is_empty() {
-        return Err("存在 UUID 归属冲突，请先处理冲突后再导入".to_string());
+        return Err(" UUID , ".to_string());
       }
       let previous = locked.store.clone();
 
@@ -1104,7 +1104,7 @@ impl SessionManager {
             m.stage_label = None;
             if m.content.trim().is_empty() {
               m.status = GroupReplyStatus::Error;
-              m.error.get_or_insert_with(|| "Sync时上轮回复未Done".to_string());
+              m.error.get_or_insert_with(|| "SyncDone".to_string());
             } else {
               m.status = GroupReplyStatus::Done;
             }
@@ -1516,22 +1516,22 @@ impl SessionManager {
       }
       locked.persist_metadata()?;
       let mut notice = format!(
-        "SyncDone：新增 {} 个Account，Update {} 个Account，写入 {} 个Account Sign-In态",
+        "SyncDone:  {} Account, Update {} Account,  {} Account Sign-In",
         added_accounts, updated_accounts, imported_cookie_accounts
       );
       if restored_app_config {
-        notice.push_str("，已恢复全量Configure（Brain / MCP / 网关 / 偏好）");
+        notice.push_str(", Configure(Brain / MCP /  / )");
       }
       if merged_proxy_pools > 0 {
-        notice.push_str(&format!("，合并 {} 个Proxies", merged_proxy_pools));
+        notice.push_str(&format!(",  {} Proxies", merged_proxy_pools));
       }
       if let Some(error) = proxy_sync_error {
-        notice.push_str(&format!("，ProxiesFailed to start（{error}）"));
+        notice.push_str(&format!(", ProxiesFailed to start({error})"));
       }
       if skipped_cookie_accounts > 0 {
-        let reason = first_cookie_err.unwrap_or_else(|| "未知错误".to_string());
+        let reason = first_cookie_err.unwrap_or_else(|| "".to_string());
         notice.push_str(&format!(
-          "，{} 个Account Sign-In态写入Failed（{}）",
+          ", {} Account Sign-InFailed({})",
           skipped_cookie_accounts, reason
         ));
       }
@@ -1641,7 +1641,7 @@ impl SessionManager {
     let account_count = payload.accounts.len();
     let bundle_json = crate::sync_bundle::encrypt_sync_bundle(&payload, &passphrase)?;
     if bundle_json.len() > crate::sync_bundle::MAX_SYNC_BODY_BYTES {
-      return Err("加密备份超过 128 MB 导入上Limit，请分批Select accountsExport".to_string());
+      return Err(" 128 MB Limit, Select accountsExport".to_string());
     }
     let filename = format!("account-manager-sync-{}.maam", now_ms() / 1000);
 
@@ -1708,7 +1708,7 @@ impl SessionManager {
   ) -> Result<crate::sync_bundle::LanSyncShareInfo, String> {
     #[cfg(target_os = "android")]
     if !crate::platform::mobile::ensure_local_network_permission(app).await? {
-      return Err("未授予本地网络权Limit，请在系统Settings中允许Headquarter访问本地网络后Retry".to_string());
+      return Err("Limit, SettingsAllowHeadquarterRetry".to_string());
     }
     let _ = self.stop_lan_sync_share(app).await;
 
@@ -1795,7 +1795,7 @@ impl SessionManager {
       mode: "relay".to_string(),
       relay_url: Some(base_url),
       address: format!("{host} / {}", &prepared.channel_id[..8]),
-      passphrase: "每次随机 256-bit 密钥（仅含于二维码）".to_string(),
+      passphrase: " 256-bit ()".to_string(),
       sync_uri: prepared.sync_uri,
       qr_svg: prepared.qr_svg,
       expires_at_ms: prepared.expires_at_ms,
@@ -1838,7 +1838,7 @@ impl SessionManager {
     let (ip, port, pass) = crate::sync_bundle::parse_lan_target(&address, &passphrase)?;
     #[cfg(target_os = "android")]
     if !crate::platform::mobile::ensure_local_network_permission(app).await? {
-      return Err("未授予本地网络权Limit，请在系统Settings中允许Headquarter访问本地网络后Retry".to_string());
+      return Err("Limit, SettingsAllowHeadquarterRetry".to_string());
     }
     let encrypted = crate::sync_bundle::fetch_lan_sync_bundle(ip, port, &pass).await?;
     let payload = crate::sync_bundle::decrypt_sync_bundle(&encrypted, &pass)?;
@@ -1859,7 +1859,7 @@ impl SessionManager {
     #[cfg(not(mobile))]
     {
       let _ = app;
-      Err("桌面端请使用Encrypted backup或输入局域网Sync地址".to_string())
+      Err("Encrypted backupSync".to_string())
     }
   }
 
@@ -1931,7 +1931,7 @@ impl SessionManager {
         res.resolved_gist_id.as_deref(),
         None,
         None,
-        Some("云端连接Test通过"),
+        Some("Test"),
       )
       .await;
     Ok(res)
@@ -1981,7 +1981,7 @@ impl SessionManager {
         resolved_gist_id.as_deref(),
         Some(&passphrase),
         Some(exported_at),
-        Some("已手动加密上传至云端"),
+        Some(""),
       )
       .await;
     Ok(crate::sync_bundle::CloudSyncPushResult {
@@ -2015,7 +2015,7 @@ impl SessionManager {
         None,
         Some(&passphrase),
         Some(exported_at),
-        Some("已Pull & merge"),
+        Some("Pull & merge"),
       )
       .await;
     self
@@ -2104,9 +2104,9 @@ impl SessionManager {
         locked.remote_hosts.clear();
       }
       next.last_sync_status = if auto_sync_enabled {
-        format!("已开启AutoSync（每 {interval} 分钟 / Sign In变更即时触发）")
+        format!("AutoSync( {interval}  / Sign In)")
       } else {
-        "AutoSync已Close".to_string()
+        "AutoSyncClose".to_string()
       };
       locked.store.settings.webdav = next.clone();
       if let Err(err) = locked.persist_metadata() {
@@ -2211,7 +2211,7 @@ impl SessionManager {
         .await
       {
         Ok(res) => return Ok(res.snapshot),
-        Err(err) if err.contains("404") || err.contains("尚无") => return Ok(snap),
+        Err(err) if err.contains("404") || err.contains("") => return Ok(snap),
         Err(err) => return Err(err),
       }
     }
@@ -2247,7 +2247,7 @@ impl SessionManager {
       sync_realtime_enabled: false,
     };
     let _ = self
-      .persist_cloud_sync_config(app, &cfg, None, None, None, Some("WebDAV 连接Test通过"))
+      .persist_cloud_sync_config(app, &cfg, None, None, None, Some("WebDAV Test"))
       .await;
     Ok(res)
   }
@@ -2478,18 +2478,18 @@ impl SessionManager {
     if crate::sync_bundle::validate_cloud_sync_request_config(&req_cfg, true).is_err() {
       return;
     }
-    let prefix = if is_startup { "启动" } else { "恢复" };
+    let prefix = if is_startup { "" } else { "" };
     let _guard = self.webdav_sync_lock.lock().await;
     let encrypted = match crate::sync_bundle::download_cloud_sync_bundle(app, &req_cfg).await {
       Ok(data) => data,
       Err(err) => {
-        if err.contains("404") || err.contains("尚无") || err.contains("不存在") {
+        if err.contains("404") || err.contains("") || err.contains("") {
           self
             .update_webdav_sync_meta(
               app,
               None,
               None,
-              "云端尚无备份，变更后将Auto创建".to_string(),
+              ", Auto".to_string(),
               None,
             )
             .await;
@@ -2499,7 +2499,7 @@ impl SessionManager {
               app,
               None,
               None,
-              format!("{prefix}Auto拉取跳过：{err}"),
+              format!("{prefix}Auto: {err}"),
               None,
             )
             .await;
@@ -2511,7 +2511,7 @@ impl SessionManager {
       Ok(p) => p,
       Err(err) => {
         self
-          .update_webdav_sync_meta(app, None, None, format!("Auto解密Failed：{err}"), None)
+          .update_webdav_sync_meta(app, None, None, format!("AutoFailed: {err}"), None)
           .await;
         return;
       }
@@ -2523,7 +2523,7 @@ impl SessionManager {
           app,
           Some(now_ms()),
           None,
-          format!("{prefix}检查：本地已是最新"),
+          format!("{prefix}: "),
           None,
         )
         .await;
@@ -2548,7 +2548,7 @@ impl SessionManager {
             Some(now_ms()),
             Some(remote_ts),
             format!(
-              "{prefix}已Auto合并（新增 {} / Update {} Account / Sync {} Sign-in）",
+              "{prefix}Auto( {} / Update {} Account / Sync {} Sign-in)",
               res.summary.added_accounts,
               res.summary.updated_accounts,
               res.summary.imported_cookie_accounts
@@ -2563,7 +2563,7 @@ impl SessionManager {
             app,
             None,
             None,
-            format!("{prefix}Auto合并Failed：{err}"),
+            format!("{prefix}AutoFailed: {err}"),
             None,
           )
           .await;
@@ -2630,7 +2630,7 @@ impl SessionManager {
               let snap = {
                 let mut locked = self.inner.lock().await;
                 locked.store.settings.webdav.last_sync_status =
-                  format!("云端备份解密Failed，已暂停Auto上传防覆盖：{dec_err}");
+                  format!("Failed, Auto: {dec_err}");
                 let _ = locked.persist_metadata();
                 Self::snapshot_from_locked(&locked)
               };
@@ -2670,7 +2670,7 @@ impl SessionManager {
             app,
             None,
             Some(remote_ts_seen),
-            format!("AutoSync打包Failed：{err}"),
+            format!("AutoSyncFailed: {err}"),
             None,
           )
           .await;
@@ -2686,7 +2686,7 @@ impl SessionManager {
             app,
             None,
             Some(remote_ts_seen),
-            format!("Auto加密Failed：{err}"),
+            format!("AutoFailed: {err}"),
             None,
           )
           .await;
@@ -2699,9 +2699,9 @@ impl SessionManager {
           .last_pushed_mutation_version
           .store(target_ver, Ordering::SeqCst);
         let status_label = if bypass_interval {
-          "Sign-in变更已AutoSync至云端".to_string()
+          "Sign-inAutoSync".to_string()
         } else {
-          "Auto静默SyncDone".to_string()
+          "AutoSyncDone".to_string()
         };
         self
           .update_webdav_sync_meta(
@@ -2719,7 +2719,7 @@ impl SessionManager {
             app,
             None,
             Some(remote_ts_seen),
-            format!("Auto上传Failed：{err}"),
+            format!("AutoFailed: {err}"),
             None,
           )
           .await;
@@ -3070,7 +3070,7 @@ impl SessionManager {
       let w = &locked.store.settings.webdav;
       if w.provider != CloudSyncProvider::SelfHosted || w.sync_passphrase.trim().chars().count() < 4
       {
-        return Err("尚未Configure自建Sync加密口令".to_string());
+        return Err("ConfigureSync".to_string());
       }
       (w.sync_passphrase.clone(), w.sync_device_id.clone(), w.url.clone())
     };
@@ -3207,7 +3207,7 @@ impl SessionManager {
                 message.status = GroupReplyStatus::Error;
                 message
                   .error
-                  .get_or_insert_with(|| "Sync时上轮回复未Done".to_string());
+                  .get_or_insert_with(|| "SyncDone".to_string());
               } else {
                 message.status = GroupReplyStatus::Done;
               }
@@ -3278,7 +3278,7 @@ impl SessionManager {
                 message.status = GroupReplyStatus::Error;
                 message
                   .error
-                  .get_or_insert_with(|| "Sync时上轮回复未Done".to_string());
+                  .get_or_insert_with(|| "SyncDone".to_string());
               } else {
                 message.status = GroupReplyStatus::Done;
               }
@@ -3490,9 +3490,9 @@ impl SessionManager {
 
             if !remote_allowed || matched_ext.is_none() {
               let err_text = if !remote_allowed {
-                "目标电脑Off「允许远程控制」或Desktop Control开关".to_string()
+                "Off'Allow'Desktop Control".to_string()
               } else {
-                "目标电脑未找到对应的本地 Agent Configure".to_string()
+                " Agent Configure".to_string()
               };
               let err_msg = GroupChatMessage {
                 id: assistant_msg_id.clone(),
@@ -3577,7 +3577,7 @@ impl SessionManager {
               });
             let clean_content = content.trim().chars().take(20000).collect::<String>();
             let base_p = if clean_content.is_empty() && !attachments.is_empty() {
-              "请查看并处理Me上传的Attachment。"
+              "MeAttachment. "
             } else {
               clean_content.as_str()
             };
@@ -3599,7 +3599,7 @@ impl SessionManager {
               id: user_msg_id.clone(),
               role: "user".to_string(),
               sender: None,
-              sender_name: "Me（远程）".to_string(),
+              sender_name: "Me()".to_string(),
               content: clean_content.clone(),
               created_at_ms: created_at_ms.min(now_ts),
               status: GroupReplyStatus::Done,
@@ -3625,7 +3625,7 @@ impl SessionManager {
               status: GroupReplyStatus::Sending,
               targets: Vec::new(),
               error: None,
-              stage_label: Some("收到远程指令，正在处理…".to_string()),
+              stage_label: Some(", ...".to_string()),
               hop_depth: 0,
               auto_routed_channel: None,
               media: Vec::new(),
@@ -3677,9 +3677,9 @@ impl SessionManager {
                   m.pending_approval = None;
                   m.status = GroupReplyStatus::Streaming;
                   m.stage_label = Some(if decision.to_ascii_lowercase().contains("deny") {
-                    "远程已拒绝，继续处理…".to_string()
+                    "Deny, Continue...".to_string()
                   } else {
-                    "远程Granted，继续执行…".to_string()
+                    "Granted, Continue...".to_string()
                   });
                   changed = true;
                 }
@@ -3735,7 +3735,7 @@ impl SessionManager {
               immediate_tool_rejects.push((
                 call_id,
                 source_device_id,
-                "目标电脑Off「允许远程控制」".to_string(),
+                "Off'Allow'".to_string(),
               ));
               continue;
             }
@@ -3995,9 +3995,9 @@ impl SessionManager {
       }
       next.last_sync_at_ms = now_ms();
       next.last_sync_status = if is_register {
-        format!("已注册并Sign In自建Account {}", auth.username)
+        format!("Sign InAccount {}", auth.username)
       } else {
-        format!("Signed in自建Account {}", auth.username)
+        format!("Signed inAccount {}", auth.username)
       };
       locked.store.cloud_account = crate::storage::CloudAccountSession {
         server_url: clean_url,
@@ -4049,7 +4049,7 @@ impl SessionManager {
       let locked = self.inner.lock().await;
       let w = &locked.store.settings.webdav;
       if w.provider != CloudSyncProvider::SelfHosted || w.auth_token.trim().is_empty() {
-        return Err("请先Sign In自建SyncAccount".to_string());
+        return Err("Sign InSyncAccount".to_string());
       }
       (w.url.clone(), w.auth_token.clone())
     };
@@ -4065,7 +4065,7 @@ impl SessionManager {
       let locked = self.inner.lock().await;
       let w = &locked.store.settings.webdav;
       if w.provider != CloudSyncProvider::SelfHosted || w.auth_token.trim().is_empty() {
-        return Err("请先Sign In自建SyncAccount".to_string());
+        return Err("Sign InSyncAccount".to_string());
       }
       (
         w.url.clone(),
@@ -4122,9 +4122,9 @@ impl SessionManager {
       let mut locked = self.inner.lock().await;
       locked.store.settings.webdav.last_sync_at_ms = now_ms();
       locked.store.settings.webdav.last_sync_status = if applied > 0 {
-        format!("已Sync {applied} 条最新Messages与变更")
+        format!("Sync {applied} Messages")
       } else {
-        "实时Messages已是最新".to_string()
+        "Messages".to_string()
       };
       locked.persist_or_notify(MessageWrites::Unchanged);
       locked.self_hosted_sync_status = self.self_hosted_rt.status();
@@ -4175,7 +4175,7 @@ impl SessionManager {
         w.sync_device_id.clone(),
       ));
     }
-    Err("请先Sign In to Headquarter".to_string())
+    Err("Sign In to Headquarter".to_string())
   }
 
   pub async fn account_auth(
@@ -4210,7 +4210,7 @@ impl SessionManager {
           (w.provider == CloudSyncProvider::SelfHosted && !w.url.trim().is_empty())
             .then(|| w.url.trim().to_string())
         })
-        .ok_or_else(|| "未ConfigureServer URL，请填写Endpoint".to_string())?;
+        .ok_or_else(|| "ConfigureServer URL, Endpoint".to_string())?;
       (url, dev_id)
     };
     let (local_dev_id, _) =
@@ -4302,7 +4302,7 @@ impl SessionManager {
           w.last_remote_exported_at_ms = 0;
         }
         w.last_sync_status = if is_register {
-          format!("已注册并Sign InAccount {}", auth.username)
+          format!("Sign InAccount {}", auth.username)
         } else {
           format!("Signed-in account {}", auth.username)
         };
@@ -4435,7 +4435,7 @@ impl SessionManager {
       if link_matches {
         self.self_hosted_rt.stop();
         locked.store.settings.webdav.auth_token.clear();
-        locked.store.settings.webdav.last_sync_status = "已Sign OutSign In".to_string();
+        locked.store.settings.webdav.last_sync_status = "Sign OutSign In".to_string();
         locked.remote_hosts.clear();
       }
       locked.persist_metadata()?;

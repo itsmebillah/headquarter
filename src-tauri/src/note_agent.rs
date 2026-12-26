@@ -22,7 +22,7 @@ pub fn build_note_index_prompt(notes: &[NoteRecord]) -> String {
 
   let mut lines = Vec::new();
   if sorted.is_empty() {
-    lines.push("（当前Notes为空）".to_string());
+    lines.push("(Notes)".to_string());
   } else {
     for note in sorted.into_iter().take(30) {
       let tags_str = if note.tags.is_empty() {
@@ -47,14 +47,14 @@ pub fn build_note_index_prompt(notes: &[NoteRecord]) -> String {
       let snippet: String = flat.chars().take(60).collect();
       let pin_mark = if note.pinned { "★ " } else { "" };
       lines.push(format!(
-        "- [id:{}] {}{}{} | 摘要：{}",
+        "- [id:{}] {}{}{} | : {}",
         note.id, pin_mark, note.title, tags_str, snippet
       ));
     }
   }
 
   format!(
-    "[Global Notebook目录]\n{}\n\n[Notes读写协议]\n当且仅当用户明确要求读取、记录、整理、修改或Delete Note，或需要把重要结论沉淀到Notes时，可在Replying附带 ```note_action 代码块（普通问答不要随意修改Note）：\n- 新建：{{\"action\":\"create\",\"title\":\"标题\",\"content\":\"Markdown正文\",\"tags\":[\"标签\"],\"pinned\":false}}\n- 追加：{{\"action\":\"append\",\"noteId\":\"NoteID\",\"title\":\"或按标题匹配\",\"content\":\"追加内容\"}}\n- 改写（需用户确认）：{{\"action\":\"replace\",\"noteId\":\"NoteID\",\"title\":\"可选新标题\",\"content\":\"完整新正文\",\"tags\":[\"可选\"]}}\n- Delete（需用户确认）：{{\"action\":\"delete\",\"noteId\":\"NoteID\",\"title\":\"或按标题匹配\"}}\n- 读取全文（系统会Auto把全文回喂给你继续作答）：{{\"action\":\"read\",\"noteId\":\"NoteID\",\"title\":\"或按标题匹配\"}}\n支持单对象、JSON 数组或 {{\"actions\":[...]}}，单次回复最多执行 5 个动作。",
+    "[Global Notebook]\n{}\n\n[Notes]\n, , , Delete Note, Notes, Replying ```note_action (Note): \n- : {{\"action\":\"create\",\"title\":\"\",\"content\":\"Markdown\",\"tags\":[\"\"],\"pinned\":false}}\n- : {{\"action\":\"append\",\"noteId\":\"NoteID\",\"title\":\"\",\"content\":\"\"}}\n- (): {{\"action\":\"replace\",\"noteId\":\"NoteID\",\"title\":\"\",\"content\":\"\",\"tags\":[\"\"]}}\n- Delete(): {{\"action\":\"delete\",\"noteId\":\"NoteID\",\"title\":\"\"}}\n- (AutoContinue): {{\"action\":\"read\",\"noteId\":\"NoteID\",\"title\":\"\"}}\n, JSON  {{\"actions\":[...]}},  5 . ",
     lines.join("\n")
   )
 }
@@ -264,22 +264,22 @@ pub fn build_read_followup_prompt(
   for (nid, title, content) in read_results.iter().take(2) {
     let trimmed = if content.chars().count() > 8000 {
       let cut: String = content.chars().take(8000).collect();
-      format!("{cut}\n…（正文过长已截断）")
+      format!("{cut}\n...()")
     } else {
       content.clone()
     };
-    notes_sections.push(format!("### 《{title}》 (id:{nid})\n{trimmed}"));
+    notes_sections.push(format!("### '{title}' (id:{nid})\n{trimmed}"));
   }
 
   let question = original_user_msg.trim();
   let q_part = if question.is_empty() {
-    "（见上文对话）".to_string()
+    "()".to_string()
   } else {
     question.to_string()
   };
 
   format!(
-    "[系统回传：已为你读取以下Note全文]\n{}\n\n[用户原问题]\n{}\n\n请基于以上Note全文直接给出最终答复；如用户要求修改或Save内容，可按协议输出 create/append/replace/delete，不要再重复 read 同一篇Note。",
+    "[: Note]\n{}\n\n[]\n{}\n\nNote; Save,  create/append/replace/delete,  read Note. ",
     notes_sections.join("\n\n---\n\n"),
     q_part
   )
@@ -294,7 +294,7 @@ mod tests {
       id: id.to_string(),
       title: title.to_string(),
       content: content.to_string(),
-      tags: vec!["架构".to_string()],
+      tags: vec!["".to_string()],
       pinned,
       source_label: None,
       created_at_ms: 100,
@@ -305,53 +305,53 @@ mod tests {
   #[test]
   fn build_index_empty_and_non_empty() {
     let empty = build_note_index_prompt(&[]);
-    assert!(empty.contains("（当前Notes为空）"));
+    assert!(empty.contains("(Notes)"));
     assert!(empty.contains("```note_action"));
 
     let notes = vec![
-      sample_note("11111111-aaaa-bbbb-cccc-000000000001", "普通Note", "普通正文", false, 300),
-      sample_note("22222222-aaaa-bbbb-cccc-000000000002", "PinNote", "Pin内容\n第二行", true, 200),
+      sample_note("11111111-aaaa-bbbb-cccc-000000000001", "Note", "", false, 300),
+      sample_note("22222222-aaaa-bbbb-cccc-000000000002", "PinNote", "Pin\n", true, 200),
     ];
     let idx = build_note_index_prompt(&notes);
     let pin_pos = idx.find("PinNote").unwrap();
-    let norm_pos = idx.find("普通Note").unwrap();
+    let norm_pos = idx.find("Note").unwrap();
     assert!(pin_pos < norm_pos);
-    assert!(idx.contains("[id:22222222-aaaa-bbbb-cccc-000000000002] ★ PinNote #架构"));
+    assert!(idx.contains("[id:22222222-aaaa-bbbb-cccc-000000000002] ★ PinNote #"));
   }
 
   #[test]
   fn parse_single_array_envelope_and_limit() {
     let reply = r#"
-好的，已记录：
+, : 
 
 ```NOTE_ACTION
-{"action":"create","title":"会议纪要","content":"第一条\n第二条","tags":["会议"],"pinned":true}
+{"action":"create","title":"","content":"\n","tags":[""],"pinned":true}
 ```
 
-Ignore普通 json：
+Ignore json: 
 ```json
-{"action":"delete","title":"不应该被解析"}
+{"action":"delete","title":""}
 ```
 
 ```note_action
 [
-  {"kind":"append","noteId":"abc12345","body":"追加一行"},
-  {"op":"replace","title":"旧标题","text":"新正文"},
+  {"kind":"append","noteId":"abc12345","body":""},
+  {"op":"replace","title":"","text":""},
   {"action":"delete","note_id":"del999"},
-  {"action":"read","title":"参考资料"},
-  {"action":"create","title":"第六条应被截断","content":"ignore"}
+  {"action":"read","title":""},
+  {"action":"create","title":"","content":"ignore"}
 ]
 ```
 "#;
     let parsed = parse_note_actions(reply);
     assert_eq!(parsed.len(), 5);
     assert_eq!(parsed[0].kind, AiNoteActionKind::Create);
-    assert_eq!(parsed[0].title.as_deref(), Some("会议纪要"));
+    assert_eq!(parsed[0].title.as_deref(), Some(""));
     assert_eq!(parsed[0].pinned, Some(true));
 
     assert_eq!(parsed[1].kind, AiNoteActionKind::Append);
     assert_eq!(parsed[1].note_id.as_deref(), Some("abc12345"));
-    assert_eq!(parsed[1].content.as_deref(), Some("追加一行"));
+    assert_eq!(parsed[1].content.as_deref(), Some(""));
 
     assert_eq!(parsed[2].kind, AiNoteActionKind::Replace);
     assert_eq!(parsed[3].kind, AiNoteActionKind::Delete);
@@ -372,8 +372,8 @@ Ignore普通 json：
   #[test]
   fn resolve_note_by_exact_prefix_and_title() {
     let notes = vec![
-      sample_note("abcdef12-3456-7890-aaaa-000000000001", "Rust 学习", "内容1", false, 10),
-      sample_note("abcdef99-3456-7890-aaaa-000000000002", "API Design", "内容2", false, 20),
+      sample_note("abcdef12-3456-7890-aaaa-000000000001", "Rust ", "1", false, 10),
+      sample_note("abcdef99-3456-7890-aaaa-000000000002", "API Design", "2", false, 20),
     ];
     assert_eq!(
       resolve_target_note(&notes, Some("ABCDEF12-3456-7890-AAAA-000000000001"), None).map(|n| n.id.as_str()),
@@ -385,8 +385,8 @@ Ignore普通 json：
     );
     // 
     assert_eq!(
-      resolve_target_note(&notes, Some("abcdef"), Some("rust 学习")).map(|n| n.title.as_str()),
-      Some("Rust 学习")
+      resolve_target_note(&notes, Some("abcdef"), Some("rust ")).map(|n| n.title.as_str()),
+      Some("Rust ")
     );
   }
 }

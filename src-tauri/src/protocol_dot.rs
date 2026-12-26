@@ -282,20 +282,20 @@ async fn backend_api_json(
             Ok(r) => r,
             Err(retry_err) => {
               return ProtocolOutcome::FallbackWebView(format!(
-                "请求 Dot 接口失败: {}",
+                " Dot Failed: {}",
                 crate::protocol_client::format_reqwest_error(&retry_err)
               ));
             }
           }
         } else {
           return ProtocolOutcome::FallbackWebView(format!(
-            "请求 Dot 接口失败: {}",
+            " Dot Failed: {}",
             crate::protocol_client::format_reqwest_error(&first_err)
           ));
         }
       } else {
         return ProtocolOutcome::FallbackWebView(format!(
-          "请求 Dot 接口失败: {}",
+          " Dot Failed: {}",
           crate::protocol_client::format_reqwest_error(&first_err)
         ));
       }
@@ -310,7 +310,7 @@ async fn backend_api_json(
     .to_string();
   let raw = resp.text().await.unwrap_or_default();
   if is_cloudflare_html(status, &ctype, &raw) {
-    return ProtocolOutcome::FallbackWebView("Dot 接口触发风控验证，请稍后重试".to_string());
+    return ProtocolOutcome::FallbackWebView("Dot , Retry".to_string());
   }
   let parsed: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
   if status.as_u16() == 401 {
@@ -320,7 +320,7 @@ async fn backend_api_json(
         .and_then(|d| d.get("message").or(Some(d)))
         .or_else(|| parsed.get("message")),
     )
-    .unwrap_or_else(|| "ChatGPT Dot 鉴权已过期，请重新登录".to_string());
+    .unwrap_or_else(|| "ChatGPT Dot Auth, Sign In".to_string());
     return ProtocolOutcome::NeedsAuth(msg);
   }
   if status.as_u16() == 403 {
@@ -330,15 +330,15 @@ async fn backend_api_json(
         .and_then(|d| d.get("message").or(Some(d)))
         .or_else(|| parsed.get("message")),
     )
-    .unwrap_or_else(|| "当前账号暂无 Dot 权限或需要 Plus / Pro 订阅".to_string());
+    .unwrap_or_else(|| "Account Dot Limit Plus / Pro ".to_string());
     return ProtocolOutcome::FallbackWebView(msg);
   }
   if !status.is_success() {
     let snip: String = raw.trim().chars().take(180).collect();
     let msg = if snip.is_empty() {
-      format!("Dot 接口 {path} 返回 HTTP {}", status.as_u16())
+      format!("Dot  {path} Back HTTP {}", status.as_u16())
     } else {
-      format!("Dot 接口 {path} 返回 HTTP {}: {snip}", status.as_u16())
+      format!("Dot  {path} Back HTTP {}: {snip}", status.as_u16())
     };
     return ProtocolOutcome::FallbackWebView(msg);
   }
@@ -394,7 +394,7 @@ async fn create_dot_profile(
   };
   match parse_single_dot_profile(&val) {
     Some(p) => ProtocolOutcome::Ok(p),
-    None => ProtocolOutcome::FallbackWebView("创建 Dot 助手后未返回有效配置".to_string()),
+    None => ProtocolOutcome::FallbackWebView(" Dot AssistantBackConfigure".to_string()),
   }
 }
 
@@ -461,7 +461,7 @@ async fn ensure_dot_messaging_room(
     profile.messaging_room_id = Some(rid.clone());
     return ProtocolOutcome::Ok(rid);
   }
-  ProtocolOutcome::FallbackWebView("未能获取 Dot 聊天房间 ID".to_string())
+  ProtocolOutcome::FallbackWebView(" Dot  ID".to_string())
 }
 
 pub fn extract_dot_avatar_candidates(
@@ -585,7 +585,7 @@ fn extract_dot_file_id_from_ref(media_ref: &str) -> Option<String> {
     .strip_prefix("file-service://")
     .or_else(|| trimmed.strip_prefix("sediment://"))
   {
-    let id = rest.trim().trim_start_matches('/').split(['?', '#']).next().unwrap_or("").trim();
+    let id = rest.trim().trim_start_matches('/').split(['?','#']).next().unwrap_or("").trim();
     if !id.is_empty() {
       return Some(id.to_string());
     }
@@ -674,7 +674,7 @@ fn infer_media_kind_from_meta(mime: Option<&str>, name_or_url: &str, hint_kind: 
     }
   }
   let base = name_or_url
-    .split(['?', '#'])
+    .split(['?','#'])
     .next()
     .unwrap_or(name_or_url)
     .to_ascii_lowercase();
@@ -969,12 +969,12 @@ fn build_no_redirect_http_client(
   if let Some(upstream) = proxy_url {
     let effective = crate::proxy_bridge::resolve_local_http_proxy(upstream)?;
     let proxy = reqwest::Proxy::all(effective.as_str())
-      .map_err(|e| format!("构造协议代理失败: {e}"))?;
+      .map_err(|e| format!("Failed: {e}"))?;
     builder = builder.proxy(proxy);
   }
   builder
     .build()
-    .map_err(|e| format!("初始化下载客户端失败: {e}"))
+    .map_err(|e| format!("Failed: {e}"))
 }
 
 fn build_binary_backend_headers(
@@ -1038,7 +1038,7 @@ async fn fetch_dot_binary_url(
 ) -> Result<(Vec<u8>, String), (Option<u16>, String)> {
   let mut cur_url = initial_url.to_string();
   for _ in 0..8 {
-    let parsed = Url::parse(&cur_url).map_err(|_| (None, "无效的下载地址".to_string()))?;
+    let parsed = Url::parse(&cur_url).map_err(|_| (None, "".to_string()))?;
     let openai = is_dot_openai_host(&parsed);
     let mut req = client.get(&cur_url);
     if openai {
@@ -1051,7 +1051,7 @@ async fn fetch_dot_binary_url(
     let mut resp = req
       .send()
       .await
-      .map_err(|e| (None, format!("请求失败: {}", crate::protocol_client::format_reqwest_error(&e))))?;
+      .map_err(|e| (None, format!("Failed: {}", crate::protocol_client::format_reqwest_error(&e))))?;
     let code = resp.status().as_u16();
     if matches!(code, 301 | 302 | 303 | 307 | 308) {
       let loc = resp
@@ -1060,10 +1060,10 @@ async fn fetch_dot_binary_url(
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| (Some(code), format!("HTTP {code} 重定向缺少 Location")))?;
+        .ok_or_else(|| (Some(code), format!("HTTP {code}  Location")))?;
       let next = parsed
         .join(loc)
-        .map_err(|_| (Some(code), "重定向地址无效".to_string()))?;
+        .map_err(|_| (Some(code), "".to_string()))?;
       cur_url = next.to_string();
       continue;
     }
@@ -1081,15 +1081,15 @@ async fn fetch_dot_binary_url(
     while let Some(chunk) = resp
       .chunk()
       .await
-      .map_err(|e| (None, format!("读取响应流失败: {e}")))?
+      .map_err(|e| (None, format!("Failed: {e}")))?
     {
       if buf.len().saturating_add(chunk.len()) > max_bytes {
-        return Err((None, "媒体体积超过上限".to_string()));
+        return Err((None, "Limit".to_string()));
       }
       buf.extend_from_slice(&chunk);
     }
     if buf.is_empty() {
-      return Err((Some(code), "响应内容为空".to_string()));
+      return Err((Some(code), "".to_string()));
     }
     let is_json = ctype
       .as_deref()
@@ -1100,15 +1100,15 @@ async fn fetch_dot_binary_url(
         if let Some(dl) = extract_download_url_from_json(&val) {
           let next = parsed
             .join(&dl)
-            .map_err(|_| (Some(code), "JSON 返回的下载地址无效".to_string()))?;
+            .map_err(|_| (Some(code), "JSON Back".to_string()))?;
           cur_url = next.to_string();
           continue;
         }
       }
-      return Err((Some(code), "返回了 JSON 而非媒体原件".to_string()));
+      return Err((Some(code), "Back JSON ".to_string()));
     }
     if looks_like_html_or_json(&buf) {
-      return Err((Some(code), "返回了 HTML/JSON 错误页".to_string()));
+      return Err((Some(code), "Back HTML/JSON ".to_string()));
     }
     let mime = detect_image_mime(ctype.as_deref(), &buf)
       .map(ToString::to_string)
@@ -1116,7 +1116,7 @@ async fn fetch_dot_binary_url(
       .unwrap_or_else(|| "application/octet-stream".to_string());
     return Ok((buf, mime));
   }
-  Err((None, "媒体重定向次数过多".to_string()))
+  Err((None, "".to_string()))
 }
 
 fn extract_dot_room_id_from_thread_url(thread_url: Option<&str>) -> Option<String> {
@@ -1151,7 +1151,7 @@ async fn download_dot_bytes_with_session(
 ) -> Result<(Vec<u8>, String), (bool, String)> {
   let trimmed = media_ref.trim();
   if trimmed.is_empty() {
-    return Err((false, "媒体引用为空".to_string()));
+    return Err((false, "Insert".to_string()));
   }
 
   let mut candidates = Vec::new();
@@ -1185,7 +1185,7 @@ async fn download_dot_bytes_with_session(
   }
 
   if candidates.is_empty() {
-    return Err((false, "不支持的媒体地址格式".to_string()));
+    return Err((false, "".to_string()));
   }
 
   let has_cookie = cookie_header.is_some_and(|s| !s.trim().is_empty());
@@ -1218,7 +1218,7 @@ async fn download_dot_bytes_with_session(
   Err((
     saw_auth_err,
     if last_err.is_empty() {
-      "未获取到媒体文件".to_string()
+      "".to_string()
     } else {
       last_err
     },
@@ -1236,7 +1236,7 @@ pub async fn download_dot_media_bytes_result(
   let session = match resolve_session_info(profile_dir, proxy_url, cookie_header).await {
     ProtocolOutcome::Ok(s) => s,
     ProtocolOutcome::NeedsAuth(m) | ProtocolOutcome::FallbackWebView(m) => return Err(m),
-    ProtocolOutcome::NeedsApproval { .. } => return Err("需要人工确认".to_string()),
+    ProtocolOutcome::NeedsApproval { .. } => return Err("".to_string()),
   };
   let client = build_no_redirect_http_client(proxy_url, 90)?;
   let ck_opt = (!cookie_header.trim().is_empty()).then_some(cookie_header);
@@ -1535,7 +1535,7 @@ fn parse_iso8601_utc_ms(raw: &str) -> Option<u64> {
   if dp.next().is_some() || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
     return None;
   }
-  let time_core = rest.trim_end_matches('Z').split(['+', '-', '.']).next()?;
+  let time_core = rest.trim_end_matches('Z').split(['+','-','.']).next()?;
   let mut tp = time_core.split(':');
   let hh = tp.next()?.parse::<i64>().ok()?;
   let mm = tp.next()?.parse::<i64>().ok()?;
@@ -1862,8 +1862,8 @@ async fn send_and_receive_via_messaging_room(
       let low = err.to_ascii_lowercase();
       let definite_unsubmitted = err.contains("HTTP 4")
         || err.contains("HTTP 5")
-        || err.contains("风控")
-        || err.contains("代理")
+        || err.contains("")
+        || err.contains("")
         || low.contains("connect")
         || low.contains("dns")
         || low.contains("tls")
@@ -2003,9 +2003,9 @@ async fn send_and_receive_via_messaging_room(
       }
       if let Some(tx) = progress_tx {
         if await_media && last_media.is_empty() && !last_pushed.is_empty() {
-          let _ = tx.send(format!("已收到确认回复，正在等待 Dot 生成并回传附件… ({last_pushed})"));
+          let _ = tx.send(format!(",  Dot Attachment... ({last_pushed})"));
         } else if !last_media.is_empty() {
-          let _ = tx.send(format!("已检测到 {} 个媒体附件，等待完成输出…", last_media.len()));
+          let _ = tx.send(format!(" {} Attachment, Done...", last_media.len()));
         } else if !last_pushed.is_empty() {
           let _ = tx.send(last_pushed.clone());
         }
@@ -2101,7 +2101,7 @@ async fn send_and_receive_via_messaging_room(
     return ProtocolOutcome::Ok(build_result(last_pushed, Vec::new(), last_remote_ids, false));
   }
 
-  ProtocolOutcome::FallbackWebView("Dot 聊天房间暂未返回回复，请稍后重试".to_string())
+  ProtocolOutcome::FallbackWebView("Dot Back, Retry".to_string())
 }
 
 fn extract_confirmed_room_reply(
@@ -2381,11 +2381,11 @@ pub fn save_oauth_credentials(
   profile_dir: &Path,
   creds: &DotOAuthCredentials,
 ) -> Result<(), String> {
-  fs::create_dir_all(profile_dir).map_err(|e| format!("创建 Dot 凭据目录失败: {e}"))?;
+  fs::create_dir_all(profile_dir).map_err(|e| format!(" Dot Failed: {e}"))?;
   let path = oauth_credentials_path(profile_dir);
   let tmp = profile_dir.join(format!("dot_oauth.{}.tmp", Uuid::new_v4().simple()));
-  let json = serde_json::to_vec_pretty(creds).map_err(|e| format!("序列化 Dot 凭据失败: {e}"))?;
-  fs::write(&tmp, &json).map_err(|e| format!("写入 Dot 凭据失败: {e}"))?;
+  let json = serde_json::to_vec_pretty(creds).map_err(|e| format!(" Dot Failed: {e}"))?;
+  fs::write(&tmp, &json).map_err(|e| format!(" Dot Failed: {e}"))?;
   #[cfg(unix)]
   {
     use std::os::unix::fs::PermissionsExt;
@@ -2393,7 +2393,7 @@ pub fn save_oauth_credentials(
   }
   fs::rename(&tmp, &path).map_err(|e| {
     let _ = fs::remove_file(&tmp);
-    format!("保存 Dot 凭据失败: {e}")
+    format!("Save Dot Failed: {e}")
   })
 }
 
@@ -2436,7 +2436,7 @@ pub fn build_oauth_authorize_url(redirect_uri: &str, code_challenge: &str, state
 pub fn parse_manual_callback_input(raw: &str) -> Result<DotManualCallbackInput, String> {
   let trimmed = raw.trim();
   if trimmed.is_empty() {
-    return Err("请输入回调 URL 或 Access Token".to_string());
+    return Err(" URL  Access Token".to_string());
   }
   if let Ok(u) = Url::parse(trimmed) {
     if u.scheme() == "http" || u.scheme() == "https" {
@@ -2456,7 +2456,7 @@ pub fn parse_manual_callback_input(raw: &str) -> Result<DotManualCallbackInput, 
         return Ok(DotManualCallbackInput::AuthCode { code: c, state });
       }
       if let Some(desc) = err_desc {
-        return Err(format!("OpenAI 授权返回错误: {desc}"));
+        return Err(format!("OpenAI Back: {desc}"));
       }
     }
   }
@@ -2469,7 +2469,7 @@ pub fn parse_manual_callback_input(raw: &str) -> Result<DotManualCallbackInput, 
   if segs.len() == 3 && !segs.iter().any(|s| s.is_empty()) && decode_jwt_payload(stripped).is_some() {
     return Ok(DotManualCallbackInput::AccessToken(stripped.to_string()));
   }
-  Err("未识别到有效的回调 URL（含 ?code=）或 OpenAI Access Token".to_string())
+  Err(" URL( ?code=) OpenAI Access Token".to_string())
 }
 
 fn parse_token_endpoint_response(
@@ -2489,9 +2489,9 @@ fn parse_token_endpoint_response(
       .unwrap_or_else(|| {
         let snip: String = body.trim().chars().take(160).collect();
         if snip.is_empty() {
-          format!("OpenAI OAuth Token 接口返回 HTTP {}", status.as_u16())
+          format!("OpenAI OAuth Token Back HTTP {}", status.as_u16())
         } else {
-          format!("OpenAI OAuth Token 接口返回 HTTP {}: {snip}", status.as_u16())
+          format!("OpenAI OAuth Token Back HTTP {}: {snip}", status.as_u16())
         }
       });
     return Err(err_msg);
@@ -2501,7 +2501,7 @@ fn parse_token_endpoint_response(
     .and_then(|v| v.as_str())
     .map(str::trim)
     .filter(|s| !s.is_empty())
-    .ok_or_else(|| "OpenAI Token 响应缺少 access_token".to_string())?
+    .ok_or_else(|| "OpenAI Token  access_token".to_string())?
     .to_string();
   let refresh_token = val
     .get("refresh_token")
@@ -2564,7 +2564,7 @@ pub async fn exchange_oauth_code(
     .body(form_body)
     .send()
     .await
-    .map_err(|e| format!("换取 OpenAI Token 失败: {e}"))?;
+    .map_err(|e| format!(" OpenAI Token Failed: {e}"))?;
   let status = resp.status();
   let body = resp.text().await.unwrap_or_default();
   parse_token_endpoint_response(status, &body, None)
@@ -2598,12 +2598,12 @@ pub async fn refresh_oauth_token(
     Err(first_err) if crate::protocol_client::is_retryable_transport_or_tls_error(&first_err) => {
       crate::protocol_client::evict_protocol_http_client(proxy_url);
       let fresh = crate::protocol_client::build_fresh_http1_protocol_client(proxy_url, 30)
-        .map_err(|_| format!("刷新 OpenAI Token 失败: {}", crate::protocol_client::format_reqwest_error(&first_err)))?;
+        .map_err(|_| format!("Refresh OpenAI Token Failed: {}", crate::protocol_client::format_reqwest_error(&first_err)))?;
       send_token(&fresh)
         .await
-        .map_err(|e| format!("刷新 OpenAI Token 失败: {}", crate::protocol_client::format_reqwest_error(&e)))?
+        .map_err(|e| format!("Refresh OpenAI Token Failed: {}", crate::protocol_client::format_reqwest_error(&e)))?
     }
-    Err(e) => return Err(format!("刷新 OpenAI Token 失败: {}", crate::protocol_client::format_reqwest_error(&e))),
+    Err(e) => return Err(format!("Refresh OpenAI Token Failed: {}", crate::protocol_client::format_reqwest_error(&e))),
   };
   let status = resp.status();
   let body = resp.text().await.unwrap_or_default();
@@ -2629,7 +2629,7 @@ pub async fn resolve_session_info(
           }
           Err(err) => {
             if creds.expires_at_ms.map(|exp| exp <= now_ms()).unwrap_or(true) {
-              return ProtocolOutcome::NeedsAuth(format!("OpenAI 登录态已过期: {err}"));
+              return ProtocolOutcome::NeedsAuth(format!("OpenAI Sign-in: {err}"));
             }
           }
         }
@@ -2640,7 +2640,7 @@ pub async fn resolve_session_info(
   if has_dot_auth_cookie(cookie_header) {
     return fetch_session_info(proxy_url, cookie_header).await;
   }
-  ProtocolOutcome::NeedsAuth("请点击「打开系统浏览器登录」完成 OpenAI 授权".to_string())
+  ProtocolOutcome::NeedsAuth("'Sign in with your browser'Done OpenAI ".to_string())
 }
 
 pub fn extract_thread_id_from_url(raw_url: &str) -> Option<String> {
@@ -2649,7 +2649,7 @@ pub fn extract_thread_id_from_url(raw_url: &str) -> Option<String> {
     return None;
   }
   if let Some(id) = trimmed.strip_prefix("dot://") {
-    let clean = id.split(['?', '#']).next().unwrap_or("").trim();
+    let clean = id.split(['?','#']).next().unwrap_or("").trim();
     if !clean.is_empty() {
       return Some(clean.to_string());
     }
@@ -2671,12 +2671,12 @@ pub fn extract_thread_id_from_url(raw_url: &str) -> Option<String> {
 pub fn format_dot_quota(plan_type: Option<&str>) -> (Option<String>, Option<QuotaDetail>) {
   let summary = match format_dot_plan_pretty(plan_type) {
     Some(pretty) => format!("{pretty} · Dot"),
-    None => "Dot 已连接".to_string(),
+    None => "Dot ".to_string(),
   };
   let detail = QuotaDetail {
-    plan_label: "ChatGPT 订阅".to_string(),
+    plan_label: "ChatGPT ".to_string(),
     plan_value: summary.clone(),
-    plan_subtext: Some("ChatGPT Dot 原生通道".to_string()),
+    plan_subtext: Some("ChatGPT Dot ".to_string()),
     plan_used_percent: None,
     extra_label: None,
     extra_value: None,
@@ -2732,12 +2732,12 @@ fn parse_i64_field(v: Option<&Value>) -> Option<i64> {
 
 fn format_dot_window_labels(window_seconds: Option<u64>, is_secondary: bool) -> (&'static str, &'static str) {
   match window_seconds {
-    Some(s) if s <= 21_600 => ("5小时", "5h"),
-    Some(s) if s <= 90_000 => ("今日", "日"),
-    Some(s) if s <= 691_200 => ("周限额", "周"),
-    Some(_) => ("月限额", "月"),
-    None if is_secondary => ("周限额", "周"),
-    None => ("5小时", "5h"),
+    Some(s) if s <= 21_600 => ("5", "5h"),
+    Some(s) if s <= 90_000 => ("", ""),
+    Some(s) if s <= 691_200 => ("WkLimit", "Wk"),
+    Some(_) => ("MonthlyLimit", "Monthly"),
+    None if is_secondary => ("WkLimit", "Wk"),
+    None => ("5", "5h"),
   }
 }
 
@@ -2752,7 +2752,7 @@ fn format_dot_reset_text(reset_after_seconds: Option<i64>, reset_at: Option<i64>
         .unwrap_or(0);
       let diff = at - now_secs;
       if diff <= 0 {
-        return Some("即将重置".to_string());
+        return Some("Reset".to_string());
       }
       diff
     }
@@ -2763,18 +2763,18 @@ fn format_dot_reset_text(reset_after_seconds: Option<i64>, reset_at: Option<i64>
   let mins = total_mins % 60;
   if days > 0 {
     if hours > 0 {
-      Some(format!("约 {days}天{hours}小时后重置"))
+      Some(format!(" {days}{hours}Reset"))
     } else {
-      Some(format!("约 {days}天后重置"))
+      Some(format!(" {days}Reset"))
     }
   } else if hours > 0 {
     if mins > 0 {
-      Some(format!("约 {hours}小时{mins}分后重置"))
+      Some(format!(" {hours}{mins}Reset"))
     } else {
-      Some(format!("约 {hours}小时后重置"))
+      Some(format!(" {hours}Reset"))
     }
   } else {
-    Some(format!("约 {}分钟后重置", total_mins.max(1)))
+    Some(format!(" {}Reset", total_mins.max(1)))
   }
 }
 
@@ -2858,15 +2858,15 @@ pub fn parse_dot_wham_usage(val: &Value, fallback_plan_type: Option<&str>) -> Op
       .or_else(|| b.as_f64().map(|f| format!("{f:.2}")))
   });
   let credits_note = if unlimited {
-    Some("Credits 无限".to_string())
+    Some("Credits Limit".to_string())
   } else if let Some(ref bal) = credits_balance {
     if has_credits || bal != "0" && bal != "0.00" {
-      Some(format!("Credits 余额 {bal}"))
+      Some(format!("Credits  {bal}"))
     } else {
       None
     }
   } else if has_credits {
-    Some("Credits 可用".to_string())
+    Some("Credits ".to_string())
   } else {
     None
   };
@@ -2878,18 +2878,18 @@ pub fn parse_dot_wham_usage(val: &Value, fallback_plan_type: Option<&str>) -> Op
       None => p_label_base.to_string(),
     };
     let plan_value = if p_used >= 100 {
-      "已限额 (100%)".to_string()
+      "At limit (100%)".to_string()
     } else {
-      format!("已使用 {p_used}%")
+      format!(" {p_used}%")
     };
 
     let (extra_label, extra_value, extra_subtext, extra_used_percent, s_summary_part, max_used) =
       if let Some((s_used, s_secs, s_reset)) = secondary {
         let (s_label_base, s_short) = format_dot_window_labels(s_secs, true);
         let e_val = if s_used >= 100 {
-          "已限额 (100%)".to_string()
+          "At limit (100%)".to_string()
         } else {
-          format!("已使用 {s_used}%")
+          format!(" {s_used}%")
         };
         let mut sub_parts = Vec::new();
         if let Some(sr) = s_reset {
@@ -2913,11 +2913,11 @@ pub fn parse_dot_wham_usage(val: &Value, fallback_plan_type: Option<&str>) -> Op
         )
       } else if let Some(ref cn) = credits_note {
         let e_val = if unlimited {
-          "无限".to_string()
+          "Limit".to_string()
         } else {
           credits_balance
             .clone()
-            .unwrap_or_else(|| "可用".to_string())
+            .unwrap_or_else(|| "".to_string())
         };
         (
           Some("Credits".to_string()),
@@ -2936,7 +2936,7 @@ pub fn parse_dot_wham_usage(val: &Value, fallback_plan_type: Option<&str>) -> Op
       summary_parts.push(p.clone());
     }
     if max_used >= 100 {
-      summary_parts.push("已限额".to_string());
+      summary_parts.push("At limit".to_string());
     } else {
       summary_parts.push(format!("{p_short} {p_used}%"));
       if let Some(sp) = s_summary_part {
@@ -2973,16 +2973,16 @@ pub fn parse_dot_wham_usage(val: &Value, fallback_plan_type: Option<&str>) -> Op
       None => s_label_base.to_string(),
     };
     let plan_value = if s_used >= 100 {
-      "已限额 (100%)".to_string()
+      "At limit (100%)".to_string()
     } else {
-      format!("已使用 {s_used}%")
+      format!(" {s_used}%")
     };
     let mut parts = Vec::new();
     if let Some(ref p) = plan_pretty {
       parts.push(p.clone());
     }
     parts.push(if s_used >= 100 {
-      "已限额".to_string()
+      "At limit".to_string()
     } else {
       format!("{s_short} {s_used}%")
     });
@@ -3011,9 +3011,9 @@ pub fn parse_dot_wham_usage(val: &Value, fallback_plan_type: Option<&str>) -> Op
       summary: Some(summary.clone()),
       remaining_percent: None,
       detail: Some(QuotaDetail {
-        plan_label: plan_pretty.unwrap_or_else(|| "ChatGPT 订阅".to_string()),
+        plan_label: plan_pretty.unwrap_or_else(|| "ChatGPT ".to_string()),
         plan_value: cn,
-        plan_subtext: Some("ChatGPT Dot 原生通道".to_string()),
+        plan_subtext: Some("ChatGPT Dot ".to_string()),
         plan_used_percent: None,
         extra_label: None,
         extra_value: None,
@@ -3109,7 +3109,7 @@ pub async fn fetch_session_info(
   cookie_header: &str,
 ) -> ProtocolOutcome<DotSessionInfo> {
   if cookie_header.trim().is_empty() {
-    return ProtocolOutcome::NeedsAuth("未读取到 ChatGPT 登录 Cookie，请先完成登录".to_string());
+    return ProtocolOutcome::NeedsAuth(" ChatGPT Sign In Cookie, DoneSign In".to_string());
   }
   let client = match build_protocol_http_client(proxy_url, 20) {
     Ok(c) => c,
@@ -3133,14 +3133,14 @@ pub async fn fetch_session_info(
           Ok(r) => r,
           Err(e) => {
             return ProtocolOutcome::FallbackWebView(format!(
-              "请求 ChatGPT 会话失败: {}",
+              " ChatGPT SessionFailed: {}",
               crate::protocol_client::format_reqwest_error(&e)
             ));
           }
         },
         Err(_) => {
           return ProtocolOutcome::FallbackWebView(format!(
-            "请求 ChatGPT 会话失败: {}",
+            " ChatGPT SessionFailed: {}",
             crate::protocol_client::format_reqwest_error(&first_err)
           ));
         }
@@ -3148,7 +3148,7 @@ pub async fn fetch_session_info(
     }
     Err(e) => {
       return ProtocolOutcome::FallbackWebView(format!(
-        "请求 ChatGPT 会话失败: {}",
+        " ChatGPT SessionFailed: {}",
         crate::protocol_client::format_reqwest_error(&e)
       ));
     }
@@ -3165,15 +3165,15 @@ pub async fn fetch_session_info(
 
   if is_cloudflare_html(status, &ctype, &body) {
     return ProtocolOutcome::FallbackWebView(
-      "ChatGPT 触发风控验证，请切回网页端窗口手动完成验证".to_string(),
+      "ChatGPT , Open WebViewDone".to_string(),
     );
   }
   if status.as_u16() == 401 || status.as_u16() == 403 {
-    return ProtocolOutcome::NeedsAuth(format!("ChatGPT 登录已失效 (HTTP {})", status.as_u16()));
+    return ProtocolOutcome::NeedsAuth(format!("ChatGPT Session expired (HTTP {})", status.as_u16()));
   }
   if !status.is_success() {
     return ProtocolOutcome::FallbackWebView(format!(
-      "获取 ChatGPT 会话失败 (HTTP {})",
+      " ChatGPT SessionFailed (HTTP {})",
       status.as_u16()
     ));
   }
@@ -3181,7 +3181,7 @@ pub async fn fetch_session_info(
   let val: Value = match serde_json::from_str(&body) {
     Ok(v) => v,
     Err(_) => {
-      return ProtocolOutcome::FallbackWebView("ChatGPT 会话响应格式异常".to_string());
+      return ProtocolOutcome::FallbackWebView("ChatGPT SessionError".to_string());
     }
   };
   let access_token = val
@@ -3192,7 +3192,7 @@ pub async fn fetch_session_info(
     .filter(|s| !s.is_empty())
     .map(ToString::to_string);
   let Some(access_token) = access_token else {
-    return ProtocolOutcome::NeedsAuth("ChatGPT 当前未登录，请重新授权登录".to_string());
+    return ProtocolOutcome::NeedsAuth("ChatGPT Signed out, Sign in again".to_string());
   };
 
   let (jwt_acc, jwt_plan) = parse_jwt_auth_claims(&access_token);
@@ -3285,20 +3285,20 @@ fn map_asb_error<T>(status_code: u16, body: &Value, raw_text: &str) -> ProtocolO
     .map(ToString::to_string);
   if status_code == 401 || code == Some(16) {
     return ProtocolOutcome::NeedsAuth(
-      msg.unwrap_or_else(|| "ChatGPT Dot 鉴权已过期，请重新登录".to_string()),
+      msg.unwrap_or_else(|| "ChatGPT Dot Auth, Sign In".to_string()),
     );
   }
   if status_code == 403 || code == Some(7) {
     return ProtocolOutcome::FallbackWebView(
-      msg.unwrap_or_else(|| "当前账号暂无 Dot 权限或需要 Plus / Pro 订阅".to_string()),
+      msg.unwrap_or_else(|| "Account Dot Limit Plus / Pro ".to_string()),
     );
   }
   let detail = msg.unwrap_or_else(|| {
     let snip: String = raw_text.trim().chars().take(180).collect();
     if snip.is_empty() {
-      format!("Dot RPC 返回 HTTP {status_code}")
+      format!("Dot RPC Back HTTP {status_code}")
     } else {
-      format!("Dot RPC 返回 HTTP {status_code}: {snip}")
+      format!("Dot RPC Back HTTP {status_code}: {snip}")
     }
   });
   ProtocolOutcome::FallbackWebView(detail)
@@ -3333,7 +3333,7 @@ async fn asb_unary_rpc(
       };
       if !should_retry {
         return ProtocolOutcome::FallbackWebView(format!(
-          "Dot {method} 请求失败: {}",
+          "Dot {method} Failed: {}",
           crate::protocol_client::format_reqwest_error(&first_err)
         ));
       }
@@ -3343,14 +3343,14 @@ async fn asb_unary_rpc(
           Ok(r) => r,
           Err(e) => {
             return ProtocolOutcome::FallbackWebView(format!(
-              "Dot {method} 请求失败: {}",
+              "Dot {method} Failed: {}",
               crate::protocol_client::format_reqwest_error(&e)
             ));
           }
         },
         Err(_) => {
           return ProtocolOutcome::FallbackWebView(format!(
-            "Dot {method} 请求失败: {}",
+            "Dot {method} Failed: {}",
             crate::protocol_client::format_reqwest_error(&first_err)
           ));
         }
@@ -3366,7 +3366,7 @@ async fn asb_unary_rpc(
     .to_string();
   let raw = resp.text().await.unwrap_or_default();
   if is_cloudflare_html(status, &ctype, &raw) {
-    return ProtocolOutcome::FallbackWebView("Dot 接口返回验证页，请切回网页端处理".to_string());
+    return ProtocolOutcome::FallbackWebView("Dot Back, Open web view".to_string());
   }
   let parsed: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
   if !status.is_success() {
@@ -3443,7 +3443,7 @@ async fn resolve_aeon_thread_via_asb(
     ProtocolOutcome::FallbackWebView(err) => return ProtocolOutcome::FallbackWebView(err),
   }
 
-  ProtocolOutcome::FallbackWebView("未能创建或定位 ChatGPT Dot 会话线程".to_string())
+  ProtocolOutcome::FallbackWebView(" ChatGPT Dot Session".to_string())
 }
 
 fn extract_user_input_text(content_val: &Value) -> String {
@@ -3558,7 +3558,7 @@ pub fn parse_attach_ndjson_line(line: &str) -> Option<DotAttachEvent> {
     let msg = err
       .get("message")
       .and_then(|v| v.as_str())
-      .unwrap_or("Dot 流式连接出错")
+      .unwrap_or("Dot ")
       .to_string();
     if code == Some(16) {
       return Some(DotAttachEvent::AuthError(msg));
@@ -3642,7 +3642,7 @@ pub fn parse_attach_ndjson_line(line: &str) -> Option<DotAttachEvent> {
         .get("error")
         .and_then(|e| e.get("message").or(Some(e)))
         .and_then(|v| v.as_str())
-        .unwrap_or("Dot 生成失败")
+        .unwrap_or("Dot Failed")
         .to_string();
       return Some(DotAttachEvent::Error(msg));
     }
@@ -3733,14 +3733,14 @@ async fn send_and_stream_via_asb(
           Ok(r) => r,
           Err(e) => {
             return ProtocolOutcome::FallbackWebView(format!(
-              "建立 Dot 流式订阅失败: {}",
+              " Dot Failed: {}",
               crate::protocol_client::format_reqwest_error(&e)
             ));
           }
         },
         Err(_) => {
           return ProtocolOutcome::FallbackWebView(format!(
-            "建立 Dot 流式订阅失败: {}",
+            " Dot Failed: {}",
             crate::protocol_client::format_reqwest_error(&first_err)
           ));
         }
@@ -3748,7 +3748,7 @@ async fn send_and_stream_via_asb(
     }
     Err(e) => {
       return ProtocolOutcome::FallbackWebView(format!(
-        "建立 Dot 流式订阅失败: {}",
+        " Dot Failed: {}",
         crate::protocol_client::format_reqwest_error(&e)
       ));
     }
@@ -3918,7 +3918,7 @@ async fn send_and_stream_via_asb(
   }
 
   if accumulated.trim().is_empty() {
-    return ProtocolOutcome::FallbackWebView("Dot 暂未返回有效回复，建议稍后重试".to_string());
+    return ProtocolOutcome::FallbackWebView("Dot Back, Retry".to_string());
   }
 
   ProtocolOutcome::Ok(ok_result(accumulated, true))
@@ -4013,7 +4013,7 @@ async fn send_and_stream_with_session(
         )
         .await;
       }
-      return ProtocolOutcome::FallbackWebView("未能定位当前 Dot 助手的聊天房间".to_string());
+      return ProtocolOutcome::FallbackWebView(" Dot Assistant".to_string());
     }
     ProtocolOutcome::FallbackWebView(tbo_err) => {
       let (thread_id, canonical_url) = match resolve_aeon_thread_via_asb(&client, proxy_url, session).await {
@@ -4304,13 +4304,13 @@ mod tests {
                   {
                     "userMessage": {
                       "id": "u1",
-                      "content": { "values": [ { "text": { "text": "你好 Dot" } } ] }
+                      "content": { "values": [ { "text": { "text": " Dot" } } ] }
                     }
                   },
                   {
                     "agentMessage": {
                       "id": "a1",
-                      "text": "你好！我是 ChatGPT Dot。"
+                      "text": "! Me ChatGPT Dot. "
                     }
                   }
                 ]
@@ -4323,9 +4323,9 @@ mod tests {
     let msgs = parse_read_thread_messages(&raw);
     assert_eq!(msgs.len(), 2);
     assert_eq!(msgs[0].role, "user");
-    assert_eq!(msgs[0].content, "你好 Dot");
+    assert_eq!(msgs[0].content, " Dot");
     assert_eq!(msgs[1].role, "assistant");
-    assert_eq!(msgs[1].content, "你好！我是 ChatGPT Dot。");
+    assert_eq!(msgs[1].content, "! Me ChatGPT Dot. ");
   }
 
   #[test]
@@ -4457,20 +4457,20 @@ mod tests {
       serde_json::json!({
         "id": "msg_old",
         "role": "assistant",
-        "content": { "text": "旧回复" }
+        "content": { "text": "" }
       }),
       serde_json::json!({
         "id": "msg_user",
         "role": "user",
         "account_user_id": "au_user",
         "request_id": "req_1",
-        "content": { "text": "你是谁" }
+        "content": { "text": "" }
       }),
       serde_json::json!({
         "id": "msg_dot_deleted",
         "deleted_at": "2026-12-04T00:00:00Z",
         "role": "assistant",
-        "content": { "text": "已删除" }
+        "content": { "text": "Delete" }
       }),
       serde_json::json!({
         "id": "msg_dot_1",
@@ -4479,33 +4479,33 @@ mod tests {
           {
             "author": { "role": "assistant" },
             "channel": "analysis",
-            "content": { "content_type": "text", "parts": ["内部思考"] }
+            "content": { "content_type": "text", "parts": [""] }
           },
           {
             "author": { "role": "assistant" },
             "metadata": { "is_hidden": true },
-            "content": { "content_type": "text", "parts": ["隐藏内容"] }
+            "content": { "content_type": "text", "parts": [""] }
           },
           {
             "author": { "role": "assistant" },
-            "content": { "content_type": "text", "parts": ["你好，我是 dot！"] }
+            "content": { "content_type": "text", "parts": [", Me dot! "] }
           }
         ]
       }),
       serde_json::json!({
         "id": "msg_dot_2",
         "account_user_id": "au_dot",
-        "content": { "text": "有什么可以帮你的？" }
+        "content": { "text": "? " }
       }),
     ];
 
     let snap = extract_room_dot_reply(&items, Some("msg_user"), "req_1", &dot_uids, &baseline);
-    assert_eq!(snap.text, "你好，我是 dot！\n\n有什么可以帮你的？");
+    assert_eq!(snap.text, ", Me dot! \n\n? ");
     assert!(!snap.in_progress);
 
     // Without msg_user present in list, baseline prevents old message leakage
     let snap2 = extract_room_dot_reply(&items, Some("msg_missing"), "req_1", &dot_uids, &baseline);
-    assert_eq!(snap2.text, "你好，我是 dot！\n\n有什么可以帮你的？");
+    assert_eq!(snap2.text, ", Me dot! \n\n? ");
     assert_eq!(snap2.messages.len(), 2);
     assert_eq!(snap2.messages[0].id, "msg_dot_1");
     assert_eq!(snap2.messages[1].id, "msg_dot_2");
@@ -4516,14 +4516,14 @@ mod tests {
         "created_at": "2026-12-10T07:01:03Z",
         "account_user_id": "au_dot",
         "generation": { "status": "running" },
-        "content": { "text": "第二条总结消息" }
+        "content": { "text": "Messages" }
       }),
       serde_json::json!({
         "id": "msg_dot_1",
         "created_at": "2026-12-10T07:01:02Z",
         "account_user_id": "au_dot",
         "generation": { "status": "completed" },
-        "content": { "text": "第一条回复消息" }
+        "content": { "text": "Messages" }
       }),
       serde_json::json!({
         "id": "msg_user",
@@ -4531,7 +4531,7 @@ mod tests {
         "role": "user",
         "account_user_id": "au_user",
         "request_id": "req_desc",
-        "content": { "text": "请分段回复" }
+        "content": { "text": "" }
       }),
     ];
     let snap_desc = extract_room_dot_reply(
@@ -4541,22 +4541,22 @@ mod tests {
       &dot_uids,
       &baseline,
     );
-    assert_eq!(snap_desc.text, "第一条回复消息\n\n第二条总结消息");
+    assert_eq!(snap_desc.text, "Messages\n\nMessages");
     assert!(snap_desc.in_progress);
     assert_eq!(snap_desc.messages.len(), 2);
     assert_eq!(snap_desc.messages[0].id, "msg_dot_1");
     assert_eq!(snap_desc.messages[1].id, "msg_dot_2");
 
     let asb_multi = assemble_asb_turn_text(
-      &["第一段已完成回复".to_string(), "第二段已完成回复".to_string()],
-      "第三段流式内容",
+      &["Done".to_string(), "Done".to_string()],
+      "",
     );
     assert_eq!(
       asb_multi,
-      "第一段已完成回复\n\n第二段已完成回复\n\n第三段流式内容"
+      "Done\n\nDone\n\n"
     );
-    let asb_dedup = assemble_asb_turn_text(&["同一段已完成".to_string()], "同一段已完成");
-    assert_eq!(asb_dedup, "同一段已完成");
+    let asb_dedup = assemble_asb_turn_text(&["Done".to_string()], "Done");
+    assert_eq!(asb_dedup, "Done");
   }
 
   #[test]
@@ -4701,7 +4701,7 @@ mod tests {
     assert_eq!(snap.summary.as_deref(), Some("Plus · Dot"));
     let detail = snap.detail.expect("quota detail");
     assert_eq!(detail.plan_used_percent, None);
-    assert!(detail.plan_subtext.as_deref().is_some_and(|s| !s.contains("重置")));
+    assert!(detail.plan_subtext.as_deref().is_some_and(|s| !s.contains("Reset")));
 
     let limited = serde_json::json!({
       "plan_type": "free",
@@ -4722,7 +4722,7 @@ mod tests {
     });
     let lim_snap = parse_dot_wham_usage(&limited, None).expect("limited quota");
     assert_eq!(lim_snap.remaining_percent, Some(0));
-    assert_eq!(lim_snap.summary.as_deref(), Some("Free · 已限额"));
+    assert_eq!(lim_snap.summary.as_deref(), Some("Free · At limit"));
     assert_eq!(lim_snap.detail.unwrap().plan_used_percent, Some(100));
 
     let dot_bucket = serde_json::json!({
@@ -4757,13 +4757,13 @@ mod tests {
     let aeon_snap = parse_dot_wham_usage(&dot_bucket, None).expect("aeon bucket quota");
     assert_eq!(aeon_snap.remaining_percent, Some(58));
     let aeon_detail = aeon_snap.detail.expect("aeon detail");
-    assert_eq!(aeon_detail.plan_label, "Pro · 今日");
+    assert_eq!(aeon_detail.plan_label, "Pro · ");
     assert_eq!(aeon_detail.plan_used_percent, Some(42));
     assert_eq!(aeon_detail.extra_label.as_deref(), Some("Credits"));
     assert_eq!(aeon_detail.extra_value.as_deref(), Some("18.50"));
 
     let (none_summary, none_detail) = format_dot_quota(None);
-    assert_eq!(none_summary.as_deref(), Some("Dot 已连接"));
+    assert_eq!(none_summary.as_deref(), Some("Dot "));
     assert_eq!(none_detail.expect("none detail").plan_used_percent, None);
   }
 
@@ -4775,7 +4775,7 @@ mod tests {
       "id": "msg_dot_1",
       "account_user_id": "au_dot",
       "generation": { "status": "completed" },
-      "content": { "text": "Dot 已完成检查" }
+      "content": { "text": "Dot Done" }
     });
     assert!(!is_dot_room_user(&dot_reply_no_role, &empty_uids));
 
@@ -4783,7 +4783,7 @@ mod tests {
       serde_json::json!({
         "id": "msg_old",
         "role": "assistant",
-        "content": { "text": "历史旧回复" }
+        "content": { "text": "" }
       }),
       dot_reply_no_role,
     ];
@@ -4799,7 +4799,7 @@ mod tests {
       initial_remote_ids: Vec::new(),
     };
     let snap = extract_confirmed_room_reply(&items_no_role, &meta_no_sent, true);
-    assert_eq!(snap.text, "Dot 已完成检查");
+    assert_eq!(snap.text, "Dot Done");
     assert_eq!(snap.messages.len(), 1);
     assert_eq!(snap.messages[0].id, "msg_dot_1");
 
@@ -4813,7 +4813,7 @@ mod tests {
       initial_remote_ids: Vec::new(),
     };
     let snap_fallback = extract_confirmed_room_reply(&items_no_role, &meta_with_sent, false);
-    assert_eq!(snap_fallback.text, "Dot 已完成检查");
+    assert_eq!(snap_fallback.text, "Dot Done");
   }
 
   #[test]
@@ -4826,20 +4826,20 @@ mod tests {
         "role": "user",
         "account_user_id": "au_user",
         "request_id": "req_img",
-        "content": { "text": "画两张赛博雨夜图片" }
+        "content": { "text": "Image" }
       }),
       serde_json::json!({
         "id": "msg_dot_ack",
         "account_user_id": "au_dot",
         "avatar_url": "https://chatgpt.com/avatar/dot.png",
         "generation": { "status": "completed" },
-        "content": { "text": "好，给你两张同风格、不同构图的原图。" }
+        "content": { "text": ", , . " }
       }),
       serde_json::json!({
         "id": "msg_dot_imgs",
         "account_user_id": "au_dot",
         "generation": { "status": "completed" },
-        "content": { "text": "两张 PNG 原图都在附件里。" },
+        "content": { "text": " PNG Attachment. " },
         "attachments": [
           { "id": "file-img-a", "name": "scene_a.png", "mime_type": "image/png" },
           { "asset_pointer": "sediment://file-img-b", "name": "scene_b.png", "content_type": "image_asset_pointer" }
@@ -4850,7 +4850,7 @@ mod tests {
     let snap = extract_room_dot_reply(&items, Some("msg_user"), "req_img", &dot_uids, &baseline);
     assert_eq!(
       snap.text,
-      "好，给你两张同风格、不同构图的原图。\n\n两张 PNG 原图都在附件里。"
+      ", , . \n\n PNG Attachment. "
     );
     assert_eq!(snap.media.len(), 2);
     assert_eq!(snap.media[0].url, "file-service://file-img-a");
@@ -4867,7 +4867,7 @@ mod tests {
         "role": "user",
         "account_user_id": "au_sender",
         "request_id": "req_dot_1",
-        "content": { "text": "请只回复一句话「我在」" }
+        "content": { "text": "'Me'" }
       }),
       serde_json::json!({
         "id": "msg_dot_reply",
@@ -4875,7 +4875,7 @@ mod tests {
         "account_user_id": "au_other_dot_bot",
         "request_id": "req_dot_other",
         "generation": { "status": "completed" },
-        "content": { "text": "我在" }
+        "content": { "text": "Me" }
       }),
     ];
     let meta = DotFollowupMeta {
@@ -4887,7 +4887,7 @@ mod tests {
       initial_remote_ids: Vec::new(),
     };
     let snap = extract_confirmed_room_reply(&items, &meta, true);
-    assert_eq!(snap.text, "我在");
+    assert_eq!(snap.text, "Me");
     assert_eq!(snap.messages.len(), 1);
     assert_eq!(snap.messages[0].id, "msg_dot_reply");
   }
@@ -4898,7 +4898,7 @@ mod tests {
       "id": "msg_dot_dl",
       "account_user_id": "au_dot",
       "generation": { "status": "completed" },
-      "content": { "text": "已出图" },
+      "content": { "text": "" },
       "attachments": [
         {
           "id": "file-abc123",

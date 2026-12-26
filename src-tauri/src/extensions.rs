@@ -34,7 +34,7 @@ pub async fn verify_remote_control_sync_access(
   #[cfg(not(has_local_extensions))]
   {
     let _ = (app, sync_url);
-    Err("开源版与Self-Hosted Sync不支持远程指令控制电脑，仅支持SyncAccount、Cookie、Proxies与聊天记录".to_string())
+    Err("Self-Hosted Sync, SyncAccount, Cookie, Proxies".to_string())
   }
 }
 

@@ -233,16 +233,16 @@ struct AccountQuotaEval {
 
 #[cfg_attr(not(desktop), allow(dead_code))]
 fn is_quota_value_depleted(val: &str) -> bool {
-  val.contains("用尽")
-    || val.contains("耗尽")
+  val.contains("Used up")
+    || val.contains("")
     || val.contains("DEPLETED")
-    || val.contains("剩余 0")
-    || val.contains("剩余0")
+    || val.contains(" 0")
+    || val.contains("0")
 }
 
 #[cfg_attr(not(desktop), allow(dead_code))]
 fn is_quota_value_low(val: &str) -> bool {
-  val.contains("偏低") || val.contains("LOW")
+  val.contains("Low") || val.contains("LOW")
 }
 
 #[cfg_attr(not(desktop), allow(dead_code))]
@@ -268,8 +268,8 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
         || is_quota_value_low(extra_val));
     let extra_is_cap = d.extra_label.as_deref().is_some_and(|lbl| {
       let lower = lbl.to_ascii_lowercase();
-      lbl.contains('月')
-        || lbl.contains('周')
+      lbl.contains("Monthly")
+        || lbl.contains("Wk")
         || lower.contains("monthly")
         || lower.contains("weekly")
     });
@@ -719,25 +719,25 @@ fn is_dangerous_protocol_approval(approval: &DirectApprovalRequest) -> bool {
   let hint = approval.display_hint.as_deref().unwrap_or("");
   let combined = format!("{} {}", approval.summary, hint);
   let cjk_terms = [
-    "删除",
-    "移除",
-    "注销",
-    "清空",
-    "退出登录",
-    "退出账户",
-    "确认退出",
-    "支付",
-    "付款",
-    "购买",
-    "订阅",
-    "充值",
-    "转账",
-    "密码",
-    "更改邮箱",
-    "停用",
-    "封禁",
-    "银行卡",
-    "信用卡",
+    "Delete",
+    "Remove",
+    "",
+    "Clear",
+    "Sign Out",
+    "Sign out",
+    "Sign out",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "Password",
+    "",
+    "Disable",
+    "",
+    "",
+    "",
   ];
   if cjk_terms.iter().any(|t| combined.contains(t)) {
     return true;
@@ -785,10 +785,10 @@ pub(super) fn is_negative_approval_decision(raw: &str) -> bool {
     || low.contains("decline")
     || low.contains("block")
     || low.contains("refuse")
-    || clean.contains("拒绝")
-    || clean.contains("取消")
-    || clean.contains("不允许")
-    || clean.contains("不批准")
+    || clean.contains("Deny")
+    || clean.contains("Cancel")
+    || clean.contains("Allow")
+    || clean.contains("")
 }
 
 fn pick_protocol_auto_approve_decision(
@@ -827,20 +827,20 @@ fn pick_protocol_auto_approve_decision(
       || low.contains("decline")
       || low.contains("cancel")
       || low.contains("never")
-      || raw.contains("拒绝")
-      || raw.contains("不允许")
-      || raw.contains("不批准")
-      || raw.contains("禁止")
-      || raw.contains("取消")
+      || raw.contains("Deny")
+      || raw.contains("Allow")
+      || raw.contains("")
+      || raw.contains("")
+      || raw.contains("Cancel")
   };
   if let Some(opt) = approval.options.iter().find(|o| {
     if o.destructive || is_negative_text(&o.label) || is_negative_text(&o.decision) {
       return false;
     }
     let lbl = o.label.to_ascii_lowercase();
-    o.label.contains("永久")
-      || o.label.contains("始终")
-      || o.label.contains("总是")
+    o.label.contains("")
+      || o.label.contains("")
+      || o.label.contains("")
       || lbl.contains("always")
       || lbl.contains("forever")
       || lbl.contains("permanent")
@@ -877,11 +877,11 @@ fn pick_protocol_auto_approve_decision(
     dec_low.starts_with("allow")
       || dec_low.starts_with("approve")
       || matches!(dec_low.as_str(), "yes" | "ok" | "continue" | "confirm" | "accept")
-      || o.label.contains("允许")
-      || o.label.contains("同意")
-      || o.label.contains("确认")
-      || o.label.contains("继续")
-      || o.label.contains("批准")
+      || o.label.contains("Allow")
+      || o.label.contains("")
+      || o.label.contains("")
+      || o.label.contains("Continue")
+      || o.label.contains("")
       || lbl_low == "yes"
       || lbl_low == "ok"
       || lbl_low == "continue"
@@ -1210,16 +1210,16 @@ impl SessionManager {
         let needs_fix = acc.auth_state != AuthState::Authenticated
           || acc.cookie_expires_at_ms.is_some()
           || acc.cookie_session_only
-          || (acc.auto_alias && acc.alias == "待登录账号");
+          || (acc.auto_alias && acc.alias == "Sign InAccount");
         if needs_fix {
           acc.auth_state = AuthState::Authenticated;
           acc.cookie_expires_at_ms = None;
           acc.cookie_session_only = false;
-          if acc.auto_alias && acc.alias == "待登录账号" {
+          if acc.auto_alias && acc.alias == "Sign InAccount" {
             acc.alias = resolve_provider(&acc.provider_id)
               .map(|s| s.info.short_name)
               .filter(|s| !s.trim().is_empty())
-              .unwrap_or_else(|| "自定义账号".to_string());
+              .unwrap_or_else(|| "CustomAccount".to_string());
             acc.auto_alias = false;
           }
           startup_store_dirty = true;
@@ -1971,7 +1971,7 @@ impl SessionManager {
     let mut chars = trimmed.chars();
     let head: String = chars.by_ref().take(80).collect();
     if chars.next().is_some() {
-      format!("{head}…")
+      format!("{head}...")
     } else {
       head
     }
@@ -2159,7 +2159,7 @@ impl SessionManager {
           &provider_label,
           "logged_out",
           self.notification_text(
-            "登录态已失效，请在看板中重新登录或切换其他可用账号",
+            "Sign-inExpired, Sign InSwitchAvailable",
             "Your session has expired. Sign in again or switch to another account.",
           ),
         )
@@ -2178,7 +2178,7 @@ impl SessionManager {
           &provider_label,
           "quota_depleted",
           self.notification_text(
-            "当前账号额度已耗尽，建议在看板中一键切换到其他可用账号",
+            "AccountUsed up, SwitchAvailable",
             "This account has reached its usage limit. Switch to another account.",
           ),
         )
@@ -2192,12 +2192,12 @@ impl SessionManager {
       if exp <= now || exp.saturating_sub(now) <= 24 * 3600 * 1000 {
         let msg = if exp <= now {
           self.notification_text(
-            "Cookie 已过期，请及时刷新或重新登录",
+            "Cookie expired, RefreshSign In",
             "Your cookies have expired. Refresh or sign in again.",
           )
         } else {
           self.notification_text(
-            "Cookie 将在 24 小时内过期，建议提前续签",
+            "Cookie  24 , ",
             "Your cookies expire within 24 hours.",
           )
         };
@@ -2225,18 +2225,18 @@ impl SessionManager {
   ) -> Result<(), String> {
     if !enable_popup && !enable_sound {
       return Err(self.notification_text(
-        "请至少开启「系统弹窗通知」或「提示音」中的一项",
+        "'\'''",
         "Enable system notifications or a notification sound.",
       ).to_string());
     }
-    let title = self.notification_text("Headquarter · 通知测试", "Headquarter · Test notification");
-    let body = self.notification_text("AI 回复通知已启用", "AI reply notifications are enabled.");
+    let title = self.notification_text("Headquarter · Test", "Headquarter · Test notification");
+    let body = self.notification_text("AI Enabled", "AI reply notifications are enabled.");
     let permission_error = self.notification_text(
-      "系统通知权限未授予，请在系统设置中允许「Headquarter」发送通知",
+      "Limit, SettingsAllow'Headquarter'Send",
       "Allow notifications for Headquarter in your system settings.",
     );
-    let send_error = self.notification_text("发送测试通知失败", "Failed to send test notification");
-    let task_error = self.notification_text("通知任务异常", "Notification task failed");
+    let send_error = self.notification_text("SendTest notificationFailed", "Failed to send test notification");
+    let task_error = self.notification_text("Error", "Notification task failed");
     let payload = AiReplyNotificationPayload {
       kind: "test".to_string(),
       title: title.to_string(),
@@ -2307,7 +2307,7 @@ impl SessionManager {
             active: false,
             step: 0,
             max_steps: 0,
-            action: "已触发急停".to_string(),
+            action: "".to_string(),
             target_name: String::new(),
           },
         );
@@ -2333,11 +2333,11 @@ impl SessionManager {
           Self::toggle_main_window(app_cb);
         }
       })
-      .map_err(|e| format!("快捷键格式无效或已被其他应用占用: {e}"))?;
+      .map_err(|e| format!(": {e}"))?;
       Ok(true)
     })
     .await
-    .map_err(|e| format!("应用全局快捷键中断: {e}"))?
+    .map_err(|e| format!(": {e}"))?
   }
 
   pub(crate) fn snapshot_from_locked(locked: &InnerState) -> ManagerSnapshot {
@@ -2476,7 +2476,7 @@ impl SessionManager {
       let proxy_url = if expand_rand {
         n.url
       } else {
-        let port = n.url.port().ok_or_else(|| "订阅节点缺少本地端口".to_string())?;
+        let port = n.url.port().ok_or_else(|| "Subscription".to_string())?;
         Url::parse(&format!("socks5h://127.0.0.1:{port}")).map_err(|error| error.to_string())?
       };
       #[cfg(desktop)]
@@ -2551,7 +2551,7 @@ impl SessionManager {
         )?;
         return Ok(Some(local_url));
       }
-      return Err("绑定的代理池没有可用节点".to_string());
+      return Err("Proxies".to_string());
     }
     if let Some(raw_proxy) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
       let expanded = platform::resolve_proxy_url_template_with_session(
@@ -2596,9 +2596,9 @@ impl SessionManager {
         return Ok(Some(local_url));
       }
       if let Some(err) = crate::singbox_sidecar::last_sync_error() {
-        return Err(format!("代理池内核未就绪，已阻止直连（{err}）"));
+        return Err(format!("Proxies, Direct({err})"));
       }
-      return Err("绑定的代理池或指定节点不可用，已阻止直连".to_string());
+      return Err("Proxies, Direct".to_string());
     }
     let resolved_single = platform::resolve_proxy_url_template_with_session(
       account.proxy_url.as_deref().unwrap_or_default(),
@@ -2630,7 +2630,7 @@ impl SessionManager {
       )
       .is_some()
       {
-        return Err("中转链式代理未就绪，已阻止绕过中转直连".to_string());
+        return Err(", Direct".to_string());
       }
     }
     platform::parse_account_proxy(&resolved_single)
@@ -2708,15 +2708,15 @@ impl SessionManager {
             && start_s.bytes().all(|b| b.is_ascii_digit())
             && end_s.bytes().all(|b| b.is_ascii_digit())
           {
-            let start_p: u16 = start_s.parse().map_err(|_| format!("端口范围无效: {trimmed}"))?;
-            let end_p: u16 = end_s.parse().map_err(|_| format!("端口范围无效: {trimmed}"))?;
+            let start_p: u16 = start_s.parse().map_err(|_| format!(": {trimmed}"))?;
+            let end_p: u16 = end_s.parse().map_err(|_| format!(": {trimmed}"))?;
             if start_p == 0 || end_p < start_p || end_p - start_p > 100 {
-              return Err(format!("端口范围无效或跨度过大(最多100个): {trimmed}"));
+              return Err(format!("(100): {trimmed}"));
             }
             for port in start_p..=end_p {
               let candidate = format!("{prefix}:{port}");
               let parsed = platform::parse_account_proxy(&candidate)?
-                .ok_or_else(|| format!("代理地址无效: {candidate}"))?;
+                .ok_or_else(|| format!(": {candidate}"))?;
               let normalized = platform::format_account_proxy(&parsed);
               if seen.insert(normalized.clone()) {
                 out.push(normalized);
@@ -2727,14 +2727,14 @@ impl SessionManager {
         }
       }
       let parsed = platform::parse_account_proxy(trimmed)?
-        .ok_or_else(|| format!("代理地址无效: {trimmed}"))?;
+        .ok_or_else(|| format!(": {trimmed}"))?;
       let normalized = platform::format_account_proxy(&parsed);
       if seen.insert(normalized.clone()) {
         out.push(normalized);
       }
     }
     if out.is_empty() {
-      return Err("请至少输入一条有效代理地址".to_string());
+      return Err("".to_string());
     }
     Ok(out)
   }
@@ -2841,7 +2841,7 @@ impl SessionManager {
   pub async fn load_chat_history(&self, owner: String, before: usize) -> Result<Vec<GroupChatMessage>, String> {
     let directory = self.app_data_dir().await;
     tokio::task::spawn_blocking(move || AccountStorage::history(&directory, &owner, before))
-      .await.map_err(|error| format!("读取历史消息失败：{error}"))?
+      .await.map_err(|error| format!("MessagesFailed: {error}"))?
   }
 
   pub async fn run_startup_tasks(self: &Arc<Self>, app: &AppHandle) {
@@ -3095,7 +3095,7 @@ impl SessionManager {
         if in_cleanup || !exists {
           locked.store.last_committed = None;
           locked.persist_or_notify(MessageWrites::Unchanged);
-          locked.notice = Some("上次记录的账号键不存在或已清理，已回到管理页".to_string());
+          locked.notice = Some("Account, Manage".to_string());
           None
         } else if !enabled {
           None
@@ -3177,7 +3177,7 @@ impl SessionManager {
   fn close_warm_entry(app: &AppHandle, entry: WarmDesktopEntry) {
     entry.alive_flag.store(false, Ordering::SeqCst);
     if entry.readiness.borrow().is_ok() {
-      let _ = entry.readiness.send_replace(Err("该账号页面已关闭".to_string()));
+      let _ = entry.readiness.send_replace(Err("AccountClose".to_string()));
     }
     entry.probe_notify.notify_one();
     if let Some(popup_label) = entry.popup_label {
@@ -4189,7 +4189,7 @@ impl SessionManager {
       dest
     } else {
       std::fs::write(&fallback_dest, bundle.as_bytes())
-        .map_err(|e| format!("写入本地诊断日志失败: {e}"))?;
+        .map_err(|e| format!("Failed: {e}"))?;
       fallback_dest
     };
     crate::observability::record_feature("diag.export");
@@ -4200,7 +4200,7 @@ impl SessionManager {
       saved_local_path: Some(path_str.clone()),
       log_lines,
       byte_size,
-      message: format!("已导出脱敏诊断日志：{path_str}"),
+      message: format!("Export: {path_str}"),
     })
   }
 
@@ -4211,7 +4211,7 @@ impl SessionManager {
   ) -> Result<crate::observability::DiagnosticSubmitResult, String> {
     let (meta, official_url, official_token, _) = self.build_diagnostic_meta_and_auth().await;
     let Some(base_url) = official_url else {
-      return Err("当前安装包未配置官方日志接收服务，请改用「导出本地日志」发给开发者".to_string());
+      return Err("Configure, 'Export local logs'".to_string());
     };
     let clean_summary = summary.as_deref().unwrap_or("").trim();
     let (logs, log_lines) = crate::observability::read_sanitized_logs(256 * 1024);
@@ -4231,7 +4231,7 @@ impl SessionManager {
       saved_local_path: None,
       log_lines,
       byte_size,
-      message: format!("脱敏日志已上报，工单号：{report_id}"),
+      message: format!(", Ticket number:{report_id}"),
     })
   }
 }
