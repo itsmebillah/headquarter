@@ -84,7 +84,7 @@ jobs:
           mkdir -p out
           exe=$(find src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis -maxdepth 1 -type f -name '*-setup.exe' | head -n 1)
           msi=$(find src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi -maxdepth 1 -type f -name '*.msi' | head -n 1)
-          app_bin="src-tauri/target/x86_64-pc-windows-msvc/release/accounthub.exe"
+          app_bin="src-tauri/target/x86_64-pc-windows-msvc/release/headquarter.exe"
           sing_bin="src-tauri/binaries/sing-box-x86_64-pc-windows-msvc.exe"
           if [ -z "$exe" ]; then echo "::error::No NSIS *-setup.exe found"; exit 1; fi
           if [ -z "$msi" ]; then echo "::error::No WiX *.msi found"; exit 1; fi
