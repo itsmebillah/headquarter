@@ -329,18 +329,12 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                 try {
                     val hasMultiProfile = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
                     if (hasMultiProfile) {
-                        if (args.isColdStart) {
-                            val allNames = ProfileStore.getInstance().allProfileNames
-                            if (!allNames.contains(args.uuid)) {
-                                invoke.reject(AccountSessionLanguage.text("Account profile does not exist", "Account profile does not exist"))
-                                return@runOnUiThread
-                            }
-                        }
+                        // Native-protocol accounts (e.g. Gemini) may not have a
+                        // WebView profile yet on first sign-in. Create it instead
+                        // of rejecting, otherwise "Sign in in app" loops back to
+                        // the same sheet with "Account profile does not exist".
+                        ProfileStore.getInstance().getOrCreateProfile(args.uuid)
                     } else {
-                        if (args.isColdStart && !LegacyCookieVault.allProfileNames(activity).contains(args.uuid)) {
-                            invoke.reject(AccountSessionLanguage.text("Account profile does not exist", "Account profile does not exist"))
-                            return@runOnUiThread
-                        }
                         LegacyCookieVault.ensureProfile(activity, args.uuid)
                     }
 
