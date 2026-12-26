@@ -986,7 +986,7 @@ pub fn export_bundled_extension(app_data_dir: &Path) -> Result<PathBuf, String> 
 
   let text_files: &[(&str, &[u8])] = &[
     ("manifest.json", include_bytes!("../../browser-extension/manifest.json")),
-    ("_locales/zh_CN/messages.json", include_bytes!("../../browser-extension/_locales/zh_CN/messages.json")),
+    ("_locales/en/messages.json", include_bytes!("../../browser-extension/_locales/en/messages.json")),
     ("_locales/en/messages.json", include_bytes!("../../browser-extension/_locales/en/messages.json")),
     ("background.js", include_bytes!("../../browser-extension/background.js")),
     ("cdp_engine.js", include_bytes!("../../browser-extension/cdp_engine.js")),

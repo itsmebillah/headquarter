@@ -2644,11 +2644,7 @@ pub mod desktop_browser_login {
 
           if saw_v20_app_bound && list.iter().all(|c| c.name != "__Secure-1PSID") {
             return Err(format!(
-<<<<<<< Updated upstream
               "{} protects cookies with app-bound encryption (v20), so Headquarter cannot read them from disk. Use the Headquarter browser companion extension, or tap 'Paste Cookie manually' below.",
-=======
-              "{} Enable (v20),  Cookie, 'Paste Cookie Manually'",
->>>>>>> Stashed changes
               browser.display_name
             ));
           }
