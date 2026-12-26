@@ -1730,7 +1730,7 @@ async fn translate_text(
 }
 
 #[tauri::command]
-async fn should_play_reply_sound(app: AppHandle, webview: tauri::Webview) -> Result<bool, String> {
+async fn should_play_reply_sound(app: AppHandle, webview: tauri::Webview) -> Result<String, String> {
   if webview.label() != "manager" {
     return Err("Only the account manager view can check reply sound state".to_string());
   }
@@ -1739,12 +1739,21 @@ async fn should_play_reply_sound(app: AppHandle, webview: tauri::Webview) -> Res
     // Respect silent/vibrate, Do Not Disturb and the notification volume:
     // the WebView plays reply sounds on the media stream, which ignores them.
     let state = platform::mobile::notification_sound_state(&app).await?;
-    Ok(state.should_play)
+    Ok(
+      if state.should_play {
+        "sound"
+      } else if state.should_vibrate {
+        "vibrate"
+      } else {
+        "silent"
+      }
+      .to_string(),
+    )
   }
   #[cfg(not(target_os = "android"))]
   {
     let _ = &app;
-    Ok(true)
+    Ok("sound".to_string())
   }
 }
 

@@ -278,11 +278,13 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
             val interruptionFilter = notifications.currentInterruptionFilter
             // Silent/vibrate, DND, or a muted notification stream must keep
             // reply sounds quiet even though WebView audio uses media volume.
+            val dndOff = interruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
             val shouldPlay = ringerMode == AudioManager.RINGER_MODE_NORMAL &&
-                notificationVolume > 0 &&
-                interruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
+                notificationVolume > 0 && dndOff
+            val shouldVibrate = ringerMode == AudioManager.RINGER_MODE_VIBRATE && dndOff
             val ret = JSObject().apply {
                 put("shouldPlay", shouldPlay)
+                put("shouldVibrate", shouldVibrate)
                 put("ringerMode", ringerMode)
                 put("notificationVolume", notificationVolume)
                 put("interruptionFilter", interruptionFilter)

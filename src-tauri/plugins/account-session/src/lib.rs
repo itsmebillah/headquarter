@@ -193,6 +193,7 @@ pub async fn set_ui_language(app: &AppHandle, english: bool) -> Result<(), Strin
 #[serde(rename_all = "camelCase")]
 pub struct NotificationSoundState {
   pub should_play: bool,
+  pub should_vibrate: bool,
   pub ringer_mode: i32,
   pub notification_volume: i32,
   pub interruption_filter: i32,

@@ -2776,8 +2776,12 @@ function playReplyNotificationSound(
     // volume) before playing a reply sound; explicit previews still play.
     if (!force && isMobilePlatform(snapshot?.platform)) {
       try {
-        const allowed = await invoke<boolean>("should_play_reply_sound");
-        if (!allowed) return;
+        const mode = await invoke<string>("should_play_reply_sound");
+        if (mode === "vibrate") {
+          navigator.vibrate?.(200);
+          return;
+        }
+        if (mode !== "sound") return;
       } catch {
         return;
       }
