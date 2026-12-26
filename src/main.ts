@@ -8148,9 +8148,9 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
         <div class="modal-card">
           <div class="modal-title">Community</div>
-          <div class="modal-desc">No community group is set up for Headquarter yet.</div>
+          <div class="modal-desc">Scan the Billah Traders Bangla QR to donate, or connect on GitHub and Facebook.</div><div class="sponsor-qr-grid"><img class="sponsor-qr-img" src="/billah-traders-bangla-qr.png" alt="Billah Traders Bangla QR" /></div><div class="modal-desc"></div>
           <div class="modal-footer">
-            <button id="modal-cancel-btn" class="btn primary" type="button">${tHtml("关闭")}</button>
+            <button id="community-open-github-btn" class="btn" type="button" data-external-url="https://github.com/itsmebillah">GitHub</button><button id="community-open-facebook-btn" class="btn" type="button" data-external-url="https://www.facebook.com/profile.php?id=100078295025889">Facebook</button><button id="modal-cancel-btn" class="btn primary" type="button">Close</button>
           </div>
         </div>
       </div>
@@ -8161,9 +8161,9 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
         <div class="modal-card sponsor-modal-card">
           <div class="modal-title">Support Headquarter</div>
-          <div class="modal-desc">Donations are currently disabled.<!-- To enable: set DONATION_ENABLED / DONATION_RECIPIENT in src/main.ts to your own recipient details. --></div>
+          <div class="modal-desc">Donate by scanning the Billah Traders Bangla QR.</div><div class="sponsor-qr-grid"><img class="sponsor-qr-img" src="/billah-traders-bangla-qr.png" alt="Billah Traders Bangla QR" /></div><div class="modal-desc"><!-- To enable: set DONATION_ENABLED / DONATION_RECIPIENT in src/main.ts to your own recipient details. --></div>
           <div class="modal-footer">
-            <button id="modal-cancel-btn" class="btn primary" type="button">${tHtml("关闭")}</button>
+            <button id="community-open-github-btn" class="btn" type="button" data-external-url="https://github.com/itsmebillah">GitHub</button><button id="community-open-facebook-btn" class="btn" type="button" data-external-url="https://www.facebook.com/profile.php?id=100078295025889">Facebook</button><button id="modal-cancel-btn" class="btn primary" type="button">Close</button>
           </div>
         </div>
       </div>
@@ -11701,7 +11701,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             }
           </div>
           <div class="modal-footer">
-            <button id="modal-cancel-btn" class="btn primary" type="button">${tHtml("关闭")}</button>
+            <button id="community-open-github-btn" class="btn" type="button" data-external-url="https://github.com/itsmebillah">GitHub</button><button id="community-open-facebook-btn" class="btn" type="button" data-external-url="https://www.facebook.com/profile.php?id=100078295025889">Facebook</button><button id="modal-cancel-btn" class="btn primary" type="button">Close</button>
           </div>
         </div>
       </div>
@@ -18663,14 +18663,6 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#thanks-open-sponsor-btn")?.addEventListener("click", () => {
     void setModal({ kind: "sponsor" });
-  });
-
-  document.querySelectorAll<HTMLButtonElement>("[data-copy-wechat]").forEach((btn) => {
-    btn.addEventListener("click", (ev) => {
-      const target = ev.currentTarget as HTMLButtonElement;
-      const wechatId = target.dataset.copyWechat ?? "";
-      void copyTextWithFlash(wechatId, target, t("已复制群号"));
-    });
   });
 
   document.querySelector("#community-copy-telegram-btn")?.addEventListener("click", (ev) => {
