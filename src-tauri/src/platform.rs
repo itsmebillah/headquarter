@@ -2821,7 +2821,7 @@ pub async fn write_macos_cookies_to_store(
         let value = NSString::from_str(&spec.value);
         let path = NSString::from_str(&spec.path);
         let domain = NSString::from_str(&spec.domain);
-        let domain_lower = spec.domain.to_ascii_lowercase();
+        let domain_lower = spec.domain.trim_start_matches('.').to_ascii_lowercase();
         let opposite_domain = match domain_lower.strip_prefix('.') {
           Some(bare) => bare.to_string(),
           None => format!(".{domain_lower}"),
@@ -3778,7 +3778,7 @@ fn parse_imported_cookies_inner(
           let (dom_opt, dom_cookie) = if is_host_prefix || base_domain.is_empty() {
             (None, Some(false))
           } else {
-            (Some(base_domain.as_str()), Some(true))
+            (Some(base_domain.trim_start_matches('.')), Some(true))
           };
           push_validated_imported_cookie(
             &mut out,
@@ -4110,7 +4110,7 @@ pub async fn write_windows_cookie_specs(
   let replace_conflicts: HashSet<(String, String, String)> = specs
     .iter()
     .filter_map(|spec| {
-      let domain = spec.domain.to_ascii_lowercase();
+      let domain = spec.domain.trim_start_matches('.').to_ascii_lowercase();
       let opposite = domain
         .strip_prefix('.')
         .map(ToString::to_string)
@@ -4145,7 +4145,7 @@ pub async fn write_windows_cookie_specs(
             let cookie = mgr.CreateCookie(
               &HSTRING::from(&spec.name),
               &HSTRING::from(&spec.value),
-              &HSTRING::from(&spec.domain),
+              &HSTRING::from(spec.domain.trim_start_matches('.').to_ascii_lowercase()),
               &HSTRING::from(&spec.path),
             )?;
             let max_age = spec
@@ -4153,7 +4153,7 @@ pub async fn write_windows_cookie_specs(
               .unwrap_or(SESSION_COOKIE_FALLBACK_MAX_AGE_SECS)
               .clamp(60, 365 * 86_400);
             cookie.SetExpires((now + max_age) as f64)?;
-            cookie.SetIsSecure(spec.secure)?;
+            cookie.SetIsSecure(spec.secure || spec.name.starts_with("__Secure-") || spec.name.starts_with("__Host-") || spec.same_site.eq_ignore_ascii_case("none"))?;
             cookie.SetIsHttpOnly(spec.http_only)?;
             let same_site = match spec.same_site.as_deref() {
               Some("lax") => Some(COREWEBVIEW2_COOKIE_SAME_SITE_KIND_LAX),
@@ -4228,23 +4228,23 @@ pub async fn write_windows_cookie_specs(
     .iter()
     .map(|cookie| {
       let path = if cookie.path.is_empty() { "/" } else { cookie.path.as_str() };
-      ((cookie.name.as_str(), cookie.domain.as_str(), path), cookie)
+      ((cookie.name.as_str(), cookie.domain.trim_start_matches('.'), path), cookie)
     })
     .collect();
   let mut expected_by_scope = std::collections::HashMap::new();
   for spec in specs {
     let path = if spec.path.is_empty() { "/" } else { spec.path.as_str() };
     expected_by_scope.insert(
-      (spec.name.as_str(), spec.domain.to_ascii_lowercase(), path),
+      (spec.name.as_str(), spec.domain.trim_start_matches('.').to_ascii_lowercase(), path),
       spec,
     );
   }
   if expected_by_scope.iter().any(|((name, domain, path), spec)| {
     written_by_scope
-      .get(&(*name, domain.as_str(), *path))
+      .get(&(*name, domain.trim_start_matches('.'), *path))
       .is_none_or(|cookie| {
         cookie.value != spec.value
-          || cookie.secure != spec.secure
+          || cookie.secure != (spec.secure || spec.name.starts_with("__Secure-") || spec.name.starts_with("__Host-") || spec.same_site.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("none")))
           || cookie.http_only != spec.http_only
           || spec
             .same_site
