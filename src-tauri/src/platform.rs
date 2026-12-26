@@ -4244,7 +4244,7 @@ pub async fn write_windows_cookie_specs(
                   let name = take_pwstr(raw);
                   old.Domain(&mut raw)?;
                   let domain = take_pwstr(raw).to_ascii_lowercase();
-                  let dom_clean = domain;
+                  let dom_clean = domain.clone();
                   old.Path(&mut raw)?;
                   let path = take_pwstr(raw);
                   let clear_by_host = clear_hosts_owned

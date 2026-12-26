@@ -128,6 +128,8 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
@@ -208,6 +210,9 @@ jobs:
       - name: Build universal signed APK (ARM64 + ARMv7a)
         env:
           SINGBOX_ANDROID_ABIS: arm64-v8a,armeabi-v7a
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+          NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
         run: npm run tauri -- android build --apk --target aarch64 --target armv7 --ci
       - name: Collect & verify signed universal APK
         env:
@@ -248,6 +253,15 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build frontend hot-update bundle
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx vite build --outDir frontend-dist
       - name: Generate latest.json manifest & release notes
         env:
           VER: ${{ needs.version.outputs.version }}
@@ -273,12 +287,34 @@ jobs:
               return {"url": f"{base}/{filename}", "sha256": h.hexdigest(), "filename": filename, "size": p.stat().st_size}
           exe_name = f"Headquarter_{ver}_x64-setup.exe"
           apk_name = f"Headquarter_{ver}_android.apk"
+          import hashlib, shutil
+          frontend_hot = None
+          fdist = pathlib.Path("frontend-dist")
+          if fdist.is_dir():
+              files = []
+              entry_js = entry_css = None
+              for fp in sorted(fdist.rglob("*")):
+                  if not fp.is_file(): continue
+                  rel = fp.relative_to(fdist).as_posix()
+                  asset = "frontend-" + rel.replace("/", "__")
+                  shutil.copy2(fp, dist / asset)
+                  data = fp.read_bytes()
+                  files.append({"path": rel, "url": f"https://github.com/{repo}/releases/download/{tag}/{asset}", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
+                  if rel.startswith("assets/") and rel.endswith(".js"): entry_js = rel
+                  if rel.startswith("assets/") and rel.endswith(".css"): entry_css = rel
+              frontend_hot = {"bundleVersion": ver, "minCoreVersion": ver, "maxCoreVersion": None, "entryJs": entry_js, "entryCss": entry_css, "notes": notes, "pubDate": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "files": files}
+          min_version = os.environ.get("MIN_SUPPORTED_VERSION") or "0.0.0"
           manifest = {
               "version": ver,
               "notes": notes,
               "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "release_page_url": f"https://github.com/{repo}/releases/tag/{tag}",
               "platforms": {"windows": asset_info(exe_name), "android": asset_info(apk_name)},
+              "frontendHot": frontend_hot,
+              "minSupportedVersion": min_version,
+              "minVersion": min_version,
+              "minVersionEnforceAtMs": None,
+              "minVersionNotice": "Please update Headquarter to the latest version. / অনুগ্রহ করে Headquarter সর্বশেষ সংস্করণে আপডেট করুন।",
           }
           (dist / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           print((dist / "latest.json").read_text(encoding="utf-8"))
