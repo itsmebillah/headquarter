@@ -3188,6 +3188,7 @@ impl SessionManager {
       tauri::async_runtime::spawn(async move {
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(600);
         let mut import_failures: u8 = 0;
+        let mut monitor_poll_failures: u8 = 0;
         let mut wait_psidts_rounds: u8 = 0;
         let mut bridge_poll_err_notified = false;
         loop {
@@ -3242,10 +3243,20 @@ impl SessionManager {
               if captured_opt.is_none() {
                 match monitor.poll().await {
                   Ok(Some(c)) => {
+                    monitor_poll_failures = 0;
                     captured_opt = Some(c);
                   }
-                  Ok(None) => {}
+                  Ok(None) => {
+                    monitor_poll_failures = 0;
+                  }
                   Err(err) => {
+                    // Transient failures (browser database locked mid-write,
+                    // profile still flushing) must not abort sign-in: keep
+                    // polling and only give up after repeated failures.
+                    monitor_poll_failures = monitor_poll_failures.saturating_add(1);
+                    if monitor_poll_failures < 20 {
+                      continue;
+                    }
                     if !mgr_task.browser_bridge.has_connected_client() {
                       {
                         let mut guard = mgr_task.gemini_browser_pending.lock().unwrap_or_else(|e| e.into_inner());

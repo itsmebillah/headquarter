@@ -1416,7 +1416,8 @@ pub mod desktop_browser_login {
       .and_then(|s| s.to_str())
       .unwrap_or("db.sqlite");
     let dst = dir.join(file_name);
-    std::fs::copy(src, &dst).map_err(|e| format!("复制浏览器数据库失败: {e}"))?;
+    copy_file_shared(src, &dst)
+      .map_err(|e| format!("Could not read the browser database (it may be locked while the browser is writing): {e}"))?;
     for suffix in ["-wal", "-shm"] {
       let mut sidecar_os = src.as_os_str().to_os_string();
       sidecar_os.push(suffix);
@@ -1424,10 +1425,51 @@ pub mod desktop_browser_login {
       if sidecar_src.is_file() {
         let mut sidecar_dst_os = dst.as_os_str().to_os_string();
         sidecar_dst_os.push(suffix);
-        let _ = std::fs::copy(&sidecar_src, PathBuf::from(sidecar_dst_os));
+        let _ = copy_file_shared(&sidecar_src, &PathBuf::from(sidecar_dst_os));
       }
     }
     Ok((TempSqliteDir { dir }, dst))
+  }
+
+
+  /// Copy a browser database file that the browser may hold open.
+  /// On Windows, open with full share mode so a running Chrome/Edge does
+  /// not block the read with "being used by another process" (os error 32),
+  /// and retry briefly while the browser is mid-write.
+  fn copy_file_shared(src: &Path, dst: &Path) -> std::io::Result<u64> {
+    let mut last_err: Option<std::io::Error> = None;
+    for attempt in 0..8 {
+      if attempt > 0 {
+        std::thread::sleep(Duration::from_millis(250));
+      }
+      let mut opts = std::fs::OpenOptions::new();
+      opts.read(true);
+      #[cfg(windows)]
+      {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+        opts.share_mode(0x0000_0007);
+      }
+      match opts.open(src) {
+        Ok(mut input) => match std::fs::File::create(dst) {
+          Ok(mut output) => match std::io::copy(&mut input, &mut output) {
+            Ok(n) => return Ok(n),
+            Err(e) => last_err = Some(e),
+          },
+          Err(e) => last_err = Some(e),
+        },
+        Err(e) => last_err = Some(e),
+      }
+      // Only sharing/lock violations are worth retrying.
+      let retryable = matches!(
+        last_err.as_ref().and_then(|e| e.raw_os_error()),
+        Some(32) | Some(33)
+      );
+      if !retryable {
+        break;
+      }
+    }
+    Err(last_err.unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::Other, "copy failed")))
   }
 
   fn open_sqlite_readonly_copy(src: &Path) -> Result<(TempSqliteDir, Connection), String> {
