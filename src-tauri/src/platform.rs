@@ -890,7 +890,12 @@ pub async fn create_windows_account_webview(
       }));
     Arc::clone(profiles.entry(profile_dir.to_path_buf()).or_default())
   };
-  let _guard = profile.create_lock.lock().await;
+  let _guard = tokio::time::timeout(
+    std::time::Duration::from_secs(15),
+    profile.create_lock.lock(),
+  )
+  .await
+  .map_err(|_| "账号视图创建超时，请稍后重试".to_string())?;
   let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(12);
   loop {
     match window.add_child(build()?, position, size) {

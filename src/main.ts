@@ -2848,8 +2848,10 @@ function loadDesktopSidebarLayout(): DesktopSidebarLayout {
     if (!raw) return def;
     const p = JSON.parse(raw) as Partial<DesktopSidebarLayout>;
     return {
-      railVisible: typeof p.railVisible === "boolean" ? p.railVisible : true,
-      listVisible: typeof p.listVisible === "boolean" ? p.listVisible : true,
+      // Always restore with account switcher visible; a persisted collapsed
+      // list can be covered by the native account webview on Windows.
+      railVisible: true,
+      listVisible: true,
       railWidth:
         typeof p.railWidth === "number" && Number.isFinite(p.railWidth)
           ? Math.max(DESKTOP_RAIL_MIN_W, Math.min(DESKTOP_RAIL_MAX_W, Math.round(p.railWidth)))
@@ -3160,7 +3162,7 @@ function setChatPlatformFilter(next: string): void {
 
 const mobileCollapsedGroups = new Set<string>(loadStringSetStorage(MOBILE_COLLAPSED_GROUPS_KEY));
 type DesktopTab = "chats" | "contacts" | "pools" | "notes" | "office" | (string & {});
-let desktopTab: DesktopTab = "hub";
+let desktopTab: DesktopTab = "chats";
 let desktopSearchQuery = "";
 let desktopQuickMenuOpen = false;
 let desktopDrawerOpen = false;
@@ -7909,6 +7911,12 @@ async function callCommand(
       }
       render();
       restoreScrollPosition();
+      window.setTimeout(() => {
+        if (myGen === navSwitchGen && optimisticSwitching === optimisticTarget) {
+          optimisticSwitching = null;
+          render();
+        }
+      }, 20000);
     }
     try {
       const nextSnap = await invoke<ManagerSnapshot>(cmd, args);

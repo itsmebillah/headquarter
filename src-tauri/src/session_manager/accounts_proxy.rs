@@ -1814,10 +1814,13 @@ impl SessionManager {
       return Ok(None);
     }
 
-    let permit = Arc::clone(&self.windows_cookie_read_semaphore)
-      .acquire_owned()
-      .await
-      .map_err(|_| "Cookie 读取队列不可用".to_string())?;
+    let permit = tokio::time::timeout(
+      std::time::Duration::from_secs(10),
+      Arc::clone(&self.windows_cookie_read_semaphore).acquire_owned(),
+    )
+    .await
+    .map_err(|_| "Cookie 读取超时，请稍后重试".to_string())?
+    .map_err(|_| "Cookie 读取队列不可用".to_string())?;
     {
       let locked = self.inner.lock().await;
       if let Some(webview) = locked

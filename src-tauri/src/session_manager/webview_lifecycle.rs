@@ -817,21 +817,28 @@ impl SessionManager {
     if should_resume_pull {
       self.trigger_cloud_pull_on_resume(app, 25_000);
     }
-    if needs_cue_probe {
-      let cookie_header = self
-        .read_cue_cookie_header_for_key(app, &key)
-        .await
-        .unwrap_or_default();
-      if crate::protocol_cue::extract_cue_token(&cookie_header).is_some() {
-        let _ = self.refresh_cue_account_status(app, &key.uuid).await;
-      }
-    } else if needs_lw_probe {
-      let _ = self
-        .refresh_lightweight_account_status(app, key.clone(), false)
-        .await;
-    }
-    if (needs_cue_probe || needs_lw_probe) && self.current_seq.load(Ordering::SeqCst) != next_seq {
-      return Ok(self.get_snapshot().await);
+    // Never block account switching on a status probe: cookie/profile reads
+    // can queue indefinitely on Windows and trap the UI on the loading
+    // overlay (Gemini). Probe in background; it emits a fresh snapshot.
+    if needs_cue_probe || needs_lw_probe {
+      let mgr_bg = Arc::clone(self);
+      let app_bg = app.clone();
+      let key_bg = key.clone();
+      tauri::async_runtime::spawn(async move {
+        if needs_cue_probe {
+          let cookie_header = mgr_bg
+            .read_cue_cookie_header_for_key(&app_bg, &key_bg)
+            .await
+            .unwrap_or_default();
+          if crate::protocol_cue::extract_cue_token(&cookie_header).is_some() {
+            let _ = mgr_bg.refresh_cue_account_status(&app_bg, &key_bg.uuid).await;
+          }
+        } else {
+          let _ = mgr_bg
+            .refresh_lightweight_account_status(&app_bg, key_bg, false)
+            .await;
+        }
+      });
     }
 
     #[cfg(desktop)]
