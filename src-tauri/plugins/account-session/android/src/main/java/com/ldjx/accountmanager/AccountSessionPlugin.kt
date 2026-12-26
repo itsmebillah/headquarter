@@ -614,6 +614,8 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                     } else {
                         null
                     }
+                // Persist the profile cookie jar so the session survives an app restart.
+                cookieManager?.flush()
                 val arr = JSArray()
                 val allowedSet = args.allowedHosts
                     .map { it.trim().trimStart('.').lowercase() }

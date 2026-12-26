@@ -14463,17 +14463,16 @@ function renderNativeDirectStageCard(
     const isWaiting = state.geminiBrowserWaitingUuid === acc.uuid;
     const isMobile = isMobilePlatform(state.platform);
     const geminiManualBoxHtml =
-      geminiShowCookiePaste || isMobile
+      geminiShowCookiePaste
         ? `
           <div class="cue-token-box">
             <div class="cue-token-head">
               <span>${tHtml("Import Cookie (must contain __Secure-1PSID / __Secure-1PSIDTS)")}</span>
-              ${!isMobile ? `<button id="gemini-toggle-paste-btn" class="mini-link-btn" type="button">${tHtml("Collapse")}</button>` : ""}
+              <button id="gemini-toggle-paste-btn" class="mini-link-btn" type="button">${tHtml("Collapse")}</button>
             </div>
             <textarea id="gemini-cookie-input" class="modal-textarea compact-cookie-textarea" rows="3" placeholder="${tHtml("Paste Cookie request header (__Secure-1PSID=...; __Secure-1PSIDTS=...), Netscape cookies.txt or JSON array...")}" ${cueStageBusy ? "disabled" : ""}>${escapeHtml(geminiCookieDraft)}</textarea>
             <div class="cue-stage-actions">
               <button id="gemini-import-cookie-btn" class="btn primary" type="button" ${cueStageBusy ? "disabled" : ""}>${cueStageBusy ? t("Verifying...") : t("Import Cookie and verify")}</button>
-              ${isMobile ? `<button id="gemini-start-browser-login-btn" class="btn" type="button" ${cueStageBusy ? "disabled" : ""}>Sign in to Gemini in app</button>` : ""}
             </div>
           </div>
         `
@@ -14493,7 +14492,7 @@ function renderNativeDirectStageCard(
         <div class="placeholder-desc">
           ${
             isMobile
-              ? t("To prevent the built-in WebView from triggering Google risk-control account bans, Gemini uses a pure native protocol direct connection. Please sign in to gemini.google.com in your system browser, then import the Cookie to connect; using a fixed proxy route is recommended.")
+              ? t("Sign in to Google inside the app. Your session is saved separately for this account.")
               : isWaiting
                 ? t("Opened the Google account chooser in your default browser. Select a signed-in account to enter Gemini and cookies will be captured automatically.")
                 : t("To avoid Google WebView risk controls, Gemini connects via native protocol. Click below to open Google account chooser in your default browser, pick a signed-in account, and auto-capture cookies.")
@@ -14518,7 +14517,12 @@ function renderNativeDirectStageCard(
               </div>
               ${isWaiting && !geminiShowCookiePaste ? `<div class="cue-stage-actions"><button id="gemini-toggle-paste-btn" class="mini-link-btn" type="button">${tHtml("Auto-capture failed? Paste Cookie manually")}</button></div>` : ""}
             `
-            : ""
+            : `
+              <div class="cue-stage-actions">
+                <button id="gemini-start-browser-login-btn" class="btn primary" type="button" ${cueStageBusy ? "disabled" : ""}>${tHtml("Sign in to Gemini in app")}</button>
+                ${geminiShowCookiePaste ? "" : `<button id="gemini-toggle-paste-btn" class="btn" type="button">${tHtml("Paste Cookie Manually")}</button>`}
+              </div>
+            `
         }
         ${geminiManualBoxHtml}
         <div class="cue-stage-danger-row"><button class="mini-link-btn danger" data-provider-id="${escapeHtml(acc.providerId)}" data-remove-uuid="${escapeHtml(acc.uuid)}" type="button">${tHtml("Remove this account")}</button></div>

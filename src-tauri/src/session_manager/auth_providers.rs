@@ -1,5 +1,13 @@
 use super::*;
 
+#[cfg(any(mobile, test))]
+const GEMINI_MOBILE_LOGIN_URL: &str =
+  "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fgemini.google.com%2Fapp";
+
+#[cfg(any(mobile, test))]
+const GEMINI_MOBILE_LOGIN_HOSTS: &[&str] =
+  &["google.com", "accounts.google.com.bd", "accounts.youtube.com"];
+
 impl SessionManager {
   pub(super) async fn read_multi_host_cookie_header(
     &self,
@@ -3386,98 +3394,113 @@ impl SessionManager {
         app: &AppHandle,
         uuid: &str,
     ) -> Result<ManagerSnapshot, String> {
-        let (alias, auto_alias) = {
-            let locked = self.inner.lock().await;
-            locked
+        let key = AccountKey { provider_id: ProviderId::gemini(), uuid: uuid.to_string() };
+        let (alias, auto_alias, proxy_url, profile_dir) = {
+            let mut locked = self.inner.lock().await;
+            let acc = locked
                 .store
                 .accounts
                 .iter()
-                .find(|a| a.uuid == uuid)
-                .map(|a| (a.alias.clone(), a.auto_alias))
-                .unwrap_or_else(|| ("Gemini".to_string(), false))
+                .find(|a| a.provider_id.is_gemini() && a.uuid == uuid)
+                .ok_or_else(|| "Gemini account not found".to_string())?;
+            let found = (
+                acc.alias.clone(),
+                acc.auto_alias,
+                Self::resolve_account_effective_proxy(&locked.store, acc)?,
+                locked.app_data_dir.join("profiles").join(uuid),
+            );
+            // The sign-in view replaces whatever account view was in front.
+            locked.active_slot = None;
+            locked.notice = None;
+            found
         };
-        // Allocate a fresh switch sequence: sending 0 makes the Android
-        // coordinator reject the open as "Switch request expired" once any
-        // earlier switch has advanced latestSwitchSeq.
-        let expected_seq = self.current_seq.fetch_add(1, Ordering::SeqCst) + 1;
-        let view_instance_id = self.view_counter.fetch_add(1, Ordering::SeqCst);
-        {
-            let mut locked = self.inner.lock().await;
-            locked.active_slot = Some(ActiveSessionSlot {
-                account_key: AccountKey {
-                    provider_id: ProviderId::gemini(),
-                    uuid: uuid.to_string(),
-                },
-                view_instance_id,
-                switch_seq: expected_seq,
-                committed: false,
-            });
-        }
-        let payload = crate::platform::mobile::OpenMobileAccountPayload {
-            provider_id: "gemini".to_string(),
-            provider_name: "Gemini".to_string(),
-            uuid: uuid.to_string(),
-            alias,
-            auto_alias,
-            entry_url: "https://gemini.google.com/app".to_string(),
-            allowed_hosts: vec![
-                "gemini.google.com".to_string(),
-                "accounts.google.com".to_string(),
-                "myaccount.google.com".to_string(),
-                "google.com".to_string(),
-            ],
-            proxy_url: None,
-            timezone: None,
-            timezone_init_script: None,
-            desktop_bridge_script: None,
-            switch_seq: expected_seq,
-            view_instance_id,
-            is_cold_start: true,
-        };
-        if let Err(err) = crate::platform::mobile::open_account_session(app, payload).await {
-            let mut locked = self.inner.lock().await;
-            if locked.active_slot.as_ref().is_some_and(|s| {
-                s.switch_seq == expected_seq && s.view_instance_id == view_instance_id
-            }) {
-                locked.active_slot = None;
+
+        // The Android side drops any request older than the newest one it has
+        // seen, so every attempt needs a fresh sequence (never 0).
+        let mut seq = 0;
+        let mut opened = Err("Could not open Gemini sign-in. Please try again.".to_string());
+        for _ in 0..2 {
+            seq = self.current_seq.fetch_add(1, Ordering::SeqCst) + 1;
+            let payload = crate::platform::mobile::OpenMobileAccountPayload {
+                provider_id: "gemini".to_string(),
+                provider_name: "Gemini".to_string(),
+                uuid: uuid.to_string(),
+                alias: alias.clone(),
+                auto_alias,
+                entry_url: GEMINI_MOBILE_LOGIN_URL.to_string(),
+                allowed_hosts: GEMINI_MOBILE_LOGIN_HOSTS.iter().map(|h| h.to_string()).collect(),
+                proxy_url: None,
+                timezone: None,
+                timezone_init_script: None,
+                desktop_bridge_script: None,
+                switch_seq: seq,
+                view_instance_id: self.view_counter.fetch_add(1, Ordering::SeqCst),
+                is_cold_start: true,
+            };
+            self.gemini_mobile_login_seq.store(seq, Ordering::SeqCst);
+            opened = crate::platform::mobile::open_account_session(app, payload).await;
+            match &opened {
+                Err(err) if err.contains("Switch request expired") => continue,
+                _ => break,
             }
-            return Err(err);
         }
+        if let Err(err) = opened {
+            self.gemini_mobile_login_seq.store(0, Ordering::SeqCst);
+            return Err(format!("Could not open Gemini sign-in. Please tap Sign in again. ({err})"));
+        }
+
         let mgr = self.clone();
         let app_task = app.clone();
-        let uuid_task = uuid.to_string();
         tauri::async_runtime::spawn(async move {
-            for _ in 0..150 {
+            let mut last_header = String::new();
+            for round in 0u32..300 {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                let key = AccountKey { provider_id: ProviderId::gemini(), uuid: uuid_task.clone() };
+                // A newer switch or sign-in owns the view now.
+                if mgr.current_seq.load(Ordering::SeqCst) != seq {
+                    return;
+                }
+                let closed = mgr.gemini_mobile_login_seq.load(Ordering::SeqCst) != seq;
                 let header = mgr
-                    .read_multi_host_cookie_header(
-                        &app_task,
-                        &key,
-                        vec!["gemini.google.com".to_string(), "accounts.google.com".to_string(), "google.com".to_string()],
-                    )
+                    .read_multi_host_cookie_header(&app_task, &key, Vec::new())
                     .await
                     .unwrap_or_default();
-                if header.contains("__Secure-1PSID=") {
-                    match mgr
-                        .import_account_cookies(&app_task, "gemini", &uuid_task, &header)
-                        .await
-                    {
-                        Ok(snap) => mgr.emit_snapshot(&app_task, &snap),
-                        Err(err) => {
-                            let snap = {
-                                let mut locked = mgr.inner.lock().await;
-                                locked.notice =
-                                    Some(format!("Gemini sign-in cookie import failed: {err}"));
-                                Self::snapshot_from_locked(&locked)
-                            };
-                            mgr.emit_snapshot(&app_task, &snap);
+                // A stored cookie may be expired, so only a successful server
+                // check counts as signed in.
+                if crate::protocol_gemini::has_gemini_auth_cookie(&header)
+                    && (closed || header != last_header || round % 5 == 0)
+                {
+                    last_header = header.clone();
+                    crate::protocol_gemini::clear_persisted_state(&profile_dir, &key.uuid);
+                    let outcome = crate::protocol_gemini::resolve_session_info(
+                        &profile_dir,
+                        &key.uuid,
+                        proxy_url.as_ref(),
+                        &header,
+                        true,
+                    )
+                    .await;
+                    if matches!(outcome, crate::protocol_client::ProtocolOutcome::Ok(_)) {
+                        if mgr.current_seq.load(Ordering::SeqCst) != seq {
+                            return;
                         }
+                        mgr.invalidate_windows_protocol_cookie_cache(&key);
+                        let _ = mgr.refresh_lightweight_account_status(&app_task, key.clone(), true).await;
+                        mgr.schedule_auth_cloud_push(&app_task);
+                        mgr.close_gemini_login_view(&app_task, seq).await;
+                        return;
                     }
-                    let _ = crate::platform::mobile::close_active_session(&app_task, expected_seq).await;
+                }
+                if closed {
                     break;
                 }
             }
+            mgr.close_gemini_login_view(&app_task, seq).await;
+            let snap = {
+                let mut locked = mgr.inner.lock().await;
+                locked.notice = Some("Gemini sign-in was not completed. Tap Sign in to try again.".to_string());
+                Self::snapshot_from_locked(&locked)
+            };
+            mgr.emit_snapshot(&app_task, &snap);
         });
         let snap = {
             let locked = self.inner.lock().await;
@@ -3485,6 +3508,19 @@ impl SessionManager {
         };
         self.emit_snapshot(app, &snap);
         Ok(snap)
+    }
+
+    #[cfg(mobile)]
+    async fn close_gemini_login_view(&self, app: &AppHandle, seq: u64) {
+        // Only close our own view, and use a newer sequence so Android accepts it.
+        if self
+            .current_seq
+            .compare_exchange(seq, seq + 1, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+        {
+            self.gemini_mobile_login_seq.store(0, Ordering::SeqCst);
+            let _ = crate::platform::mobile::close_active_session(app, seq + 1).await;
+        }
     }
 
     pub async fn cancel_gemini_browser_login(
@@ -3503,5 +3539,20 @@ impl SessionManager {
     };
     self.emit_snapshot(app, &snap);
     Ok(snap)
+  }
+}
+
+#[cfg(test)]
+mod gemini_mobile_login_tests {
+  use super::*;
+
+  #[test]
+  fn login_entry_host_is_allowed() {
+    let url = url::Url::parse(GEMINI_MOBILE_LOGIN_URL).unwrap();
+    let host = url.host_str().unwrap();
+    assert!(GEMINI_MOBILE_LOGIN_HOSTS
+      .iter()
+      .any(|h| host == *h || host.ends_with(&format!(".{h}"))));
+    assert_eq!(url.scheme(), "https");
   }
 }

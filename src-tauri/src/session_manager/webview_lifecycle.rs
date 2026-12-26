@@ -3667,6 +3667,7 @@ impl SessionManager {
         switch_seq,
         view_instance_id,
       } => {
+        let _ = self.gemini_mobile_login_seq.compare_exchange(switch_seq, 0, Ordering::SeqCst, Ordering::SeqCst);
         let (snap, closed_xiaodou_key) = {
           let mut locked = self.inner.lock().await;
           let matched_key = locked

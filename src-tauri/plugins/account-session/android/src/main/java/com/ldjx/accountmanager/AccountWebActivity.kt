@@ -1605,6 +1605,8 @@ class AccountWebActivity : AppCompatActivity() {
         headerTitleView.text = AccountSessionLanguage.text("Verifying session...", "Verifying session...")
         loadingView.visibility = View.VISIBLE
 
+        // Gemini views are sign-in views: always load fresh, never reuse a cached page.
+        if (spec.providerId == "gemini") RecentAccountPages.discardProfile(spec.uuid)
         val cached = if (hasMultiProfile) RecentAccountPages.take(this, spec) else null
         var wv: WebView? = cached
         try {
@@ -1711,6 +1713,10 @@ class AccountWebActivity : AppCompatActivity() {
 
                     committedAuthority = if (mainLoadFailed) null else uri.encodedAuthority
                     AccountSessionCoordinator.emitPageCommitVisible(spec, url)
+                    // The sign-in view has no active slot in Rust, so reveal it here.
+                    if (spec.providerId == "gemini") {
+                        AccountSessionCoordinator.markCommittedAndReveal(spec.switchSeq, "Gemini")
+                    }
                 }
 
                 override fun onPageFinished(view: WebView, url: String?) {
@@ -2124,6 +2130,8 @@ class AccountWebActivity : AppCompatActivity() {
 
     private fun startIdentityProbeLoop(spec: AndroidAccountSessionSpec) {
         stopIdentityProbeLoop()
+        // Rust verifies Gemini sign-in itself; a page probe must not log the account out mid-login.
+        if (spec.providerId == "gemini") return
         val probeScript = buildProbeScript(spec)
         var consecutiveLoggedOut = 0
         var loggedOutReported = false
@@ -2491,7 +2499,9 @@ class AccountWebActivity : AppCompatActivity() {
             }
             return true
         }
-        if (AccountSessionCoordinator.isGoogleOAuthHost(uri) && !spec.allowedHosts.any { it == "*" }) {
+        if (AccountSessionCoordinator.isGoogleOAuthHost(uri) && spec.providerId != "gemini" &&
+            !spec.allowedHosts.any { it == "*" }
+        ) {
             if (isPopup) destroyPopupWebView()
             AccountSessionCoordinator.emitExternalAuthUnavailable(
                 spec.switchSeq,

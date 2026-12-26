@@ -1139,6 +1139,9 @@ pub struct SessionManager {
   hark_login_state: std::sync::Mutex<PendingHarkLoginState>,
   dot_oauth_pending: std::sync::Mutex<Option<DotOAuthPending>>,
   gemini_browser_pending: std::sync::Mutex<Option<GeminiBrowserLoginPending>>,
+  /// Switch sequence of the open Android Gemini sign-in view; 0 when none.
+  #[cfg(mobile)]
+  gemini_mobile_login_seq: AtomicU64,
   direct_inflight_cancels:
     std::sync::Mutex<HashMap<(ProviderId, String, String), tokio::sync::oneshot::Sender<()>>>,
   cue_listeners: std::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>,
@@ -1320,6 +1323,8 @@ impl SessionManager {
       hark_login_state: std::sync::Mutex::new(PendingHarkLoginState::default()),
       dot_oauth_pending: std::sync::Mutex::new(None),
       gemini_browser_pending: std::sync::Mutex::new(None),
+      #[cfg(mobile)]
+      gemini_mobile_login_seq: AtomicU64::new(0),
       direct_inflight_cancels: std::sync::Mutex::new(HashMap::new()),
       cue_listeners: std::sync::Mutex::new(HashMap::new()),
       cue_account_turn_locks: std::sync::Mutex::new(HashMap::new()),

@@ -755,6 +755,8 @@ export const english = {
   "Cookie required": "Cookie required",
   "Waiting for sign-in verification": "Waiting for sign-in verification",
   "Sign-in required": "Sign-in required",
+  "Sign in to Google inside the app. Your session is saved separately for this account.": "Sign in to Google inside the app. Your session is saved separately for this account.",
+  "Sign in to Gemini in app": "Sign in to Gemini in app",
   "Verifying...": "Verifying...",
   "Verify and save": "Verify and save",
   "Paste Cue Token / Callback URL / Cookie": "Paste Cue Token / Callback URL / Cookie",
