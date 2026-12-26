@@ -160,6 +160,66 @@ pub fn build_openai_models_endpoint(base_url: &str) -> Result<String, String> {
   }
 }
 
+
+/// Gateway model-list compat: accept OpenAI `data[].id`, plus common gateway
+/// variants `models[]`, a bare array, and `name`/`model` string fields.
+pub fn parse_gateway_model_list(parsed: &Value) -> Vec<String> {
+  let arr = parsed.get("data").and_then(|v| v.as_array())
+    .or_else(|| parsed.get("models").and_then(|v| v.as_array()))
+    .or_else(|| parsed.as_array());
+  let mut models: Vec<String> = arr.map(|items| {
+    items.iter().filter_map(|item| {
+      if let Some(s) = item.as_str() {
+        return Some(s.trim().to_string());
+      }
+      ["id", "name", "model"].iter()
+        .find_map(|k| item.get(k).and_then(|v| v.as_str()))
+        .map(|s| s.trim().to_string())
+    }).filter(|s| !s.is_empty()).take(200).collect()
+  }).unwrap_or_default();
+  models.sort();
+  models.dedup();
+  models
+}
+
+/// Gateway chat-response compat: content may be a string, an array of parts
+/// ({type:"text",text} / {text}), or only reasoning_content on some gateways.
+pub fn extract_gateway_message_text(msg_obj: &Value) -> String {
+  if let Some(text) = msg_obj.get("content").and_then(|v| v.as_str()) {
+    if !text.trim().is_empty() {
+      return text.trim().to_string();
+    }
+  }
+  if let Some(parts) = msg_obj.get("content").and_then(|v| v.as_array()) {
+    let joined: Vec<String> = parts.iter().filter_map(|p| {
+      p.as_str().map(ToString::to_string)
+        .or_else(|| p.get("text").and_then(|v| v.as_str()).map(ToString::to_string))
+    }).collect();
+    if !joined.is_empty() {
+      return joined.join("").trim().to_string();
+    }
+  }
+  for key in ["reasoning_content", "reasoning", "text"] {
+    if let Some(text) = msg_obj.get(key).and_then(|v| v.as_str()) {
+      if !text.trim().is_empty() {
+        return text.trim().to_string();
+      }
+    }
+  }
+  String::new()
+}
+
+/// True when a gateway 400 looks like an unsupported-parameter rejection we
+/// can retry around (drop tool_choice first, then tools).
+pub fn gateway_error_is_param_compat(status: u16, body: &str) -> bool {
+  if status != 400 && status != 422 {
+    return false;
+  }
+  let low = body.to_ascii_lowercase();
+  ["tool_choice", "tools", "unsupported", "unknown parameter", "unrecognized", "invalid parameter", "not supported"]
+    .iter().any(|k| low.contains(k))
+}
+
 pub async fn fetch_openai_models(base_url: &str, api_key: &str) -> Result<Vec<String>, String> {
   let endpoint = build_openai_models_endpoint(base_url)?;
   let client = crate::platform::new_reqwest_client_builder_with_alpn(true)
@@ -213,19 +273,7 @@ pub async fn fetch_openai_models(base_url: &str, api_key: &str) -> Result<Vec<St
   }
   let parsed: Value =
     serde_json::from_str(&raw).map_err(|e| format!("ModelList JSON Failed: {e}"))?;
-  let mut models: Vec<String> = parsed
-    .get("data")
-    .and_then(|v| v.as_array())
-    .map(|arr| {
-      arr
-        .iter()
-        .filter_map(|item| item.get("id").and_then(|v| v.as_str()))
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .take(200)
-        .collect()
-    })
-    .unwrap_or_default();
+  let mut models: Vec<String> = parse_gateway_model_list(&parsed);
   models.sort();
   models.dedup();
   if models.is_empty() {
@@ -343,11 +391,39 @@ fn infer_attachment_mime(att: &crate::protocol_client::DirectUploadAttachment) -
   }
 }
 
+const MAX_INLINE_ATTACHMENT_BYTES: usize = 20 * 1024 * 1024;
+
+fn load_attachment_bytes_and_b64(
+  att: &crate::protocol_client::DirectUploadAttachment,
+) -> Option<(Vec<u8>, String)> {
+  use base64::Engine as _;
+  let b64 = att.data_base64.trim();
+  if !b64.is_empty() {
+    if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64) {
+      if bytes.len() <= MAX_INLINE_ATTACHMENT_BYTES {
+        return Some((bytes, b64.to_string()));
+      }
+    }
+    return None;
+  }
+  let lp = att
+    .local_path
+    .as_deref()
+    .map(str::trim)
+    .filter(|s| !s.is_empty())?;
+  let meta = std::fs::metadata(lp).ok()?;
+  if !meta.is_file() || meta.len() as usize > MAX_INLINE_ATTACHMENT_BYTES {
+    return None;
+  }
+  let bytes = std::fs::read(lp).ok()?;
+  let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+  Some((bytes, encoded))
+}
+
 fn build_openai_user_content(
   user_prompt: &str,
   attachments: &[crate::protocol_client::DirectUploadAttachment],
 ) -> Value {
-  use base64::Engine as _;
   let mut parts: Vec<Value> = Vec::new();
   if !user_prompt.trim().is_empty() {
     parts.push(serde_json::json!({
@@ -356,30 +432,50 @@ fn build_openai_user_content(
     }));
   }
   for att in attachments {
-    let mime = infer_attachment_mime(att);
-    let low_mime = mime.to_ascii_lowercase();
-    if low_mime.starts_with("image/") {
-      let b64_owned: String = if !att.data_base64.trim().is_empty() {
-        att.data_base64.trim().to_string()
-      } else if let Some(lp) = att.local_path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        match std::fs::metadata(lp) {
-          Ok(meta) if meta.is_file() && meta.len() <= 20 * 1024 * 1024 => {
-            std::fs::read(lp)
-              .map(|bytes| base64::engine::general_purpose::STANDARD.encode(&bytes))
-              .unwrap_or_default()
-          }
-          _ => String::new(),
-        }
-      } else {
-        String::new()
-      };
-      if !b64_owned.is_empty() {
-        parts.push(serde_json::json!({
-          "type": "image_url",
-          "image_url": { "url": format!("data:{mime};base64,{b64_owned}") }
-        }));
-      }
+    let loaded = load_attachment_bytes_and_b64(att);
+    let sniffed = loaded
+      .as_ref()
+      .and_then(|(bytes, _)| crate::doc_extract::sniff_mime_from_bytes(bytes));
+
+    if let (Some(img_mime), Some((_, b64))) = (
+      sniffed.filter(|m| {
+        matches!(
+          *m,
+          "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+        )
+      }),
+      loaded.as_ref(),
+    ) {
+      parts.push(serde_json::json!({
+        "type": "image_url",
+        "image_url": { "url": format!("data:{img_mime};base64,{b64}") }
+      }));
       continue;
+    }
+
+    if sniffed == Some("application/pdf") {
+      if let Some((_, b64)) = loaded.as_ref().filter(|(_, b)| !b.is_empty()) {
+        let pdf_name = if att.name.to_ascii_lowercase().ends_with(".pdf") {
+          att.name.clone()
+        } else {
+          format!("{}.pdf", att.name)
+        };
+        parts.push(serde_json::json!({
+          "type": "file",
+          "file": {
+            "filename": pdf_name,
+            "file_data": format!("data:application/pdf;base64,{b64}")
+          }
+        }));
+        continue;
+      }
+      if let Some(doc_text) = crate::doc_extract::extract_attachment_text(att) {
+        parts.push(serde_json::json!({
+          "type": "text",
+          "text": format!("[Attachment document: {}]\n{}", att.name, doc_text)
+        }));
+        continue;
+      }
     }
 
     if let Some(doc_text) = crate::doc_extract::extract_attachment_text(att) {
@@ -390,35 +486,29 @@ fn build_openai_user_content(
       continue;
     }
 
-    let b64 = att.data_base64.trim();
-    if b64.is_empty() {
-      if let Some(lp) = att
-        .local_path
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-      {
-        parts.push(serde_json::json!({
-          "type": "text",
-          "text": format!("[AttachmentPath: {} ({})]", att.name, lp)
-        }));
-      }
-      continue;
-    }
-    if low_mime == "application/pdf" || att.name.to_ascii_lowercase().ends_with(".pdf") {
-      parts.push(serde_json::json!({
-        "type": "text",
-        "text": format!("[Attachment: {}]\n(, Image PDF Password)", att.name)
-      }));
+    let display_mime = sniffed
+      .map(str::to_string)
+      .unwrap_or_else(|| infer_attachment_mime(att));
+    let notice = if let Some(lp) = att
+      .local_path
+      .as_deref()
+      .map(str::trim)
+      .filter(|s| !s.is_empty())
+    {
+      format!(
+        "[Attachment: {} ({display_mime}); this API does not support direct binary inline, local path: {lp}]",
+        att.name
+      )
     } else {
-      parts.push(serde_json::json!({
-        "type": "file",
-        "file": {
-          "filename": att.name,
-          "file_data": format!("data:{mime};base64,{b64}")
-        }
-      }));
-    }
+      format!(
+        "[Attachment: {} ({display_mime}); this API does not support direct binary inline]",
+        att.name
+      )
+    };
+    parts.push(serde_json::json!({
+      "type": "text",
+      "text": notice
+    }));
   }
   if parts.len() == 1
     && !user_prompt.trim().is_empty()
@@ -800,6 +890,7 @@ where
     }
   };
   let mut consecutive_failures: u32 = 0;
+  let mut gateway_compat_level: u8 = 0; // 1=drop tool_choice, 2=drop tools
   let mut last_call_sig: Option<String> = None;
   let mut repeat_count: u32 = 0;
 
@@ -830,10 +921,12 @@ where
       "stream": false,
       "messages": messages
     });
-    if !tools.is_empty() {
+    if !tools.is_empty() && gateway_compat_level < 2 {
       if let Some(obj) = body.as_object_mut() {
         obj.insert("tools".to_string(), Value::Array(tools.clone()));
-        obj.insert("tool_choice".to_string(), serde_json::json!("auto"));
+        if gateway_compat_level < 1 {
+          obj.insert("tool_choice".to_string(), serde_json::json!("auto"));
+        }
       }
     }
     let body_bytes = serde_json::to_vec(&body).map_err(|e| format!("Failed: {e}"))?;
@@ -877,6 +970,14 @@ where
       .await
       .map_err(|e| format!("ModelFailed: {e}"))?;
     if !status.is_success() {
+      if gateway_compat_level < 2
+        && !tools.is_empty()
+        && gateway_error_is_param_compat(status.as_u16(), &raw_json)
+      {
+        gateway_compat_level += 1;
+        step = step.saturating_sub(1);
+        continue;
+      }
       let msg = serde_json::from_str::<Value>(&raw_json)
         .ok()
         .and_then(|v| {
@@ -897,12 +998,7 @@ where
       .and_then(|c0| c0.get("message"))
       .cloned()
       .ok_or_else(|| "API  choices[0].message".to_string())?;
-    let text_content = msg_obj
-      .get("content")
-      .and_then(|v| v.as_str())
-      .unwrap_or("")
-      .trim()
-      .to_string();
+    let text_content = extract_gateway_message_text(&msg_obj);
     let tool_calls = msg_obj
       .get("tool_calls")
       .and_then(|v| v.as_array())
@@ -947,10 +1043,12 @@ where
         .unwrap_or("")
         .trim()
         .to_string();
-      let raw_args = func
-        .get("arguments")
-        .and_then(|v| v.as_str())
-        .unwrap_or("{}");
+      let raw_args_owned: String = match func.get("arguments") {
+        Some(Value::String(s)) => s.clone(),
+        Some(other) if !other.is_null() => other.to_string(),
+        _ => "{}".to_string(),
+      };
+      let raw_args = raw_args_owned.as_str();
       let args_val: Value = serde_json::from_str(raw_args).unwrap_or_else(|_| serde_json::json!({}));
 
       let mcp_binding = mcp_bindings.get(&tool_name).cloned();
@@ -1496,9 +1594,24 @@ where
 #[cfg(test)]
 mod tests {
   use super::{
-    build_cli_args_and_stdin, build_openai_endpoint, extract_openai_sse_delta,
-    normalize_external_agent_input,
+    build_cli_args_and_stdin, build_openai_endpoint, extract_gateway_message_text,
+    extract_openai_sse_delta, gateway_error_is_param_compat, normalize_external_agent_input,
+    parse_gateway_model_list,
   };
+
+  #[test]
+  fn gateway_model_and_message_compat() {
+    let v = serde_json::json!({"models":[{"name":"b-model"},{"id":"a-model"},"c-model"]});
+    assert_eq!(parse_gateway_model_list(&v), vec!["a-model","b-model","c-model"]);
+    let v2 = serde_json::json!([{"model":"x"}]);
+    assert_eq!(parse_gateway_model_list(&v2), vec!["x"]);
+    let msg = serde_json::json!({"content":[{"type":"text","text":"hi "},{"text":"there"}]});
+    assert_eq!(extract_gateway_message_text(&msg), "hi there");
+    let msg2 = serde_json::json!({"content":"","reasoning_content":"fallback"});
+    assert_eq!(extract_gateway_message_text(&msg2), "fallback");
+    assert!(gateway_error_is_param_compat(400, "unknown parameter: tool_choice"));
+    assert!(!gateway_error_is_param_compat(401, "unauthorized"));
+  }
   use crate::storage::ExternalAgentKind;
 
   #[test]
@@ -1638,5 +1751,74 @@ mod tests {
     );
     assert!(messages[3]["content"].is_array());
     assert!(messages[4]["content"].is_array());
+  }
+
+  #[test]
+  fn build_openai_user_content_routes_attachments_by_sniffed_bytes() {
+    use base64::Engine as _;
+    let mk = |name: &str, mime: &str, bytes: &[u8]| crate::protocol_client::DirectUploadAttachment {
+      name: name.to_string(),
+      mime_type: mime.to_string(),
+      data_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+      size: bytes.len(),
+      local_path: None,
+      extracted_text: None,
+    };
+
+    let pdf_out = super::build_openai_user_content(
+      "Summarize",
+      &[mk("blob", "application/octet-stream", b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n")],
+    );
+    assert_eq!(pdf_out[1]["type"].as_str(), Some("file"));
+    assert_eq!(pdf_out[1]["file"]["filename"].as_str(), Some("blob.pdf"));
+    assert!(pdf_out[1]["file"]["file_data"]
+      .as_str()
+      .unwrap()
+      .starts_with("data:application/pdf;base64,"));
+
+    let png_out = super::build_openai_user_content(
+      "Look at image",
+      &[mk("img_blob", "application/octet-stream", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")],
+    );
+    assert_eq!(png_out[1]["type"].as_str(), Some("image_url"));
+    assert!(png_out[1]["image_url"]["url"]
+      .as_str()
+      .unwrap()
+      .starts_with("data:image/png;base64,"));
+
+    let md_out = super::build_openai_user_content(
+      "Read",
+      &[mk("notes_blob", "application/octet-stream", "# Plan\nFix completed".as_bytes())],
+    );
+    assert_eq!(md_out[1]["type"].as_str(), Some("text"));
+    assert!(md_out[1]["text"].as_str().unwrap().contains("Fix completed"));
+
+    let fake_pdf_out = super::build_openai_user_content(
+      "Read",
+      &[mk("fake.pdf", "application/pdf", "# Actually Markdown".as_bytes())],
+    );
+    assert_eq!(fake_pdf_out[1]["type"].as_str(), Some("text"));
+    assert!(fake_pdf_out[1]["text"].as_str().unwrap().contains("Actually Markdown"));
+
+    let mp3_out = super::build_openai_user_content(
+      "Check",
+      &[mk("clip.mp3", "application/octet-stream", b"ID3\x03\x00\x00\x00\x00\x00\x00")],
+    );
+    assert_eq!(mp3_out[1]["type"].as_str(), Some("text"));
+    assert!(mp3_out[1]["text"].as_str().unwrap().contains("audio/mpeg"));
+
+    let bin_out = super::build_openai_user_content(
+      "Check",
+      &[mk("data.bin", "application/octet-stream", &[0x00, 0x01, 0x02, 0xFF])],
+    );
+    assert_eq!(bin_out[1]["type"].as_str(), Some("text"));
+    assert!(bin_out[1]["text"].as_str().unwrap().contains("application/octet-stream"));
+
+    let svg_out = super::build_openai_user_content(
+      "Check",
+      &[mk("icon.svg", "image/svg+xml", b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>")],
+    );
+    assert_eq!(svg_out[1]["type"].as_str(), Some("text"));
+    assert!(svg_out[1]["text"].as_str().unwrap().contains("<svg"));
   }
 }

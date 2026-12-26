@@ -1992,6 +1992,51 @@ pub fn raise_windows_webview_to_front(webview: &tauri::Webview) {
   });
 }
 
+#[cfg(windows)]
+pub fn focus_windows_webview(webview: &tauri::Webview) {
+  let _ = webview.with_webview(|platform_wv| unsafe {
+    use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+      GetAncestor, GetForegroundWindow, GetGUIThreadInfo, IsChild, GA_ROOT, GUITHREADINFO,
+    };
+
+    let controller = platform_wv.controller();
+    let mut hwnd = HWND::default();
+    if controller.ParentWindow(&mut hwnd).is_err() || hwnd.is_invalid() {
+      return;
+    }
+    let root = GetAncestor(hwnd, GA_ROOT);
+    if root.is_invalid() || GetForegroundWindow() != root {
+      return;
+    }
+    let mut gui = GUITHREADINFO {
+      cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+      ..Default::default()
+    };
+    if GetGUIThreadInfo(0, &mut gui).is_err() || gui.hwndActive != root {
+      return;
+    }
+    let cur = gui.hwndFocus;
+    if cur == hwnd || (!cur.is_invalid() && IsChild(hwnd, cur).as_bool()) {
+      return;
+    }
+    let _ = controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+  });
+}
+
+#[cfg(desktop)]
+pub fn focus_desktop_webview(webview: &tauri::Webview) {
+  #[cfg(windows)]
+  focus_windows_webview(webview);
+  #[cfg(target_os = "macos")]
+  {
+    let _ = webview.set_focus();
+  }
+  #[cfg(not(any(target_os = "macos", windows)))]
+  let _ = webview;
+}
+
 #[cfg(desktop)]
 pub fn raise_desktop_webview_to_front(webview: &tauri::Webview) {
   #[cfg(target_os = "macos")]
@@ -2821,7 +2866,7 @@ pub async fn write_macos_cookies_to_store(
         let value = NSString::from_str(&spec.value);
         let path = NSString::from_str(&spec.path);
         let domain = NSString::from_str(&spec.domain);
-        let domain_lower = spec.domain.as_str().to_ascii_lowercase();
+        let domain_lower = spec.domain.trim_start_matches('.').to_ascii_lowercase();
         let opposite_domain = match domain_lower.strip_prefix('.') {
           Some(bare) => bare.to_string(),
           None => format!(".{domain_lower}"),
@@ -3351,7 +3396,7 @@ fn push_validated_imported_cookie(
     .map(|d| d.trim().to_ascii_lowercase())
     .filter(|d| !d.is_empty())
     .unwrap_or_else(|| default_clean.clone());
-  let check_host = domain.as_str();
+  let check_host = domain.trim_start_matches('.');
   if check_host.is_empty()
     || (!allow_any_host
       && !crate::providers::host_matches(check_host, &default_clean)
@@ -3778,7 +3823,7 @@ fn parse_imported_cookies_inner(
           let (dom_opt, dom_cookie) = if is_host_prefix || base_domain.is_empty() {
             (None, Some(false))
           } else {
-            (Some(base_domain.as_str()), Some(true))
+            (Some(base_domain.trim_start_matches('.')), Some(true))
           };
           push_validated_imported_cookie(
             &mut out,
@@ -4110,7 +4155,7 @@ pub async fn write_windows_cookie_specs(
   let replace_conflicts: HashSet<(String, String, String)> = specs
     .iter()
     .filter_map(|spec| {
-      let domain = spec.domain.to_ascii_lowercase();
+      let domain = spec.domain.trim_start_matches('.').to_ascii_lowercase();
       let opposite = domain
         .strip_prefix('.')
         .map(ToString::to_string)
@@ -4145,7 +4190,7 @@ pub async fn write_windows_cookie_specs(
             let cookie = mgr.CreateCookie(
               &HSTRING::from(&spec.name),
               &HSTRING::from(&spec.value),
-              &HSTRING::from(spec.domain.to_ascii_lowercase()),
+              &HSTRING::from(spec.domain.trim_start_matches('.').to_ascii_lowercase()),
               &HSTRING::from(&spec.path),
             )?;
             let max_age = spec
@@ -4195,7 +4240,7 @@ pub async fn write_windows_cookie_specs(
                   let name = take_pwstr(raw);
                   old.Domain(&mut raw)?;
                   let domain = take_pwstr(raw).to_ascii_lowercase();
-                  let dom_clean = domain.as_str();
+                  let dom_clean = domain.trim_start_matches('.');
                   old.Path(&mut raw)?;
                   let path = take_pwstr(raw);
                   let clear_by_host = clear_hosts_owned
@@ -4228,20 +4273,20 @@ pub async fn write_windows_cookie_specs(
     .iter()
     .map(|cookie| {
       let path = if cookie.path.is_empty() { "/" } else { cookie.path.as_str() };
-      ((cookie.name.as_str(), cookie.domain.as_str(), path), cookie)
+      ((cookie.name.as_str(), cookie.domain.trim_start_matches('.'), path), cookie)
     })
     .collect();
   let mut expected_by_scope = std::collections::HashMap::new();
   for spec in specs {
     let path = if spec.path.is_empty() { "/" } else { spec.path.as_str() };
     expected_by_scope.insert(
-      (spec.name.as_str(), spec.domain.as_str().to_ascii_lowercase(), path),
+      (spec.name.as_str(), spec.domain.trim_start_matches('.').to_ascii_lowercase(), path),
       spec,
     );
   }
   if expected_by_scope.iter().any(|((name, domain, path), spec)| {
     written_by_scope
-      .get(&(*name, domain.as_str(), *path))
+      .get(&(*name, domain.trim_start_matches('.'), *path))
       .is_none_or(|cookie| {
         cookie.value != spec.value
           || cookie.secure != (spec.secure || spec.name.starts_with("__Secure-") || spec.name.starts_with("__Host-") || spec.same_site.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("none")))
@@ -4252,9 +4297,7 @@ pub async fn write_windows_cookie_specs(
             .is_some_and(|same_site| cookie.same_site.as_ref() != Some(same_site))
       })
   }) {
-    let failures = windows_cookie_write_failures(specs, &written.iter().map(|c| WrittenCookie { name: c.name.clone(), domain: c.domain.clone(), path: c.path.clone(), value: c.value.clone(), secure: c.secure, http_only: c.http_only, same_site: c.same_site.clone() }).collect::<Vec<_>>());
-        if windows_session_cookies_ok(specs, &failures) { return Ok(()); }
-        return Err(format!("Some cookies could not be saved in the isolated Windows profile: {}", failures.join("; ")));
+    return Err("Some cookies could not be saved in the isolated Windows profile.".to_string());
   }
   Ok(())
 }
@@ -4292,7 +4335,7 @@ pub async fn read_windows_cookie_specs(
                 let mut raw_domain = PWSTR::null();
                 cookie.Domain(&mut raw_domain)?;
                 let domain = take_pwstr(raw_domain).to_ascii_lowercase();
-                let host = domain.as_str();
+                let host = domain.trim_start_matches('.');
                 if host.is_empty()
                   || (!allowed_hosts.is_empty()
                     && !allowed_hosts.iter().any(|allowed| crate::providers::host_matches(host, allowed)))
@@ -5189,11 +5232,12 @@ pub async fn authenticate_macos_web_session(
 
 #[cfg(windows)]
 pub fn windows_manager_sw_flag_path(base_dir: &std::path::Path) -> std::path::PathBuf {
-  base_dir.join("manager-webview2-sw-render.flag")
+  base_dir.join("manager-webview2-sw-render-v2.flag")
 }
 
 #[cfg(windows)]
 pub fn windows_manager_should_use_sw_render(base_dir: &std::path::Path) -> bool {
+  let _ = std::fs::remove_file(base_dir.join("manager-webview2-sw-render.flag"));
   let flag_path = windows_manager_sw_flag_path(base_dir);
   if let Ok(v) = std::env::var("MAAM_WEBVIEW2_SW") {
     match v.trim().to_ascii_lowercase().as_str() {
@@ -5222,7 +5266,7 @@ pub fn windows_manager_should_use_sw_render(base_dir: &std::path::Path) -> bool 
 #[cfg(windows)]
 pub fn windows_manager_webview_args(software_render: bool) -> String {
   if software_render {
-    "--disable-gpu --disable-gpu-compositing --disable-renderer-accessibility --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion".to_string()
+    "--disable-gpu --disable-gpu-compositing --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion".to_string()
   } else {
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion".to_string()
   }
@@ -5256,7 +5300,6 @@ pub fn attach_windows_manager_recovery(webview: &tauri::Webview, sw_flag_path: s
         let is_fatal_render_or_gpu = kind
           == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
           || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
-          || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE
           || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED;
         if is_fatal_render_or_gpu {
           if let Some(parent) = flag_cb.parent() {
@@ -5959,51 +6002,6 @@ pub fn assign_child_to_kill_on_close_job(child: &std::process::Child) {
 pub use tauri_plugin_account_session as mobile;
 
 #[cfg(test)]
-
-#[derive(Debug, Clone)]
-pub struct WrittenCookie {
-    pub name: String,
-    pub domain: String,
-    pub path: String,
-    pub value: String,
-    pub secure: bool,
-    pub http_only: bool,
-    pub same_site: Option<String>,
-}
-
-/// Compare imported specs against cookies read back from the Windows profile.
-/// Domain comparison keeps the leading dot (e.g. ".google.com" != "google.com").
-/// Returns "name@domain: reason" entries; cookie values are never included.
-pub fn windows_cookie_write_failures(specs: &[ImportedCookieSpec], written: &[WrittenCookie]) -> Vec<String> {
-    let mut failures = Vec::new();
-    for spec in specs {
-        let domain = spec.domain.to_ascii_lowercase();
-        let found = written.iter().find(|c| c.name == spec.name && c.domain.to_ascii_lowercase() == domain && c.path == spec.path);
-        match found {
-            None => failures.push(format!("{}@{}: not found after write", spec.name, domain)),
-            Some(c) => {
-                if c.value != spec.value { failures.push(format!("{}@{}: value mismatch", spec.name, domain)); }
-                let want_secure = spec.secure || spec.name.starts_with("__Secure-") || spec.name.starts_with("__Host-") || spec.same_site.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("none"));
-                if c.secure != want_secure { failures.push(format!("{}@{}: secure mismatch", spec.name, domain)); }
-                if c.http_only != spec.http_only { failures.push(format!("{}@{}: http_only mismatch", spec.name, domain)); }
-                if let Some(ss) = &spec.same_site {
-                    if !c.same_site.as_deref().is_some_and(|v| v.eq_ignore_ascii_case(ss)) {
-                        failures.push(format!("{}@{}: same_site mismatch", spec.name, domain));
-                    }
-                }
-            }
-        }
-    }
-    failures
-}
-
-/// True when both Google session cookies were written successfully.
-pub fn windows_session_cookies_ok(specs: &[ImportedCookieSpec], failures: &[String]) -> bool {
-    ["__Secure-1PSID", "__Secure-1PSIDTS"].iter().all(|name| {
-        specs.iter().any(|s| &s.name == name) && !failures.iter().any(|f| f.starts_with(&format!("{}@", name)))
-    })
-}
-
 mod tests {
   use super::*;
 

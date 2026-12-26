@@ -1172,6 +1172,16 @@ async fn handle_local_mcp_http(
   Ok(())
 }
 
+
+
+// Brain dispatch lives in `crate::brain_dispatch` (all platforms); re-export
+// here so desktop MCP callers keep the same path.
+pub use crate::brain_dispatch::{
+  brain_dispatch_prompt, brain_orchestration_tool_schemas, execute_brain_orchestration_tool,
+  is_brain_orchestration_tool, parse_brain_dispatch_blocks, strip_brain_dispatch_blocks_for_display,
+  summarize_brain_orchestration_tool, BRAIN_ORCHESTRATION_TOOLS,
+};
+
 #[cfg(test)]
 mod tests {
   use super::*;

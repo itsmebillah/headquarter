@@ -2867,6 +2867,7 @@ impl SessionManager {
       provider_id: provider_id.clone(),
       uuid: uuid.clone(),
     };
+    self.invalidate_sync_cookie_cache(&key);
     if provider_id.is_cue() {
       self.stop_cue_realtime_listener(&uuid);
       self.clear_pending_cue_login(&uuid);
@@ -2993,6 +2994,7 @@ impl SessionManager {
     raw_shortcut: &str,
     auto_approve: Option<bool>,
     isolate_same_proxy_keep_alive: Option<bool>,
+    shared_ip_warning_enabled: Option<bool>,
     max_warm_desktop_views: Option<u8>,
     idle_reclaim_mins: Option<u16>,
     silent_sync_interval_mins: Option<u16>,
@@ -3011,6 +3013,9 @@ impl SessionManager {
     translation_target_lang: Option<String>,
     translation_secondary_lang: Option<String>,
     translation_muse_uuids: Option<Vec<String>>,
+    muse_video_auto_switch_enabled: Option<bool>,
+    muse_video_cooldown_hours: Option<u16>,
+    muse_video_max_switches: Option<u8>,
   ) -> Result<ManagerSnapshot, String> {
     let shortcut = raw_shortcut.trim().to_string();
     if shortcut.chars().count() > 80 {
@@ -3086,6 +3091,7 @@ impl SessionManager {
       let next_prevent_sleep = prevent_sleep.unwrap_or(previous.prevent_sleep);
       let next_telemetry_enabled = telemetry_enabled.unwrap_or(previous.telemetry_enabled);
       let next_isolate = isolate_same_proxy_keep_alive.unwrap_or(previous.isolate_same_proxy_keep_alive);
+      let next_shared_ip_warn = shared_ip_warning_enabled.unwrap_or(previous.shared_ip_warning_enabled);
       let next_max_warm = max_warm_desktop_views
         .map(normalize_max_warm_desktop_views)
         .unwrap_or_else(|| normalize_max_warm_desktop_views(previous.max_warm_desktop_views));
@@ -3152,12 +3158,22 @@ impl SessionManager {
           .filter(|s| !s.is_empty())
           .collect();
       }
+      if let Some(v) = muse_video_auto_switch_enabled {
+        locked.store.settings.muse_video_auto_switch_enabled = v;
+      }
+      if let Some(v) = muse_video_cooldown_hours {
+        locked.store.settings.muse_video_cooldown_hours = v.clamp(1, 168);
+      }
+      if let Some(v) = muse_video_max_switches {
+        locked.store.settings.muse_video_max_switches = v.clamp(1, 10);
+      }
       locked.store.settings.minimize_to_tray = minimize_to_tray;
       locked.store.settings.prevent_sleep = next_prevent_sleep;
       locked.store.settings.telemetry_enabled = next_telemetry_enabled;
       locked.store.settings.global_shortcut = shortcut;
       locked.store.settings.auto_approve = next_auto_approve;
       locked.store.settings.isolate_same_proxy_keep_alive = next_isolate;
+      locked.store.settings.shared_ip_warning_enabled = next_shared_ip_warn;
       locked.store.settings.max_warm_desktop_views = next_max_warm;
       locked.store.settings.idle_reclaim_mins = next_idle_reclaim;
       locked.store.settings.silent_sync_interval_mins = next_interval;

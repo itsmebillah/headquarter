@@ -607,6 +607,135 @@ export class SyncHubDO {
       return jsonResp(200, { ok: true });
     }
 
+    if (path === "/v1/auth/change-password" && method === "POST") {
+      const auth = await this.authenticate(request, url);
+      if (auth.err) return auth.err;
+      const parsed = await readJsonBody(request, 16 * 1024);
+      if (parsed.err) return parsed.err;
+      const validPwd = validatePasswordInput(parsed.data.newPassword);
+      if (validPwd.err) return validPwd.err;
+      const rows = this.sql
+        .exec("SELECT password_hash FROM users WHERE id = ?", auth.userId)
+        .toArray();
+      if (rows.length === 0) return jsonError(401, "invalid_token", "Sign-in expired. Please sign in again.");
+      const oldOk = await verifyPassword(
+        typeof parsed.data.oldPassword === "string" ? parsed.data.oldPassword : "",
+        String(rows[0].password_hash)
+      );
+      if (!oldOk) return jsonError(401, "invalid_credentials", "Current password is incorrect.");
+      const newHash = await hashPassword(validPwd.password);
+      const others = this.sql
+        .exec("SELECT id FROM devices WHERE user_id = ? AND id != ?", auth.userId, auth.deviceId)
+        .toArray();
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("UPDATE users SET password_hash = ? WHERE id = ?", newHash, auth.userId);
+        this.sql.exec("DELETE FROM devices WHERE user_id = ? AND id != ?", auth.userId, auth.deviceId);
+      });
+      for (const row of others) this.disconnectDevice(String(row.id));
+      return jsonResp(200, { ok: true, revokedDevices: others.length });
+    }
+
+    if (path === "/v1/auth/password-reset/send-code" && method === "POST") {
+      const parsed = await readJsonBody(request, 16 * 1024);
+      if (parsed.err) return parsed.err;
+      const email = typeof parsed.data.email === "string" ? parsed.data.email.trim().toLowerCase() : "";
+      if (!email || !email.includes("@") || email.length > 128) {
+        return jsonError(400, "invalid_email", "Enter a valid email address.");
+      }
+      // Delivery is only via the operator's own webhook (e.g. own mail relay).
+      // Without it we refuse honestly instead of pretending a code was sent.
+      const webhook = typeof this.env.PASSWORD_RESET_WEBHOOK_URL === "string"
+        ? this.env.PASSWORD_RESET_WEBHOOK_URL.trim() : "";
+      if (!webhook) {
+        return jsonError(501, "email_reset_not_configured",
+          "Email password reset is not configured on this server. Sign in and use Change Password, or contact the server admin.");
+      }
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS password_reset_codes (
+        email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at_ms INTEGER NOT NULL,
+        attempts INTEGER NOT NULL, last_sent_ms INTEGER NOT NULL)`);
+      const now = Date.now();
+      const prev = this.sql.exec(
+        "SELECT last_sent_ms FROM password_reset_codes WHERE email = ?", email).toArray()[0];
+      if (prev && now - Number(prev.last_sent_ms) < 60_000) {
+        return jsonResp(200, { ok: true, cooldownSecs: 60 });
+      }
+      const userRows = this.sql.exec(
+        "SELECT id, username FROM users WHERE username = ?", email).toArray();
+      // Always answer ok to avoid account enumeration; only deliver if the
+      // verified email (= email-shaped username) belongs to an account.
+      if (userRows.length > 0) {
+        const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
+        const codeHash = await sha256HexText(`${email}:${code}`);
+        this.sql.exec(
+          "INSERT OR REPLACE INTO password_reset_codes (email, code_hash, expires_at_ms, attempts, last_sent_ms) VALUES (?, ?, ?, 0, ?)",
+          email, codeHash, now + 10 * 60_000, now);
+        try {
+          await fetch(webhook, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, username: String(userRows[0].username), code, expiresInSecs: 600 }),
+          });
+        } catch {
+          this.sql.exec("DELETE FROM password_reset_codes WHERE email = ?", email);
+          return jsonError(502, "reset_delivery_failed", "Could not deliver the verification code. Try again later.");
+        }
+      }
+      return jsonResp(200, { ok: true, cooldownSecs: 60 });
+    }
+
+    if (path === "/v1/auth/password-reset/confirm" && method === "POST") {
+      const parsed = await readJsonBody(request, 16 * 1024);
+      if (parsed.err) return parsed.err;
+      const email = typeof parsed.data.email === "string" ? parsed.data.email.trim().toLowerCase() : "";
+      const code = typeof parsed.data.code === "string" ? parsed.data.code.trim() : "";
+      if (!email.includes("@") || !/^\d{6}$/.test(code)) {
+        return jsonError(400, "invalid_code", "Enter the 6-digit verification code.");
+      }
+      const validPwd = validatePasswordInput(parsed.data.newPassword);
+      if (validPwd.err) return validPwd.err;
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS password_reset_codes (
+        email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at_ms INTEGER NOT NULL,
+        attempts INTEGER NOT NULL, last_sent_ms INTEGER NOT NULL)`);
+      const row = this.sql.exec(
+        "SELECT code_hash, expires_at_ms, attempts FROM password_reset_codes WHERE email = ?",
+        email).toArray()[0];
+      const fail = () => jsonError(401, "invalid_code", "Verification code is invalid or expired.");
+      if (!row || Date.now() > Number(row.expires_at_ms) || Number(row.attempts) >= 5) return fail();
+      const codeHash = await sha256HexText(`${email}:${code}`);
+      if (!constantTimeEqualText(codeHash, String(row.code_hash))) {
+        this.sql.exec("UPDATE password_reset_codes SET attempts = attempts + 1 WHERE email = ?", email);
+        return fail();
+      }
+      const userRows = this.sql.exec(
+        "SELECT id, username FROM users WHERE username = ?", email).toArray();
+      if (userRows.length === 0) return fail();
+      const userId = String(userRows[0].id);
+      const devices = this.sql.exec("SELECT id FROM devices WHERE user_id = ?", userId).toArray();
+      const newHash = await hashPassword(validPwd.password);
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("UPDATE users SET password_hash = ? WHERE id = ?", newHash, userId);
+        this.sql.exec("DELETE FROM devices WHERE user_id = ?", userId);
+        this.sql.exec("DELETE FROM password_reset_codes WHERE email = ?", email);
+      });
+      for (const d of devices) this.disconnectDevice(String(d.id));
+      return jsonResp(200, { ok: true, username: String(userRows[0].username) });
+    }
+
+    if (path === "/v1/sync/reset-e2ee" && method === "POST") {
+      const auth = await this.authenticate(request, url);
+      if (auth.err) return auth.err;
+      // Explicit reset only: drop this account's old ciphertext so a new
+      // E2EE passphrase can start clean. Local device data is untouched.
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec("DELETE FROM snapshot_chunks WHERE user_id = ?", auth.userId);
+        this.sql.exec("DELETE FROM snapshots WHERE user_id = ?", auth.userId);
+        this.sql.exec("DELETE FROM events WHERE user_id = ?", auth.userId);
+        this.sql.exec("DELETE FROM blob_chunks WHERE user_id = ?", auth.userId);
+        this.sql.exec("DELETE FROM blobs WHERE user_id = ?", auth.userId);
+      });
+      return jsonResp(200, { ok: true });
+    }
+
     if (path === "/v1/snapshot" && method === "GET") {
       const auth = await this.authenticate(request, url);
       if (auth.err) return auth.err;

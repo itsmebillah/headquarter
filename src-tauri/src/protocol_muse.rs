@@ -4882,6 +4882,26 @@ fn muse_can_arm_settle(state: &MuseStreamState) -> bool {
   muse_state_has_output(state) && !muse_awaiting_expected_media(state)
 }
 
+/// Detect Muse weekly/daily video-generation quota exhaustion in a reply.
+pub fn detect_muse_video_quota_exhausted(text: &str) -> bool {
+  let trimmed = text.trim();
+  if trimmed.is_empty() {
+    return false;
+  }
+  let low = trimmed.to_ascii_lowercase();
+  low.contains("weekly video generation limit")
+    || low.contains("daily video generation limit")
+    || low.contains("reached your weekly video")
+    || low.contains("reached your daily video")
+    || low.contains("video generation limit")
+    || (low.contains("video")
+      && low.contains("limit")
+      && (low.contains("reached")
+        || low.contains("exceeded")
+        || low.contains("upgrade to create more")
+        || low.contains("exhausted")))
+}
+
 fn muse_text_promises_async_media(text: &str) -> bool {
   let lower = text.trim().to_ascii_lowercase();
   if lower.is_empty() {

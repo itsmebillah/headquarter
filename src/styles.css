@@ -12949,9 +12949,11 @@ body.wx-col-resizing * {
 }
 
 :root[data-platform="windows"] .wx-desktop > .inline-modal .modal-card,
-:root[data-platform="windows"] .wx-desktop .wx-plus-menu {
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+:root[data-platform="windows"] .wx-desktop .wx-plus-menu,
+:root[data-platform="windows"] .wx-desktop > .wx-top-toast,
+:root[data-platform="windows"] .wx-desktop .wx-seam-toggle-btn {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 :root[data-perf-mode="true"] .wx-desktop .wx-rail,
@@ -15448,3 +15450,19 @@ body.wx-split-dragging {
   gap: 8px;
   font-size: 12px;
 }
+
+/* Minimum-version + frontend hot-update banners */
+.update-force-banner { padding: 8px 10px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 12px; line-height: 1.45; margin-bottom: 8px; }
+.update-grace-banner { padding: 8px 10px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 12px; line-height: 1.45; margin-bottom: 8px; }
+.update-hot-box { padding: 8px 10px; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-size: 12px; line-height: 1.45; margin-bottom: 8px; }
+:root[data-theme="dark"] .update-force-banner { background: rgba(239,68,68,.16); border-color: rgba(248,113,113,.4); color: #fca5a5; }
+:root[data-theme="dark"] .update-grace-banner { background: rgba(245,158,11,.16); border-color: rgba(251,191,36,.4); color: #fcd34d; }
+:root[data-theme="dark"] .update-hot-box { background: rgba(59,130,246,.16); border-color: rgba(96,165,250,.4); color: #93c5fd; }
+/* Same-IP multi-account risk badge tiers: warn 4-6, high 7-9, critical 10+ */
+.same-ip-badge { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
+.same-ip-badge.warn { background: #fef9c3; color: #854d0e; border: 1px solid #fde68a; }
+.same-ip-badge.high { background: #ffedd5; color: #9a3412; border: 1px solid #fed7aa; }
+.same-ip-badge.critical { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+:root[data-theme="dark"] .same-ip-badge.warn { background: rgba(234,179,8,.18); color: #fde047; }
+:root[data-theme="dark"] .same-ip-badge.high { background: rgba(249,115,22,.18); color: #fdba74; }
+:root[data-theme="dark"] .same-ip-badge.critical { background: rgba(239,68,68,.2); color: #fca5a5; }

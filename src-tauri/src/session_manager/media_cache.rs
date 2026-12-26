@@ -759,37 +759,69 @@ impl SessionManager {
     Ok(out)
   }
 
-  pub(super) async fn should_attach_user_uploads_for_msg(
-    &self,
-    group_id: &str,
-    msg_id: &str,
-    hop_depth: u8,
-    has_handoff_attachment: bool,
-  ) -> bool {
-    if has_handoff_attachment {
-      return false;
+  fn is_attachable_media(m: &GroupMediaAttachment) -> bool {
+    m.local_path.as_deref().is_some_and(|s| !s.trim().is_empty())
+      || m.text_preview
+        .as_deref()
+        .is_some_and(|s| s.trim().starts_with("Path: "))
+  }
+
+  /// Collect attachable media from a message and its assistant follow-ups
+  /// (reply chain), so a screenshot/file/video produced by one group member
+  /// can be relayed as a real attachment to the next member.
+  fn collect_message_chain_media(
+    group: &GroupChatRecord,
+    root_msg_id: &str,
+    out: &mut Vec<GroupMediaAttachment>,
+    seen: &mut HashSet<String>,
+  ) {
+    const MAX_CHAIN_MEDIA: usize = 6;
+    let mut queue: Vec<&str> = vec![root_msg_id];
+    let mut visited: HashSet<&str> = HashSet::from([root_msg_id]);
+    let mut idx = 0usize;
+    while let Some(cur_id) = queue.get(idx).copied() {
+      idx += 1;
+      let Some(msg) = group.messages.iter().find(|m| m.id == cur_id) else { continue };
+      for m in &msg.media {
+        if out.len() >= MAX_CHAIN_MEDIA { return; }
+        if !Self::is_attachable_media(m) { continue; }
+        let dedup_key = if let Some(lp) = m.local_path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+          format!("lp:{lp}")
+        } else if let Some(abs) = m.text_preview.as_deref().and_then(|s| s.strip_prefix("Path: ")).map(str::trim).filter(|s| !s.is_empty()) {
+          format!("abs:{abs}")
+        } else if !m.url.trim().is_empty() {
+          format!("url:{}", m.url.trim())
+        } else if let Some(name) = m.name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+          format!("name:{name}")
+        } else { continue };
+        if seen.insert(dedup_key) { out.push(m.clone()); }
+      }
+      for followup in &group.messages {
+        if followup.role == "assistant"
+          && followup.reply_to_id.as_deref() == Some(cur_id)
+          && visited.insert(followup.id.as_str())
+        {
+          queue.push(followup.id.as_str());
+        }
+      }
     }
-    if hop_depth == 0 {
-      return true;
-    }
-    if hop_depth == 1 {
-      let locked = self.inner.lock().await;
-      return locked
-        .store
-        .group_chats
-        .iter()
-        .find(|g| g.id == group_id)
-        .and_then(|g| g.messages.iter().find(|m| m.id == msg_id))
-        .and_then(|m| m.stage_label.as_deref())
-        .is_some_and(|lbl| lbl.starts_with(" · R1"));
-    }
-    false
   }
 
   pub(super) fn load_cached_attachments_from_media(
     app_data_dir: &std::path::Path,
     items: &[GroupMediaAttachment],
   ) -> Vec<(crate::protocol_client::DirectUploadAttachment, std::path::PathBuf)> {
+    Self::load_cached_attachments_from_media_inner(app_data_dir, items, true)
+  }
+
+  pub(super) fn load_cached_attachments_from_media_inner(
+    app_data_dir: &std::path::Path,
+    items: &[GroupMediaAttachment],
+    load_bytes: bool,
+  ) -> Vec<(crate::protocol_client::DirectUploadAttachment, std::path::PathBuf)> {
+    const MAX_SINGLE_BYTES: u64 = 50 * 1024 * 1024;
+    const MAX_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
+    let mut total_bytes: u64 = 0;
     use base64::Engine as _;
     if items.is_empty() {
       return Vec::new();
@@ -838,12 +870,20 @@ impl SessionManager {
         continue;
       }
       let path = cache_dir.join(local_name);
-      let Ok(bytes) = std::fs::read(&path) else {
-        continue;
-      };
-      if bytes.len() > 50 * 1024 * 1024 {
+      let Ok(meta) = std::fs::metadata(&path) else { continue };
+      if !meta.is_file() || meta.len() > MAX_SINGLE_BYTES {
         continue;
       }
+      if load_bytes && total_bytes.saturating_add(meta.len()) > MAX_TOTAL_BYTES {
+        continue;
+      }
+      let bytes = if load_bytes {
+        let Ok(b) = std::fs::read(&path) else { continue };
+        total_bytes = total_bytes.saturating_add(b.len() as u64);
+        b
+      } else {
+        Vec::new()
+      };
       let name = item
         .name
         .clone()
@@ -856,8 +896,12 @@ impl SessionManager {
         crate::protocol_client::DirectUploadAttachment {
           name,
           mime_type,
-          size: bytes.len(),
-          data_base64: base64::engine::general_purpose::STANDARD.encode(&bytes),
+          size: if load_bytes { bytes.len() } else { meta.len() as usize },
+          data_base64: if load_bytes {
+            base64::engine::general_purpose::STANDARD.encode(&bytes)
+          } else {
+            String::new()
+          },
           local_path: Some(path.to_string_lossy().to_string()),
           extracted_text: item
             .text_preview
@@ -877,17 +921,116 @@ impl SessionManager {
     group_id: &str,
     user_msg_id: &str,
   ) -> Vec<(crate::protocol_client::DirectUploadAttachment, std::path::PathBuf)> {
-    let (app_data_dir, items) = {
+    self.load_turn_attachments_for_msg(group_id, user_msg_id, user_msg_id, 0, true).await
+  }
+
+  /// Attachments for a group turn: user uploads at hop 0; for relay/commander
+  /// hops, the media produced by the previous member(s) in the chain
+  /// (screenshot/file/video), so it is forwarded instead of only described.
+  pub(super) async fn load_turn_attachments_for_msg(
+    &self,
+    group_id: &str,
+    msg_id: &str,
+    user_msg_id: &str,
+    hop_depth: u8,
+    load_bytes: bool,
+  ) -> Vec<(crate::protocol_client::DirectUploadAttachment, std::path::PathBuf)> {
+    let (app_data_dir, collected) = {
       let locked = self.inner.lock().await;
       let Some(grp) = locked.store.group_chats.iter().find(|g| g.id == group_id) else {
         return Vec::new();
       };
-      let Some(um) = grp.messages.iter().find(|m| m.id == user_msg_id && m.role == "user") else {
-        return Vec::new();
-      };
-      (locked.app_data_dir.clone(), um.media.clone())
+      let mut out: Vec<GroupMediaAttachment> = Vec::new();
+      let mut seen: HashSet<String> = HashSet::new();
+      let msg_opt = grp.messages.iter().find(|m| m.id == msg_id);
+      let task_kind = msg_opt.and_then(|m| m.task.as_deref()).map(|t| t.kind);
+      let effective_hop = msg_opt.map(|m| m.hop_depth).unwrap_or(hop_depth);
+      if effective_hop == 0 {
+        Self::collect_message_chain_media(grp, user_msg_id, &mut out, &mut seen);
+      } else {
+        match task_kind {
+          Some(GroupTaskKind::CommanderWorker) => {
+            if effective_hop == 1 {
+              Self::collect_message_chain_media(grp, user_msg_id, &mut out, &mut seen);
+              for m in &grp.messages {
+                if m.hop_depth == 0
+                  && m.task.as_deref().is_some_and(|t| {
+                    t.user_msg_id == user_msg_id && t.kind == GroupTaskKind::CommanderPlan
+                  })
+                {
+                  Self::collect_message_chain_media(grp, &m.id, &mut out, &mut seen);
+                }
+              }
+            } else {
+              let prev_round = effective_hop.saturating_sub(1);
+              for m in &grp.messages {
+                if m.hop_depth == prev_round
+                  && m.task.as_deref().is_some_and(|t| {
+                    t.user_msg_id == user_msg_id
+                      && matches!(t.kind, GroupTaskKind::CommanderWorker | GroupTaskKind::CommanderSummary)
+                  })
+                {
+                  Self::collect_message_chain_media(grp, &m.id, &mut out, &mut seen);
+                }
+              }
+              if out.is_empty() {
+                Self::collect_message_chain_media(grp, user_msg_id, &mut out, &mut seen);
+              }
+            }
+          }
+          Some(GroupTaskKind::CommanderSummary) => {
+            for m in &grp.messages {
+              if m.hop_depth == effective_hop
+                && m.status == GroupReplyStatus::Done
+                && m.task.as_deref().is_some_and(|t| {
+                  t.user_msg_id == user_msg_id && t.kind == GroupTaskKind::CommanderWorker
+                })
+              {
+                Self::collect_message_chain_media(grp, &m.id, &mut out, &mut seen);
+              }
+            }
+          }
+          Some(GroupTaskKind::A2aRelay) => {
+            let source_id = msg_opt
+              .and_then(|m| m.task.as_deref())
+              .and_then(|t| t.source_msg_id.as_deref())
+              .map(str::trim)
+              .filter(|s| !s.is_empty())
+              .map(ToString::to_string)
+              .or_else(|| {
+                let prev_hop = effective_hop.saturating_sub(1);
+                grp.messages.iter().rev().find(|m| {
+                  m.role == "assistant" && m.hop_depth == prev_hop && m.id != msg_id
+                    && m.task.as_deref().is_some_and(|t| t.user_msg_id == user_msg_id)
+                }).map(|m| m.id.clone())
+              });
+            if let Some(src) = source_id {
+              Self::collect_message_chain_media(grp, &src, &mut out, &mut seen);
+            }
+            if out.is_empty() && effective_hop == 1 {
+              Self::collect_message_chain_media(grp, user_msg_id, &mut out, &mut seen);
+            }
+          }
+          _ => {
+            if effective_hop == 1
+              && msg_opt.and_then(|m| m.stage_label.as_deref())
+                .is_some_and(|lbl| lbl.contains("R1"))
+            {
+              Self::collect_message_chain_media(grp, user_msg_id, &mut out, &mut seen);
+            }
+          }
+        }
+      }
+      (locked.app_data_dir.clone(), out)
     };
-    Self::load_cached_attachments_from_media(&app_data_dir, &items)
+    if collected.is_empty() {
+      return Vec::new();
+    }
+    tokio::task::spawn_blocking(move || {
+      Self::load_cached_attachments_from_media_inner(&app_data_dir, &collected, load_bytes)
+    })
+    .await
+    .unwrap_or_default()
   }
 
   pub(super) fn validate_media_cache_filename(raw: &str) -> Result<&str, String> {

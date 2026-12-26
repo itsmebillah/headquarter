@@ -1,3 +1,4 @@
+mod brain_dispatch;
 #[cfg(desktop)]
 mod browser_bridge;
 mod desktop_tools;
@@ -5,6 +6,7 @@ mod doc_extract;
 mod extensions;
 mod group_orchestrator;
 mod group_transport;
+mod hot_update;
 #[cfg(desktop)]
 mod im_channel;
 #[cfg(desktop)]
@@ -64,9 +66,15 @@ struct TrayItems {
 }
 
 #[tauri::command]
-async fn get_manager_state(mgr: State<'_, Arc<SessionManager>>) -> Result<ManagerSnapshot, String> {
+async fn get_manager_state(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+) -> Result<ManagerSnapshot, String> {
   #[cfg(desktop)]
   MANAGER_UI_MOUNTED.store(true, Ordering::SeqCst);
+  if let Ok(dir) = app.path().app_data_dir() {
+    hot_update::mark_hot_bundle_boot_ok(&dir);
+  }
   if let Some(error) = mgr.storage_error().await {
     return Err(error);
   }
@@ -1268,6 +1276,16 @@ async fn set_modal_active(
 }
 
 #[tauri::command]
+async fn focus_manager_webview(webview: tauri::Webview) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager page can request focus".to_string());
+  }
+  #[cfg(desktop)]
+  platform::focus_desktop_webview(&webview);
+  Ok(())
+}
+
+#[tauri::command]
 async fn set_ui_zoom(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -1656,6 +1674,7 @@ async fn update_app_settings(
   global_shortcut: String,
   auto_approve: Option<bool>,
   isolate_same_proxy_keep_alive: Option<bool>,
+  shared_ip_warning_enabled: Option<bool>,
   max_warm_desktop_views: Option<u8>,
   idle_reclaim_mins: Option<u16>,
   silent_sync_interval_mins: Option<u16>,
@@ -1674,6 +1693,9 @@ async fn update_app_settings(
   translation_target_lang: Option<String>,
   translation_secondary_lang: Option<String>,
   translation_muse_uuids: Option<Vec<String>>,
+  muse_video_auto_switch_enabled: Option<bool>,
+  muse_video_cooldown_hours: Option<u16>,
+  muse_video_max_switches: Option<u8>,
 ) -> Result<ManagerSnapshot, String> {
   if webview.label() != "manager" {
     return Err("AccountManageApp settings".to_string());
@@ -1687,6 +1709,7 @@ async fn update_app_settings(
       &global_shortcut,
       auto_approve,
       isolate_same_proxy_keep_alive,
+      shared_ip_warning_enabled,
       max_warm_desktop_views,
       idle_reclaim_mins,
       silent_sync_interval_mins,
@@ -1705,6 +1728,9 @@ async fn update_app_settings(
       translation_target_lang,
       translation_secondary_lang,
       translation_muse_uuids,
+      muse_video_auto_switch_enabled,
+      muse_video_cooldown_hours,
+      muse_video_max_switches,
     )
     .await
 }
@@ -2770,6 +2796,79 @@ async fn account_logout(
   mgr.account_logout(&app).await
 }
 
+
+#[tauri::command]
+async fn account_change_password(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  old_password: String,
+  new_password: String,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can change the account password".to_string());
+  }
+  mgr.account_change_password(&app, old_password, new_password).await
+}
+
+#[tauri::command]
+async fn account_send_password_reset_code(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  server_url: Option<String>,
+  email: String,
+) -> Result<u64, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can request a password reset".to_string());
+  }
+  mgr.account_send_password_reset_code(&app, server_url, email).await
+}
+
+#[tauri::command]
+async fn account_confirm_password_reset(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  server_url: Option<String>,
+  email: String,
+  code: String,
+  new_password: String,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can reset the account password".to_string());
+  }
+  mgr.account_confirm_password_reset(&app, server_url, email, code, new_password).await
+}
+
+#[tauri::command]
+async fn reset_cloud_e2ee_passphrase(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  new_passphrase: String,
+  push_local_now: bool,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can reset the E2EE passphrase".to_string());
+  }
+  mgr.reset_cloud_e2ee_passphrase(&app, new_passphrase, push_local_now).await
+}
+
+#[tauri::command]
+async fn clear_account_video_cooldown(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can clear video cooldown".to_string());
+  }
+  mgr.clear_account_video_cooldown(&app, &provider_id, &uuid).await
+}
+
 #[tauri::command]
 async fn self_hosted_sync_pull_events_now(
   app: AppHandle,
@@ -3356,6 +3455,16 @@ async fn download_and_install_update(
 }
 
 #[tauri::command]
+async fn apply_frontend_hot_update(app: AppHandle) -> Result<InstallUpdateOutcome, String> {
+  hot_update::apply_frontend_hot_update(&app).await
+}
+
+#[tauri::command]
+async fn rollback_frontend_hot_update(app: AppHandle) -> Result<(), String> {
+  hot_update::rollback_frontend_hot_update(&app)
+}
+
+#[tauri::command]
 async fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
   updater::open_external_url(&app, &url).await
 }
@@ -3503,6 +3612,82 @@ fn try_forward_cue_callback_from_cli() -> bool {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+// Window size + maximize memory (upstream 3180d22): persist the desktop
+// main window's logical size and maximized flag, restore on next launch.
+#[cfg(desktop)]
+const DEFAULT_DESKTOP_WINDOW_WIDTH: f64 = 1240.0;
+#[cfg(desktop)]
+const DEFAULT_DESKTOP_WINDOW_HEIGHT: f64 = 800.0;
+
+#[cfg(desktop)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+struct DesktopWindowState {
+  width: f64,
+  height: f64,
+  #[serde(default)]
+  maximized: bool,
+}
+
+#[cfg(desktop)]
+fn desktop_window_state_path(app_data_dir: &std::path::Path) -> std::path::PathBuf {
+  app_data_dir.join("desktop-window-state.json")
+}
+
+#[cfg(desktop)]
+fn load_desktop_window_state(path: &std::path::Path) -> Option<DesktopWindowState> {
+  let raw = std::fs::read_to_string(path).ok()?;
+  let st: DesktopWindowState = serde_json::from_str(&raw).ok()?;
+  if !st.width.is_finite()
+    || !st.height.is_finite()
+    || !(760.0..=7680.0).contains(&st.width)
+    || !(520.0..=4320.0).contains(&st.height)
+  {
+    return None;
+  }
+  Some(st)
+}
+
+#[cfg(desktop)]
+fn save_desktop_window_state(win: &tauri::Window, path: &std::path::Path) {
+  if win.is_minimized().unwrap_or(false) || !win.is_visible().unwrap_or(true) {
+    return;
+  }
+  let maximized = win.is_maximized().unwrap_or(false);
+  let state = if maximized {
+    // Keep the last un-maximized size so restore returns to it.
+    let prev = load_desktop_window_state(path);
+    DesktopWindowState {
+      width: prev.as_ref().map(|s| s.width).unwrap_or(DEFAULT_DESKTOP_WINDOW_WIDTH),
+      height: prev.as_ref().map(|s| s.height).unwrap_or(DEFAULT_DESKTOP_WINDOW_HEIGHT),
+      maximized: true,
+    }
+  } else {
+    let Ok(size) = win.inner_size() else {
+      return;
+    };
+    let scale = win.scale_factor().unwrap_or(1.0).max(0.5);
+    let w = (size.width as f64) / scale;
+    let h = (size.height as f64) / scale;
+    if !w.is_finite() || !h.is_finite() || w < 760.0 || h < 520.0 {
+      return;
+    }
+    DesktopWindowState {
+      width: w.round(),
+      height: h.round(),
+      maximized: false,
+    }
+  };
+  if let Some(parent) = path.parent() {
+    let _ = std::fs::create_dir_all(parent);
+  }
+  if let Ok(raw) = serde_json::to_string(&state) {
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, raw).is_ok() {
+      let _ = std::fs::rename(&tmp, path);
+    }
+  }
+}
+
 pub fn run() {
   let _ = rustls::crypto::ring::default_provider().install_default();
   #[cfg(desktop)]
@@ -3520,6 +3705,26 @@ pub fn run() {
     });
 
   let builder = tauri::Builder::default();
+
+  // Frontend hot-update bundle, served only to the local manager webview.
+  let builder = builder.register_uri_scheme_protocol("hotdist", |ctx, req| {
+    if ctx.webview_label() != "manager" {
+      return tauri::http::Response::builder()
+        .status(403)
+        .body(Vec::new())
+        .expect("static 403 response");
+    }
+    let dir = match ctx.app_handle().path().app_data_dir() {
+      Ok(d) => d,
+      Err(_) => {
+        return tauri::http::Response::builder()
+          .status(404)
+          .body(Vec::new())
+          .expect("static 404 response");
+      }
+    };
+    hot_update::serve_hotdist_request(&dir, req.uri().path())
+  });
 
   #[cfg(desktop)]
   let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -3554,6 +3759,8 @@ pub fn run() {
   builder
     .setup(|app| {
       let app_data_dir = app.path().app_data_dir()?;
+      #[cfg(desktop)]
+      let win_state_path = desktop_window_state_path(&app_data_dir);
       let session_mgr = Arc::new(SessionManager::new(app_data_dir));
       app.manage(Arc::clone(&session_mgr));
 
@@ -3570,14 +3777,18 @@ pub fn run() {
           Some(icon) => icon,
           None => tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?,
         };
+        let win_state_path_tray = win_state_path.clone();
         let _tray = TrayIconBuilder::with_id("main-tray")
           .icon(tray_icon)
           .menu(&tray_menu)
           .tooltip("Headquarter · AI AssistantAccountSwitch")
           .show_menu_on_left_click(false)
-          .on_menu_event(|app_handle, event| match event.id().as_ref() {
+          .on_menu_event(move |app_handle, event| match event.id().as_ref() {
             "tray_toggle" => SessionManager::toggle_main_window(app_handle),
             "tray_quit" => {
+              if let Some(win) = app_handle.get_window("main") {
+                save_desktop_window_state(&win, &win_state_path_tray);
+              }
               QUIT_REQUESTED.store(true, Ordering::SeqCst);
               app_handle.exit(0);
             }
@@ -3600,9 +3811,20 @@ pub fn run() {
         });
         SessionManager::register_desktop_stop_shortcut(app.handle());
 
+        let saved_win_state = load_desktop_window_state(&win_state_path);
+        let init_win_w = saved_win_state
+          .as_ref()
+          .map(|s| s.width)
+          .unwrap_or(DEFAULT_DESKTOP_WINDOW_WIDTH);
+        let init_win_h = saved_win_state
+          .as_ref()
+          .map(|s| s.height)
+          .unwrap_or(DEFAULT_DESKTOP_WINDOW_HEIGHT);
+        let restore_maximized = saved_win_state.as_ref().is_some_and(|s| s.maximized);
+
         let main_window_builder = tauri::window::WindowBuilder::new(app, "main")
           .title(APP_TITLE)
-          .inner_size(1240.0, 800.0)
+          .inner_size(init_win_w, init_win_h)
           .min_inner_size(760.0, 520.0);
         #[cfg(target_os = "macos")]
         let main_window_builder = main_window_builder
@@ -3659,7 +3881,7 @@ pub fn run() {
           .ok()
           .filter(|s| s.width > 0 && s.height > 0)
           .map(Into::into)
-          .unwrap_or_else(|| tauri::LogicalSize::new(1240.0, 800.0).into());
+          .unwrap_or_else(|| tauri::LogicalSize::new(init_win_w, init_win_h).into());
 
         #[cfg(windows)]
         let (win_in_sw, _manager_wv) = match main_window.add_child(
@@ -3688,7 +3910,7 @@ pub fn run() {
         let _manager_wv = main_window.add_child(
           build_manager_wv(false),
           tauri::LogicalPosition::new(0.0, 0.0),
-          tauri::LogicalSize::new(1240.0, 800.0),
+          tauri::LogicalSize::new(init_win_w, init_win_h),
         )?;
         #[cfg(windows)]
         {
@@ -3727,7 +3949,7 @@ pub fn run() {
               .ok()
               .filter(|s| s.width > 0 && s.height > 0)
               .map(Into::into)
-              .unwrap_or_else(|| tauri::LogicalSize::new(1240.0, 800.0).into());
+              .unwrap_or_else(|| tauri::LogicalSize::new(init_win_w, init_win_h).into());
             let safe_dir = wv_base_wd.join("manager-webview2-safe");
             let _ = std::fs::create_dir_all(&safe_dir);
             let safe_args = platform::windows_manager_webview_args(true);
@@ -3756,9 +3978,16 @@ pub fn run() {
         #[cfg(not(windows))]
         let _ = _manager_wv.set_zoom(initial_zoom);
 
+        if restore_maximized {
+          let _ = main_window.maximize();
+        }
+        platform::focus_desktop_webview(&_manager_wv);
+
         let app_for_resize = app.handle().clone();
         let mgr_for_resize = Arc::clone(&session_mgr);
         let resize_seq = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let save_win_seq = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let win_state_path_evt = win_state_path.clone();
         main_window.on_window_event(move |event| match event {
           tauri::WindowEvent::Resized(_)
           | tauri::WindowEvent::ScaleFactorChanged { .. } => {
@@ -3775,6 +4004,19 @@ pub fn run() {
               tokio::time::sleep(std::time::Duration::from_millis(16)).await;
               if seq_ref.load(Ordering::SeqCst) == seq {
                 mgr_inner.recompute_desktop_bounds(&app_inner).await;
+              }
+            });
+            // Debounced window size / maximize memory save.
+            let save_seq = save_win_seq.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
+            let save_seq_ref = Arc::clone(&save_win_seq);
+            let app_save = app_for_resize.clone();
+            let path_save = win_state_path_evt.clone();
+            tauri::async_runtime::spawn(async move {
+              tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+              if save_seq_ref.load(Ordering::SeqCst) == save_seq {
+                if let Some(win) = app_save.get_window("main") {
+                  save_desktop_window_state(&win, &path_save);
+                }
               }
             });
           }
@@ -3795,6 +4037,9 @@ pub fn run() {
             }
           }
           tauri::WindowEvent::CloseRequested { api, .. } => {
+            if let Some(win) = app_for_resize.get_window("main") {
+              save_desktop_window_state(&win, &win_state_path_evt);
+            }
             mgr_for_resize.trigger_telemetry_flush();
             if !QUIT_REQUESTED.load(Ordering::SeqCst) && mgr_for_resize.minimize_to_tray_enabled() {
               api.prevent_close();
@@ -3939,6 +4184,7 @@ pub fn run() {
       pick_download_directory,
       switch_account,
       set_modal_active,
+      focus_manager_webview,
       set_ui_zoom,
       set_desktop_drawer_open,
       set_desktop_left_pane_width,
@@ -4008,6 +4254,8 @@ pub fn run() {
       reset_site_adapter_overrides,
       check_for_updates,
       download_and_install_update,
+      apply_frontend_hot_update,
+      rollback_frontend_hot_update,
       get_community_qr,
       get_special_thanks,
       window_control,
@@ -4035,6 +4283,11 @@ pub fn run() {
       account_list_devices,
       account_revoke_device,
       account_logout,
+      account_change_password,
+      account_send_password_reset_code,
+      account_confirm_password_reset,
+      reset_cloud_e2ee_passphrase,
+      clear_account_video_cooldown,
       get_browser_bridge_status,
       update_browser_bridge_config,
       open_browser_extension_dir,

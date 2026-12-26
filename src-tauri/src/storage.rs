@@ -226,6 +226,9 @@ pub const MIN_UI_ZOOM_PERCENT: u16 = 70;
 pub const MAX_UI_ZOOM_PERCENT: u16 = 150;
 pub const MIN_WARM_DESKTOP_VIEWS: u8 = 2;
 pub const MAX_WARM_DESKTOP_VIEWS_LIMIT: u8 = 24;
+#[cfg(windows)]
+pub const DEFAULT_WARM_DESKTOP_VIEWS: u8 = 4;
+#[cfg(not(windows))]
 pub const DEFAULT_WARM_DESKTOP_VIEWS: u8 = 10;
 pub const DEFAULT_IDLE_RECLAIM_MINS: u16 = 30;
 pub const MAX_IDLE_RECLAIM_MINS: u16 = 180;
@@ -753,6 +756,9 @@ pub struct AppSettings {
   pub auto_approve: bool,
   #[serde(default)]
   pub isolate_same_proxy_keep_alive: bool,
+  /// Same-IP multi-account risk warnings on/off (default on).
+  #[serde(default = "default_true")]
+  pub shared_ip_warning_enabled: bool,
   #[serde(default = "default_max_warm_desktop_views")]
   pub max_warm_desktop_views: u8,
   #[serde(default = "default_idle_reclaim_mins")]
@@ -803,7 +809,18 @@ pub struct AppSettings {
   pub translation_secondary_lang: String,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub translation_muse_uuids: Vec<String>,
+  /// Muse video quota: auto-switch to another signed-in Muse account and
+  /// retry when the weekly/daily video limit is hit (solo scope: all accounts).
+  #[serde(default)]
+  pub muse_video_auto_switch_enabled: bool,
+  #[serde(default = "default_muse_video_cooldown_hours")]
+  pub muse_video_cooldown_hours: u16,
+  #[serde(default = "default_muse_video_max_switches")]
+  pub muse_video_max_switches: u8,
 }
+
+pub fn default_muse_video_cooldown_hours() -> u16 { 24 }
+pub fn default_muse_video_max_switches() -> u8 { 3 }
 
 impl Default for AppSettings {
   fn default() -> Self {
@@ -816,6 +833,7 @@ impl Default for AppSettings {
       download_directory: None,
       auto_approve: false,
       isolate_same_proxy_keep_alive: false,
+      shared_ip_warning_enabled: true,
       max_warm_desktop_views: default_max_warm_desktop_views(),
       idle_reclaim_mins: default_idle_reclaim_mins(),
       silent_sync_interval_mins: default_silent_sync_interval_mins(),
@@ -841,6 +859,9 @@ impl Default for AppSettings {
       translation_target_lang: default_translation_target_lang(),
       translation_secondary_lang: default_translation_secondary_lang(),
       translation_muse_uuids: Vec::new(),
+      muse_video_auto_switch_enabled: false,
+      muse_video_cooldown_hours: default_muse_video_cooldown_hours(),
+      muse_video_max_switches: default_muse_video_max_switches(),
     }
   }
 }
@@ -989,6 +1010,9 @@ pub struct AccountRecord {
   pub cue_agents: Vec<CueAgentProfile>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub active_cue_agent_uid: Option<String>,
+  /// Muse video quota cooldown end (ms); chat/image stay usable.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub video_quota_cooldown_until_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1446,6 +1470,10 @@ pub struct GroupReplyTask {
   pub worker_label: Option<(String, String)>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub task_card_id: Option<String>,
+  /// Relay source message whose media (screenshot/file/video) is forwarded
+  /// as attachments to the next group member.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub source_msg_id: Option<String>,
 }
 
 impl GroupReplyTask {
@@ -1465,6 +1493,7 @@ impl GroupReplyTask {
       has_dispatch: false,
       worker_label: None,
       task_card_id: None,
+      source_msg_id: None,
     }
   }
 }
@@ -2160,6 +2189,11 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         .or_else(|| item_obj.get("auth_updated_at_ms"))
         .and_then(|v| v.as_u64())
         .unwrap_or(0);
+      let video_quota_cooldown_until_ms = item_obj
+        .get("videoQuotaCooldownUntilMs")
+        .or_else(|| item_obj.get("video_quota_cooldown_until_ms"))
+        .and_then(|v| v.as_u64())
+        .filter(|&v| v > 0);
 
       accounts.push(AccountRecord {
         provider_id,
@@ -2184,6 +2218,7 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         lightweight_chat,
         cue_agents,
         active_cue_agent_uid,
+        video_quota_cooldown_until_ms,
       });
     }
   }
@@ -2268,6 +2303,13 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
       .and_then(|v| v.as_bool())
     {
       settings.isolate_same_proxy_keep_alive = isolate;
+    }
+    if let Some(shared_ip_warn) = settings_obj
+      .get("sharedIpWarningEnabled")
+      .or_else(|| settings_obj.get("shared_ip_warning_enabled"))
+      .and_then(|v| v.as_bool())
+    {
+      settings.shared_ip_warning_enabled = shared_ip_warn;
     }
     if let Some(max_warm) = settings_obj
       .get("maxWarmDesktopViews")
@@ -4315,7 +4357,7 @@ mod tests {
       "settings": {}
     });
     let (def_store, _) = migrate_from_value(empty_val).expect("migrate defaults");
-    assert_eq!(def_store.settings.max_warm_desktop_views, 10);
+    assert_eq!(def_store.settings.max_warm_desktop_views, super::DEFAULT_WARM_DESKTOP_VIEWS);
     assert_eq!(def_store.settings.idle_reclaim_mins, 30);
 
     let low_val = json!({

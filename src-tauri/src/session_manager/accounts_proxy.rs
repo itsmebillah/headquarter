@@ -1,6 +1,119 @@
 use super::*;
 
 impl SessionManager {
+  pub async fn resolve_account_transport(
+    &self,
+    app: &AppHandle,
+    key: &AccountKey,
+  ) -> Option<(Option<Url>, String)> {
+    let proxy = {
+      let locked = self.inner.lock().await;
+      let acc = locked.store.accounts.iter()
+        .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)?;
+      Self::resolve_account_effective_proxy(&locked.store, acc).ok()?
+    };
+    let cookie = self.read_protocol_cookie_header_for_key(app, key).await.ok()?;
+    if cookie.trim().is_empty() {
+      return None;
+    }
+    Some((proxy, cookie))
+  }
+
+  pub async fn mark_muse_video_quota_cooldown(&self, app: &AppHandle, uuid: &str) -> u64 {
+    let target_uuid = normalize_uuid(uuid).unwrap_or_else(|| uuid.trim().to_ascii_lowercase());
+    let now = now_ms();
+    let (until_ms, snap_opt) = {
+      let mut locked = self.inner.lock().await;
+      let hours = locked.store.settings.muse_video_cooldown_hours.clamp(1, 168) as u64;
+      let until = now.saturating_add(hours * 3_600_000);
+      let mut changed = false;
+      for acc in &mut locked.store.accounts {
+        if acc.provider_id.is_muse() && acc.uuid == target_uuid {
+          if acc.video_quota_cooldown_until_ms.unwrap_or(0) < until {
+            acc.video_quota_cooldown_until_ms = Some(until);
+            changed = true;
+          }
+          break;
+        }
+      }
+      if changed {
+        let _ = locked.persist_metadata();
+        self.mark_store_dirty();
+        (until, Some(Self::snapshot_from_locked(&locked)))
+      } else {
+        (until, None)
+      }
+    };
+    if let Some(snap) = snap_opt {
+      self.emit_snapshot(app, &snap);
+    }
+    until_ms
+  }
+
+  pub async fn clear_account_video_cooldown(
+    &self,
+    app: &AppHandle,
+    provider_id: &str,
+    uuid: &str,
+  ) -> Result<ManagerSnapshot, String> {
+    let target_uuid = normalize_uuid(uuid).ok_or_else(|| "Invalid account UUID".to_string())?;
+    let snap = {
+      let mut locked = self.inner.lock().await;
+      let Some(acc) = locked.store.accounts.iter_mut()
+        .find(|a| a.provider_id.as_str() == provider_id.trim() && a.uuid == target_uuid)
+      else {
+        return Err("Account not found".to_string());
+      };
+      if acc.video_quota_cooldown_until_ms.is_some() {
+        acc.video_quota_cooldown_until_ms = None;
+        locked.persist_metadata()?;
+        self.mark_store_dirty();
+      }
+      Self::snapshot_from_locked(&locked)
+    };
+    self.emit_snapshot(app, &snap);
+    Ok(snap)
+  }
+
+  pub async fn is_account_video_cooled(&self, uuid: &str) -> bool {
+    let Some(target_uuid) = normalize_uuid(uuid) else { return false };
+    let now = now_ms();
+    let locked = self.inner.lock().await;
+    locked.store.accounts.iter()
+      .find(|a| a.provider_id.is_muse() && a.uuid == target_uuid)
+      .and_then(|a| a.video_quota_cooldown_until_ms)
+      .is_some_and(|until| until > now)
+  }
+
+  pub async fn muse_video_switch_config(&self) -> (bool, u8) {
+    let locked = self.inner.lock().await;
+    (
+      locked.store.settings.muse_video_auto_switch_enabled,
+      locked.store.settings.muse_video_max_switches.clamp(1, 10),
+    )
+  }
+
+  /// Next signed-in Muse account outside video cooldown (solo scope: all).
+  pub async fn pick_next_muse_video_fallback(
+    &self,
+    excluded_uuids: &HashSet<String>,
+    require_setting_enabled: bool,
+  ) -> Option<(AccountKey, String)> {
+    let now = now_ms();
+    let locked = self.inner.lock().await;
+    if require_setting_enabled && !locked.store.settings.muse_video_auto_switch_enabled {
+      return None;
+    }
+    locked.store.accounts.iter()
+      .find(|acc| {
+        acc.provider_id.is_muse()
+          && acc.auth_state == AuthState::Authenticated
+          && !excluded_uuids.contains(&acc.uuid)
+          && !acc.video_quota_cooldown_until_ms.is_some_and(|u| u > now)
+      })
+      .map(|acc| (AccountKey { provider_id: acc.provider_id.clone(), uuid: acc.uuid.clone() }, acc.alias.clone()))
+  }
+
   pub async fn select_provider(
     self: &Arc<Self>,
     app: &AppHandle,
@@ -233,6 +346,7 @@ impl SessionManager {
         lightweight_chat: provider_id.is_xiaodou() || provider_id.is_dot(),
         cue_agents: Vec::new(),
         active_cue_agent_uid: None,
+        video_quota_cooldown_until_ms: None,
       };
       if new_record.proxy_pool_id.is_some() {
         if let Ok(Some(eff)) = Self::resolve_account_effective_proxy(&locked.store, &new_record) {
@@ -1785,6 +1899,19 @@ impl SessionManager {
     key: &AccountKey,
     label_prefix: &str,
   ) -> Result<Option<(PathBuf, Uuid, tauri::Webview, Option<tokio::sync::OwnedSemaphorePermit>)>, String> {
+    self
+      .resolve_or_create_windows_cookie_webview_inner(app, key, label_prefix, true)
+      .await
+  }
+
+  #[cfg(windows)]
+  async fn resolve_or_create_windows_cookie_webview_inner(
+    &self,
+    app: &AppHandle,
+    key: &AccountKey,
+    label_prefix: &str,
+    allow_cold_spawn: bool,
+  ) -> Result<Option<(PathBuf, Uuid, tauri::Webview, Option<tokio::sync::OwnedSemaphorePermit>)>, String> {
     let uuid = Uuid::parse_str(&key.uuid).map_err(|_| "Account".to_string())?;
     let (profile_dir, existing, proxy) = {
       let locked = self.inner.lock().await;
@@ -1793,7 +1920,7 @@ impl SessionManager {
         .warm_pool
         .get(key)
         .and_then(|entry| app.get_webview(&entry.webview_label));
-      let proxy_opt = if existing_wv.is_some() {
+      let proxy_opt = if existing_wv.is_some() || !allow_cold_spawn {
         None
       } else {
         let account = locked
@@ -1810,7 +1937,7 @@ impl SessionManager {
     if let Some(webview) = existing {
       return Ok(Some((profile_dir, uuid, webview, None)));
     }
-    if !profile_dir.is_dir() {
+    if !allow_cold_spawn || !profile_dir.is_dir() {
       return Ok(None);
     }
 
@@ -1882,8 +2009,21 @@ impl SessionManager {
     key: &AccountKey,
     allowed_hosts: Vec<String>,
   ) -> Result<Vec<platform::ImportedCookieSpec>, String> {
+    self
+      .read_windows_cookie_specs_for_hosts_with_spawn(app, key, allowed_hosts, true)
+      .await
+  }
+
+  #[cfg(windows)]
+  pub(super) async fn read_windows_cookie_specs_for_hosts_with_spawn(
+    &self,
+    app: &AppHandle,
+    key: &AccountKey,
+    allowed_hosts: Vec<String>,
+    allow_cold_spawn: bool,
+  ) -> Result<Vec<platform::ImportedCookieSpec>, String> {
     let Some((profile_dir, uuid, webview, permit)) = self
-      .resolve_or_create_windows_cookie_webview(app, key, "sync-cookie")
+      .resolve_or_create_windows_cookie_webview_inner(app, key, "sync-cookie", allow_cold_spawn)
       .await?
     else {
       return Ok(Vec::new());
@@ -2329,6 +2469,7 @@ impl SessionManager {
       provider_id: provider_id.clone(),
       uuid: uuid.clone(),
     };
+    self.invalidate_sync_cookie_cache(&key);
     if provider_id.is_cue() {
       self.stop_cue_realtime_listener(&uuid);
       self.clear_pending_cue_login(&uuid);

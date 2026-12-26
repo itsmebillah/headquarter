@@ -322,6 +322,7 @@ export interface AppSettings {
   globalShortcut: string;
   autoApprove: boolean;
   isolateSameProxyKeepAlive: boolean;
+  sharedIpWarningEnabled?: boolean;
   maxWarmDesktopViews?: number;
   idleReclaimMins?: number;
   silentSyncIntervalMins: number;
@@ -349,6 +350,9 @@ export interface AppSettings {
   translationTargetLang?: string;
   translationSecondaryLang?: string;
   translationMuseUuids?: string[];
+  museVideoAutoSwitchEnabled?: boolean;
+  museVideoCooldownHours?: number;
+  museVideoMaxSwitches?: number;
 }
 
 export type AppearanceDensity = "comfortable" | "compact";
@@ -451,6 +455,7 @@ export interface AccountRecord {
   cookieExpiresAtMs: number | null;
   cookieSessionOnly: boolean;
   lightweightChat?: boolean;
+  videoQuotaCooldownUntilMs?: number | null;
   cueAgents?: CueAgentProfile[];
   activeCueAgentUid?: string | null;
 }
@@ -841,6 +846,18 @@ export interface UpdateCheckResult {
   filename: string | null;
   size: number | null;
   releasePageUrl: string;
+  minSupportedVersion?: string | null;
+  minVersionEnforceAtMs?: number | null;
+  minVersionNotice?: string | null;
+  forceUpdateRequired?: boolean;
+  graceUpdateRequired?: boolean;
+  hotUpdateAvailable?: boolean;
+  hotUpdateVersion?: string | null;
+  hotUpdateNotes?: string | null;
+  hotUpdateChangedFiles?: number;
+  hotUpdateTotalFiles?: number;
+  hotUpdateChangedBytes?: number;
+  activeHotVersion?: string | null;
 }
 
 export interface UpdateProgressEvent {

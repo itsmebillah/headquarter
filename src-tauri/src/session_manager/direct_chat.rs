@@ -375,15 +375,16 @@ impl SessionManager {
     #[cfg(windows)]
     {
       let _ = &self.protocol_cookie_read_lock;
-      let url = Url::parse(&spec.info.entry_url).map_err(|_| "".to_string())?;
+      let url = Url::parse(&spec.info.entry_url).map_err(|_| "Invalid service entry URL".to_string())?;
+      let base_key = base_account_key(key);
       let in_warm_pool = {
         let locked = self.inner.lock().await;
-        locked.warm_pool.contains_key(key)
+        locked.warm_pool.contains_key(&base_key)
       };
       if !in_warm_pool {
         let now = now_ms();
         if let Ok(cache) = self.windows_protocol_cookie_cache.lock() {
-          if let Some((header, ts)) = cache.get(key) {
+          if let Some((header, ts)) = cache.get(&base_key) {
             if now.saturating_sub(*ts) < 300_000 && !header.trim().is_empty() {
               return Ok(header.clone());
             }
@@ -404,14 +405,14 @@ impl SessionManager {
       if let Ok(ref header) = res {
         if !header.trim().is_empty() {
           if let Ok(mut cache) = self.windows_protocol_cookie_cache.lock() {
-            cache.insert(key.clone(), (header.clone(), now_ms()));
+            cache.insert(base_key, (header.clone(), now_ms()));
           }
           return Ok(header.clone());
         }
       }
       let now = now_ms();
       if let Ok(cache) = self.windows_protocol_cookie_cache.lock() {
-        if let Some((cached, ts)) = cache.get(key) {
+        if let Some((cached, ts)) = cache.get(&base_key) {
           if now.saturating_sub(*ts) < 600_000 && !cached.trim().is_empty() {
             return Ok(cached.clone());
           }
@@ -482,6 +483,27 @@ impl SessionManager {
       let _ = (app, spec, &self.protocol_cookie_read_lock, &self.windows_protocol_cookie_cache);
       Err(" Cookie ".to_string())
     }
+  }
+
+  pub(crate) async fn read_protocol_cookie_header_cached_for_key(
+    &self,
+    app: &AppHandle,
+    key: &AccountKey,
+    max_age_ms: u64,
+  ) -> Result<String, String> {
+    if key.provider_id.is_cue() || key.provider_id.is_xiaodou() {
+      return self.read_protocol_cookie_header_for_key(app, key).await;
+    }
+    let base_key = base_account_key(key);
+    let now = now_ms();
+    if let Ok(cache) = self.windows_protocol_cookie_cache.lock() {
+      if let Some((cached, ts)) = cache.get(&base_key).or_else(|| cache.get(key)) {
+        if now.saturating_sub(*ts) < max_age_ms && !cached.trim().is_empty() {
+          return Ok(cached.clone());
+        }
+      }
+    }
+    self.read_protocol_cookie_header_for_key(app, key).await
   }
 
   pub(super) fn is_direct_thread_url(provider_id: &ProviderId, raw_url: &str) -> bool {
@@ -2600,7 +2622,12 @@ impl SessionManager {
           }
         });
 
-        let prompt_to_send = context_prompt.unwrap_or(content);
+        let is_brain = crate::storage::is_local_brain_channel_key(&key);
+        let prompt_to_send = if is_brain {
+          format!("{}\n\n{}", crate::brain_dispatch::brain_dispatch_prompt(), context_prompt.unwrap_or(content))
+        } else {
+          context_prompt.unwrap_or(content)
+        };
         let ext_res = tokio::select! {
           _ = &mut cancel_rx => {
             crate::desktop_tools::trigger_emergency_stop();
@@ -2629,6 +2656,31 @@ impl SessionManager {
         let _ = fwd_handle.await;
         match ext_res.unwrap() {
           Ok(final_text) => {
+            // Built-in Brain direct orchestration: run whitelisted dispatch
+            // tools, strip the block, append results (single pass, cap 4).
+            let final_text = if crate::storage::is_local_brain_channel_key(&key) {
+              let actions = crate::brain_dispatch::parse_brain_dispatch_blocks(&final_text);
+              if actions.is_empty() {
+                final_text
+              } else {
+                let mut results: Vec<String> = Vec::new();
+                for (tool, args) in actions {
+                  let summary = crate::brain_dispatch::summarize_brain_orchestration_tool(&tool, &args);
+                  match crate::brain_dispatch::execute_brain_orchestration_tool(&mgr, &app_handle, &tool, &args).await {
+                    Ok(out) => results.push(format!("[{summary}] {out}")),
+                    Err(err) => results.push(format!("[{summary}] Failed: {err}")),
+                  }
+                }
+                let cleaned = crate::brain_dispatch::strip_brain_dispatch_blocks_for_display(&final_text);
+                if cleaned.is_empty() {
+                  results.join("\n")
+                } else {
+                  format!("{cleaned}\n\n{}", results.join("\n"))
+                }
+              }
+            } else {
+              final_text
+            };
             let (clean_text, media) = mgr
               .process_reply_text_and_media(
                 final_text,
@@ -2818,7 +2870,7 @@ impl SessionManager {
             .await
           } else if key.provider_id.is_muse() {
             let prompt_to_send = context_prompt.as_deref().unwrap_or(&content);
-            mgr
+            let mut muse_res = mgr
               .send_muse_protocol_with_tracking(
                 &key,
                 proxy_url.as_ref(),
@@ -2828,7 +2880,58 @@ impl SessionManager {
                 Some(prog_tx.clone()),
                 None,
               )
-              .await
+              .await;
+            // Muse video quota auto-switch: mark cooldown, retry on another
+            // signed-in Muse account (only when enabled in settings).
+            let (auto_switch, max_switches) = mgr.muse_video_switch_config().await;
+            if auto_switch {
+              let mut excluded: HashSet<String> = HashSet::from([key.uuid.clone()]);
+              let mut current_uuid = key.uuid.clone();
+              for _ in 0..max_switches {
+                let exhausted = matches!(
+                  &muse_res,
+                  crate::protocol_client::ProtocolOutcome::Ok(reply)
+                    if crate::protocol_muse::detect_muse_video_quota_exhausted(&reply.text)
+                );
+                if !exhausted {
+                  break;
+                }
+                mgr.mark_muse_video_quota_cooldown(&app_handle, &current_uuid).await;
+                let Some((next_key, next_alias)) =
+                  mgr.pick_next_muse_video_fallback(&excluded, true).await
+                else {
+                  break;
+                };
+                let Some((next_proxy, next_cookie)) =
+                  mgr.resolve_account_transport(&app_handle, &next_key).await
+                else {
+                  break;
+                };
+                excluded.insert(next_key.uuid.clone());
+                current_uuid = next_key.uuid.clone();
+                let _ = prog_tx.send(format!(
+                  "Video limit reached on this account. Switching to {next_alias} and retrying..."
+                ));
+                muse_res = mgr
+                  .send_muse_protocol_with_tracking(
+                    &next_key,
+                    next_proxy.as_ref(),
+                    &next_cookie,
+                    prompt_to_send,
+                    &attachments,
+                    Some(prog_tx.clone()),
+                    None,
+                  )
+                  .await;
+                if let crate::protocol_client::ProtocolOutcome::Ok(reply) = &mut muse_res {
+                  if !crate::protocol_muse::detect_muse_video_quota_exhausted(&reply.text) {
+                    reply.text = format!("[Auto-switched to {next_alias}]\n\n{}", reply.text);
+                    reply.thread_url = None;
+                  }
+                }
+              }
+            }
+            muse_res
           } else if key.provider_id.is_xiaodou() {
             let clear_ctx = {
               let mut locked = mgr.inner.lock().await;

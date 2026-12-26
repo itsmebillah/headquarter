@@ -377,6 +377,111 @@ function resolvePoolNodeDisplayName(pool: ProxyPool, nodeId: string | null | und
   return found ? found.name : null;
 }
 
+// Same-IP multi-account risk (upstream 4ffe8ce tiers): warn 4-6, high 7-9,
+// critical 10+ accounts of one platform sharing an exit route. The Settings
+// switch (sharedIpWarningEnabled, default on) hides all warnings when off.
+const DYNAMIC_PROXY_TEMPLATE_RE =
+  /\{(?:rand|session|account|short_uuid|alias|provider)\}|%7b(?:rand|session|account|short_uuid|alias|provider)%7d/i;
+
+function isDynamicIpExemptProxy(raw: string | null | undefined): boolean {
+  return Boolean(raw && DYNAMIC_PROXY_TEMPLATE_RE.test(raw));
+}
+
+type SameIpRiskLevel = "none" | "warn" | "high" | "critical";
+
+interface SameIpRiskInfo {
+  count: number;
+  level: SameIpRiskLevel;
+  tooltip: string;
+}
+
+function classifySameIpRiskLevel(count: number): SameIpRiskLevel {
+  if (count >= 10) return "critical";
+  if (count >= 7) return "high";
+  if (count >= 4) return "warn";
+  return "none";
+}
+
+const sameIpRiskCache = new WeakMap<ManagerSnapshot, Map<string, SameIpRiskInfo>>();
+
+function computeSameIpRiskMap(snapshot: ManagerSnapshot): Map<string, SameIpRiskInfo> {
+  const cached = sameIpRiskCache.get(snapshot);
+  if (cached) return cached;
+  const result = computeSameIpRiskMapUncached(snapshot);
+  sameIpRiskCache.set(snapshot, result);
+  return result;
+}
+
+function computeSameIpRiskMapUncached(snapshot: ManagerSnapshot): Map<string, SameIpRiskInfo> {
+  if (snapshot.settings.sharedIpWarningEnabled === false) {
+    return new Map();
+  }
+  const poolMap = new Map((snapshot.proxyPools ?? []).map((pl) => [pl.id, pl]));
+  const groups = new Map<
+    string,
+    { kind: "system" | "pool" | "url"; members: Array<{ key: string; alias: string }> }
+  >();
+  for (const acc of snapshot.accounts) {
+    let groupKey: string;
+    let kind: "system" | "pool" | "url";
+    if (acc.proxyPoolId) {
+      const pool = poolMap.get(acc.proxyPoolId);
+      if (!pool || pool.dynamicRotating) continue;
+      const nodeId = (acc.proxyPoolNodeId ?? "").trim();
+      if (nodeId.startsWith("manual:") && isDynamicIpExemptProxy(nodeId.slice(7))) continue;
+      if (
+        !nodeId &&
+        pool.proxies.length > 0 &&
+        pool.proxies.every((px) => isDynamicIpExemptProxy(px))
+      ) {
+        continue;
+      }
+      groupKey = `${acc.providerId}::pool:${pool.id}:node:${nodeId || "auto"}`;
+      kind = "pool";
+    } else if (acc.proxyUrl && acc.proxyUrl.trim()) {
+      if (isDynamicIpExemptProxy(acc.proxyUrl)) continue;
+      groupKey = `${acc.providerId}::url:${acc.proxyUrl.trim().replace(/\/+$/, "").toLowerCase()}`;
+      kind = "url";
+    } else {
+      groupKey = `${acc.providerId}::system`;
+      kind = "system";
+    }
+    const existing = groups.get(groupKey) ?? { kind, members: [] };
+    existing.members.push({
+      key: proxyHealthKey(acc.providerId, acc.uuid),
+      alias: localizeAccountAlias(acc.alias),
+    });
+    groups.set(groupKey, existing);
+  }
+  const result = new Map<string, SameIpRiskInfo>();
+  for (const g of groups.values()) {
+    const count = g.members.length;
+    const level = classifySameIpRiskLevel(count);
+    if (level === "none") continue;
+    const kindText =
+      g.kind === "system"
+        ? t("Sharing the system network / system proxy")
+        : g.kind === "pool"
+          ? t("Sharing the same proxy pool node")
+          : t("Sharing the same static proxy");
+    for (const m of g.members) {
+      const peers = g.members.filter((x) => x.key !== m.key).map((x) => x.alias);
+      const peerText = peers.slice(0, 6).join(", ") + (peers.length > 6 ? ", ..." : "");
+      result.set(m.key, {
+        count,
+        level,
+        tooltip: t(
+          "{0} ({1} accounts): {2}. Split routes to lower link risk.",
+          kindText,
+          count,
+          peerText
+        ),
+      });
+    }
+  }
+  return result;
+}
+
 function resolveAccountPoolSummary(
   snapshot: ManagerSnapshot,
   acc: AccountRecord
@@ -600,6 +705,7 @@ type ModalMode =
       globalShortcut: string;
       autoApprove: boolean;
       isolateSameProxyKeepAlive: boolean;
+      sharedIpWarningEnabled: boolean;
       maxWarmDesktopViews: number;
       idleReclaimMins: number;
       silentSyncIntervalMins: number;
@@ -633,6 +739,9 @@ type ModalMode =
       translationTargetLang: string;
       translationSecondaryLang: string;
       translationMuseUuids: string[];
+      museVideoAutoSwitchEnabled?: boolean;
+      museVideoCooldownHours?: number;
+      museVideoMaxSwitches?: number;
       error?: string;
       saving?: boolean;
     }
@@ -781,6 +890,16 @@ type ModalMode =
       revokingDeviceId: string | null;
       devices: SelfHostedDeviceInfo[] | null;
       maxDevices: number;
+      secBusy?: boolean;
+      oldPassword?: string;
+      newPassword?: string;
+      confirmNewPassword?: string;
+      e2eeNewPass?: string;
+      e2eeConfirmPass?: string;
+      showForgot?: boolean;
+      resetEmail?: string;
+      resetCode?: string;
+      resetNewPassword?: string;
       error?: string;
       hint?: string;
     };
@@ -1027,12 +1146,29 @@ async function rebuildAttachmentsFromMessageMedia(
   return out;
 }
 
+let mediaHydrateActive = 0;
+const mediaHydrateQueue: Array<{ el: HTMLElement; cacheFile: string }> = [];
+let mediaHydrateObserver: IntersectionObserver | null = null;
+
+function isMobileRuntimeHint(): boolean {
+  return Boolean(snapshot && isMobilePlatform(snapshot.platform));
+}
+
+function getMaxCachedMediaUrls(): number {
+  return isMobileRuntimeHint() ? 16 : 60;
+}
+
+function getMaxConcurrentMediaHydrates(): number {
+  return isMobileRuntimeHint() ? 2 : 4;
+}
+
 function setMediaObjectUrlCached(cacheFile: string, blobUrl: string): void {
+  const maxEntries = getMaxCachedMediaUrls();
   if (mediaObjectUrlCache.has(cacheFile)) {
     mediaObjectUrlCache.delete(cacheFile);
   }
   mediaObjectUrlCache.set(cacheFile, blobUrl);
-  if (mediaObjectUrlCache.size <= 60) return;
+  if (mediaObjectUrlCache.size <= maxEntries) return;
 
   const activeCacheFiles = new Set<string>();
   document.querySelectorAll<HTMLElement>("[data-cache-file]").forEach((el) => {
@@ -1043,7 +1179,7 @@ function setMediaObjectUrlCached(cacheFile: string, blobUrl: string): void {
     activeCacheFiles.add(modal.localPath);
   }
   for (const [k, url] of mediaObjectUrlCache) {
-    if (mediaObjectUrlCache.size <= 60) break;
+    if (mediaObjectUrlCache.size <= maxEntries) break;
     if (k === cacheFile || activeCacheFiles.has(k)) continue;
     mediaObjectUrlCache.delete(k);
     URL.revokeObjectURL(url);
@@ -1092,7 +1228,74 @@ async function getOrCreateMediaBlobUrl(cacheFile: string): Promise<string> {
   return blobUrl;
 }
 
+function pumpMediaHydrateQueue(): void {
+  const limit = getMaxConcurrentMediaHydrates();
+  while (mediaHydrateActive < limit && mediaHydrateQueue.length > 0) {
+    const task = mediaHydrateQueue.shift()!;
+    const { el, cacheFile } = task;
+    if (
+      !el.isConnected ||
+      !(
+        el instanceof HTMLImageElement ||
+        el instanceof HTMLVideoElement ||
+        el instanceof HTMLAudioElement
+      ) ||
+      el.getAttribute("src")
+    ) {
+      delete el.dataset.cacheLoading;
+      continue;
+    }
+    const readyUrl = mediaObjectUrlCache.get(cacheFile);
+    if (readyUrl) {
+      el.src = readyUrl;
+      delete el.dataset.cacheLoading;
+      continue;
+    }
+    mediaHydrateActive += 1;
+    void getOrCreateMediaBlobUrl(cacheFile)
+      .then((blobUrl) => {
+        if (el.isConnected) {
+          el.src = blobUrl;
+        }
+      })
+      .catch((err) => {
+        console.warn("[media-cache] hydrate failed:", cacheFile, err);
+      })
+      .finally(() => {
+        mediaHydrateActive = Math.max(0, mediaHydrateActive - 1);
+        if (el.isConnected) {
+          delete el.dataset.cacheLoading;
+        }
+        pumpMediaHydrateQueue();
+      });
+  }
+}
+
+function enqueueMediaHydrate(el: HTMLElement, cacheFile: string): void {
+  if (el.dataset.cacheLoading === "1") return;
+  el.dataset.cacheLoading = "1";
+  mediaHydrateQueue.push({ el, cacheFile });
+  pumpMediaHydrateQueue();
+}
+
 function hydrateCachedMediaElements(): void {
+  const useObserver = isMobileRuntimeHint() && typeof IntersectionObserver !== "undefined";
+  if (useObserver && !mediaHydrateObserver) {
+    mediaHydrateObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const target = entry.target as HTMLElement;
+          mediaHydrateObserver?.unobserve(target);
+          const cf = target.dataset.cacheFile;
+          if (cf && target.isConnected) {
+            enqueueMediaHydrate(target, cf);
+          }
+        }
+      },
+      { rootMargin: "240px" }
+    );
+  }
   document.querySelectorAll<HTMLElement>("[data-cache-file]").forEach((el) => {
     const cacheFile = el.dataset.cacheFile;
     if (!cacheFile) return;
@@ -1108,21 +1311,11 @@ function hydrateCachedMediaElements(): void {
         return;
       }
       if (el.dataset.cacheLoading === "1") return;
-      el.dataset.cacheLoading = "1";
-      void getOrCreateMediaBlobUrl(cacheFile)
-        .then((blobUrl) => {
-          if (el.isConnected) {
-            el.src = blobUrl;
-          }
-        })
-        .catch((err) => {
-          console.warn("[media-cache] hydrate failed:", cacheFile, err);
-        })
-        .finally(() => {
-          if (el.isConnected) {
-            delete el.dataset.cacheLoading;
-          }
-        });
+      if (useObserver && mediaHydrateObserver) {
+        mediaHydrateObserver.observe(el);
+      } else {
+        enqueueMediaHydrate(el, cacheFile);
+      }
     }
   });
 }
@@ -4587,9 +4780,9 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
         <button id="sponsor-btn" class="wx-rail-util-btn" title="${tHtml("Token Sponsor · Support ongoing development")}" type="button">
           ${ICON_SPONSOR}
         </button>
-        <button id="settings-btn" class="wx-rail-util-btn ${state.globalShortcutError || updateState.result?.hasUpdate ? "has-warn" : ""}" title="${state.globalShortcutError ? escapeHtml(state.globalShortcutError) : t("Settings & Appearance")}" type="button">
+        <button id="settings-btn" class="wx-rail-util-btn ${state.globalShortcutError || (updateState.result?.hasUpdate || updateState.result?.hotUpdateAvailable || updateState.result?.graceUpdateRequired || updateState.result?.forceUpdateRequired) ? "has-warn" : ""}" title="${state.globalShortcutError ? escapeHtml(state.globalShortcutError) : t("Settings & Appearance")}" type="button">
           ${ICON_SETTINGS}
-          ${state.globalShortcutError || updateState.result?.hasUpdate ? `<span class="warn-dot" aria-hidden="true"></span>` : ""}
+          ${state.globalShortcutError || updateState.result?.hasUpdate || updateState.result?.hotUpdateAvailable || updateState.result?.graceUpdateRequired || updateState.result?.forceUpdateRequired ? `<span class="warn-dot" aria-hidden="true"></span>` : ""}
         </button>
       </div>
     </aside>
@@ -4660,9 +4853,9 @@ function renderDesktopSplitRightRail(
         </button>
         ${
           !leftVisible
-            ? `<button id="settings-btn" class="wx-rail-util-btn ${_state.globalShortcutError || updateState.result?.hasUpdate ? "has-warn" : ""}" title="${_state.globalShortcutError ? escapeHtml(_state.globalShortcutError) : t("Settings & Appearance")}" type="button">
+            ? `<button id="settings-btn" class="wx-rail-util-btn ${_state.globalShortcutError || (updateState.result?.hasUpdate || updateState.result?.hotUpdateAvailable || updateState.result?.graceUpdateRequired || updateState.result?.forceUpdateRequired) ? "has-warn" : ""}" title="${_state.globalShortcutError ? escapeHtml(_state.globalShortcutError) : t("Settings & Appearance")}" type="button">
                  ${ICON_SETTINGS}
-                 ${_state.globalShortcutError || updateState.result?.hasUpdate ? `<span class="warn-dot" aria-hidden="true"></span>` : ""}
+                 ${_state.globalShortcutError || updateState.result?.hasUpdate || updateState.result?.hotUpdateAvailable || updateState.result?.graceUpdateRequired || updateState.result?.forceUpdateRequired ? `<span class="warn-dot" aria-hidden="true"></span>` : ""}
                </button>`
             : rightVisible
               ? `<button class="wx-rail-util-btn" data-collapse-split-side="right" title="${tHtml("Collapse right pane")}" aria-label="${tHtml("Collapse right pane")}" type="button">${ICON_PANEL_RIGHT_CLOSE}</button>`
@@ -4772,7 +4965,7 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
           return `<button id="open-account-btn" class="glass-account-pill is-logged-in" title="${tHtml("Manage Headquarter account: {0}", acctName)}" type="button"><span class="glass-account-avatar">${escapeHtml(initial)}</span><span class="glass-account-name">${escapeHtml(acctName)}</span>${isPro ? `<span class="account-pro-badge">PRO</span>` : ""}</button>`;
         })()}
         <button id="sync-btn" class="glass-icon-pill ${syncInd?.dotClass === "online" ? "active" : ""}" title="${escapeHtml(syncInd ? syncInd.tooltip : t("Encrypted sync"))}" type="button">${ICON_SYNC}</button>
-        ${updateState.result?.hasUpdate ? `<button id="check-update-btn" class="lg-topbar-chip active" title="${tHtml("Update Available")}" type="button">${tHtml("Update")}</button>` : ""}
+        ${updateState.result?.hasUpdate || updateState.result?.hotUpdateAvailable || updateState.result?.graceUpdateRequired || updateState.result?.forceUpdateRequired ? `<button id="check-update-btn" class="lg-topbar-chip active" title="${tHtml("Update Available")}" type="button">${tHtml("Update")}</button>` : ""}
         ${winControls}
       </div>
     </header>
@@ -7696,6 +7889,9 @@ async function runCheckForUpdates(silent: boolean): Promise<void> {
     updateState.result = res;
     updateState.error = null;
     updateState.lastCheckedAt = Date.now();
+    if (res.forceUpdateRequired && modal.kind !== "update") {
+      await setModal({ kind: "update" });
+    }
     updateState.lastFailedAt = 0;
   } catch (err) {
     updateState.lastFailedAt = Date.now();
@@ -7704,7 +7900,14 @@ async function runCheckForUpdates(silent: boolean): Promise<void> {
     }
   } finally {
     updateState.checking = false;
-    if (!silent || updateState.result?.hasUpdate || modal.kind === "update") {
+    if (
+      !silent ||
+      updateState.result?.hasUpdate ||
+      updateState.result?.hotUpdateAvailable ||
+      updateState.result?.graceUpdateRequired ||
+      updateState.result?.forceUpdateRequired ||
+      modal.kind === "update"
+    ) {
       rerenderPreservingScroll();
     }
   }
@@ -7719,7 +7922,10 @@ async function maybeAutoCheckForUpdates(): Promise<void> {
     }
     return;
   }
-  const interval = updateState.result?.hasUpdate ? 2 * 60 * 60 * 1000 : 30 * 60 * 1000;
+  const interval =
+    updateState.result?.hasUpdate || updateState.result?.hotUpdateAvailable
+      ? 2 * 60 * 60 * 1000
+      : 30 * 60 * 1000;
   if (now - updateState.lastCheckedAt >= interval) {
     await runCheckForUpdates(true);
   }
@@ -7760,9 +7966,42 @@ async function runDownloadAndInstall(): Promise<void> {
   }
 }
 
+async function runApplyFrontendHotUpdate(): Promise<void> {
+  const res = updateState.result;
+  if (!res?.hotUpdateAvailable || updateState.checking || updateState.installing) return;
+  updateState.installing = true;
+  updateState.error = null;
+  updateState.outcomeStatus = null;
+  updateState.outcomeMessage = null;
+  lastRenderedUpdateStage = "downloading";
+  updateState.progress = {
+    stage: "downloading",
+    downloaded: 0,
+    total: res.hotUpdateChangedBytes ?? null,
+    percent: 0,
+    message: t("Applying frontend update..."),
+  };
+  rerenderPreservingScroll();
+  try {
+    const outcome = await invoke<InstallUpdateOutcome>("apply_frontend_hot_update");
+    updateState.outcomeStatus = outcome.status;
+    updateState.outcomeMessage = outcome.message;
+    if (outcome.status === "hot_applied") {
+      window.setTimeout(() => window.location.reload(), 600);
+    }
+  } catch (err) {
+    updateState.error = String(err);
+  } finally {
+    updateState.installing = false;
+    rerenderPreservingScroll();
+  }
+}
+
 function isModalCloseBlocked(m: ModalMode): boolean {
   if (m.kind === "none") return false;
-  if (m.kind === "update") return updateState.installing;
+  if (m.kind === "update") {
+    return updateState.installing || Boolean(updateState.result?.forceUpdateRequired);
+  }
   if (
     m.kind === "add" ||
     m.kind === "rename" ||
@@ -7911,7 +8150,7 @@ async function setModal(
     }
   } else if (next.kind === "group-knowledge") {
     document.querySelector<HTMLTextAreaElement>("#modal-group-context-input")?.focus();
-  } else if (next.kind === "settings") {
+  } else if (next.kind === "settings" && snapshot?.platform !== "windows") {
     document.querySelector<HTMLInputElement>("#modal-shortcut-input")?.focus();
   } else if (next.kind === "remove" || next.kind === "delete-group") {
     document.querySelector<HTMLButtonElement>("#modal-confirm-btn")?.focus();
@@ -8060,6 +8299,30 @@ function renderUpdateModal(): string {
     : `<div class="modal-desc">${tHtml("Checking GitHub Releases for updates...")}</div>`;
 
   let bodyHtml = "";
+  if (res?.forceUpdateRequired && res.minSupportedVersion) {
+    const msg = res.minVersionNotice?.trim()
+      ? tBackend(res.minVersionNotice.trim())
+      : t(
+          "This version is too old. Please update to v{0} or newer to keep using Headquarter.",
+          res.minSupportedVersion
+        );
+    bodyHtml += `<div class="update-force-banner" role="alert">${escapeHtml(msg)}</div>`;
+  } else if (res?.graceUpdateRequired && res.minSupportedVersion && res.minVersionEnforceAtMs) {
+    const due = new Date(res.minVersionEnforceAtMs).toLocaleString();
+    const msg = res.minVersionNotice?.trim()
+      ? tBackend(res.minVersionNotice.trim())
+      : t(
+          "Please update to v{1} or newer before {0}. This version will stop working after that.",
+          due,
+          res.minSupportedVersion
+        );
+    bodyHtml += `<div class="update-grace-banner" role="alert">${escapeHtml(msg)}</div>`;
+  }
+  if (res?.hotUpdateAvailable && !res.forceUpdateRequired && res.hotUpdateVersion) {
+    const changed = res.hotUpdateChangedFiles ?? 0;
+    const total = res.hotUpdateTotalFiles ?? changed;
+    bodyHtml += `<div class="update-hot-box"><strong>${tHtml("Frontend update v{0} available", escapeHtml(res.hotUpdateVersion))}</strong><br>${tHtml("{0} of {1} file(s) changed ({2}). Downloads only from our GitHub releases and is SHA-256 verified; the interface reloads when ready.", changed, total, escapeHtml(formatBytes(res.hotUpdateChangedBytes ?? 0)))}${res.hotUpdateNotes ? `<br>${escapeHtml(res.hotUpdateNotes)}` : ""}</div>`;
+  }
   if (updateState.checking && !res) {
     bodyHtml = `
       <div class="update-progress-wrap">
@@ -8110,10 +8373,16 @@ function renderUpdateModal(): string {
   }
 
   const canInstall = hasUpdate && Boolean(res?.downloadUrl);
+  const canHotUpdate = Boolean(
+    res?.hotUpdateAvailable && !res.forceUpdateRequired && !canInstall
+  );
   const disablePrimary =
     updateState.checking ||
     updateState.installing ||
     updateState.outcomeStatus === "restarting";
+  const hotBtn = canHotUpdate
+    ? `<button id="update-hot-btn" class="btn primary" type="button" ${disablePrimary ? "disabled" : ""}>${updateState.installing ? t("Updating...") : t("Apply frontend update")}</button>`
+    : "";
   const primaryBtn = canInstall
     ? `<button id="update-install-btn" class="btn primary" type="button" ${disablePrimary ? "disabled" : ""}>${
         updateState.installing
@@ -8139,9 +8408,10 @@ function renderUpdateModal(): string {
         ${versionRow}
         ${bodyHtml}
         <div class="modal-footer">
-          <button id="modal-cancel-btn" class="btn" type="button" ${updateState.installing ? "disabled" : ""}>${tHtml("Close")}</button>
+          ${res?.forceUpdateRequired ? "" : `<button id="modal-cancel-btn" class="btn" type="button" ${updateState.installing ? "disabled" : ""}>${tHtml("Close")}</button>`}
           <button id="update-community-btn" class="btn" type="button">${tHtml("Community")}</button>
           ${pageBtn}
+          ${hotBtn}
           ${primaryBtn}
         </div>
       </div>
@@ -8516,24 +8786,16 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                 return `
           <div class="sync-section">
             ${providerTabsHtml}
-            <div class="self-hosted-status-card">
+            <div class="self-hosted-status-card" data-sync-status-card="official">
               <div class="self-hosted-status-head">
                 <div>
                   <div class="self-hosted-account-label">${tHtml("Official Account: {0}", escapeHtml(officialAcct.username))}</div>
                   <div class="self-hosted-server-url">${tHtml("Official E2E encrypted realtime sync · encrypted locally, ciphertext-only on server")}</div>
                 </div>
-                <span class="self-hosted-badge ${badgeClass}">${escapeHtml(badgeLabel)}${syncActive ? ` · seq #${seqVal}` : ""}</span>
+                <span class="self-hosted-badge ${badgeClass}" data-sync-badge>${escapeHtml(badgeLabel)}${syncActive ? ` · seq #${seqVal}` : ""}</span>
               </div>
-              ${
-                shStatus?.lastError
-                  ? `<div class="modal-hint">${escapeHtml(tBackend(shStatus.lastError))}</div>`
-                  : ""
-              }
-              ${
-                state.settings.webdav?.lastSyncStatus
-                  ? `<div class="modal-hint">${tHtml("Last sync: {0}{1}", escapeHtml(tBackend(state.settings.webdav.lastSyncStatus)), state.settings.webdav.lastSyncAtMs ? ` (${escapeHtml(formatLocalDateTime(state.settings.webdav.lastSyncAtMs))})` : "")}</div>`
-                  : ""
-              }
+              <div class="modal-hint" data-sync-err ${shStatus?.lastError ? "" : 'style="display:none"'}>${shStatus?.lastError ? escapeHtml(tBackend(shStatus.lastError)) : ""}</div>
+              <div class="modal-hint" data-sync-last ${state.settings.webdav?.lastSyncStatus ? "" : 'style="display:none"'}>${state.settings.webdav?.lastSyncStatus ? tHtml("Last sync: {0}{1}", escapeHtml(tBackend(state.settings.webdav.lastSyncStatus)), state.settings.webdav.lastSyncAtMs ? ` (${escapeHtml(formatLocalDateTime(state.settings.webdav.lastSyncAtMs))})` : "") : ""}</div>
               ${
                 linkedToOfficial && hasPassphrase
                   ? `
@@ -8610,24 +8872,16 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                   return `
           <div class="sync-section">
             ${providerTabsHtml}
-            <div class="self-hosted-status-card">
+            <div class="self-hosted-status-card" data-sync-status-card="self_hosted">
               <div class="self-hosted-status-head">
                 <div>
                   <div class="self-hosted-account-label">${tHtml("Signed in: {0}", escapeHtml(state.settings.webdav?.username || "-"))}</div>
                   <div class="self-hosted-server-url">${escapeHtml(state.settings.webdav?.url || "")}</div>
                 </div>
-                <span class="self-hosted-badge ${badgeClass}">${escapeHtml(badgeLabel)} · seq #${seqVal}</span>
+                <span class="self-hosted-badge ${badgeClass}" data-sync-badge>${escapeHtml(badgeLabel)} · seq #${seqVal}</span>
               </div>
-              ${
-                shStatus?.lastError
-                  ? `<div class="modal-hint">${escapeHtml(tBackend(shStatus.lastError))}</div>`
-                  : ""
-              }
-              ${
-                state.settings.webdav?.lastSyncStatus
-                  ? `<div class="modal-hint">${tHtml("Last sync: {0}{1}", escapeHtml(tBackend(state.settings.webdav.lastSyncStatus)), state.settings.webdav.lastSyncAtMs ? ` (${escapeHtml(formatLocalDateTime(state.settings.webdav.lastSyncAtMs))})` : "")}</div>`
-                  : ""
-              }
+              <div class="modal-hint" data-sync-err ${shStatus?.lastError ? "" : 'style="display:none"'}>${shStatus?.lastError ? escapeHtml(tBackend(shStatus.lastError)) : ""}</div>
+              <div class="modal-hint" data-sync-last ${state.settings.webdav?.lastSyncStatus ? "" : 'style="display:none"'}>${state.settings.webdav?.lastSyncStatus ? tHtml("Last sync: {0}{1}", escapeHtml(tBackend(state.settings.webdav.lastSyncStatus)), state.settings.webdav.lastSyncAtMs ? ` (${escapeHtml(formatLocalDateTime(state.settings.webdav.lastSyncAtMs))})` : "") : ""}</div>
               <div class="sync-ops-row">
                 <button id="sync-sh-pull-events-btn" class="btn primary" type="button" ${busyAny ? "disabled" : ""}>${modal.selfHostedPullEventsBusy ? t("Syncing...") : t("Sync Now")}</button>
                 <button id="sync-webdav-push-btn" class="btn" type="button" ${busyAny ? "disabled" : ""}>${modal.webdavPushBusy ? t("Uploading...") : t("Push Snapshot")}</button>
@@ -9032,11 +9286,21 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         <span class="setting-label">${tHtml("Use direct connections for Hark, Muse, Cue, and Xiaodou, with a WebView fallback")}</span>
         <input id="modal-protocol-transport-checkbox" class="setting-checkbox" type="checkbox" ${modal.enableProtocolTransport ? "checked" : ""} ${saving ? "disabled" : ""} />
       </label>
+      <label class="setting-row" for="modal-muse-video-switch-checkbox">
+        <span class="setting-label">${tHtml("Auto-switch Muse account when weekly video limit is reached")}</span>
+        <input id="modal-muse-video-switch-checkbox" class="setting-checkbox" type="checkbox" ${modal.museVideoAutoSwitchEnabled ? "checked" : ""} ${saving ? "disabled" : ""} />
+      </label>
+      <div class="modal-hint">${tHtml("Affects only video generation quota (chat/images stay active). Marks the limited account in cooldown and retries with another signed-in Muse account.")}</div>
       <label class="setting-row" for="modal-ai-note-access-checkbox">
         <span class="setting-label">${tHtml("Allow AI to read/write Global Notebook (direct & group)")}</span>
         <input id="modal-ai-note-access-checkbox" class="setting-checkbox" type="checkbox" data-ai-note-access-toggle="1" ${state.settings.aiNoteAccessEnabled ? "checked" : ""} ${saving ? "disabled" : ""} />
       </label>
       <div class="modal-hint">${tHtml("When enabled, direct & group members can auto-create/append/read notes; overwriting or deleting a note requires confirmation.")}</div>
+      <label class="setting-row" for="modal-shared-ip-warning-checkbox">
+        <span class="setting-label">${tHtml("Same-IP multi-account risk warning")}</span>
+        <input id="modal-shared-ip-warning-checkbox" class="setting-checkbox" type="checkbox" ${modal.sharedIpWarningEnabled ? "checked" : ""} ${saving ? "disabled" : ""} />
+      </label>
+      <div class="modal-hint">${tHtml("When enabled, warns when 4 or more accounts on the same platform share an exit IP (4-6 low / 7-9 medium / 10+ high). Turn off to hide warnings.")}</div>
       ${!isMobile ? `
       <label class="setting-row" for="modal-isolate-proxy-checkbox">
         <span class="setting-label">${tHtml("Keep only one account active per proxy to reduce rate limits")}</span>
@@ -11907,6 +12171,21 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                   : ""
               }
             </div>
+            ${!isReg ? `<div class="account-advanced-toggle-row"><button id="account-forgot-toggle-btn" class="mini-btn" type="button" ${anyBusy ? "disabled" : ""}>${tHtml("Forgot password?")}</button></div>` : ""}
+            ${!isReg && aModal.showForgot ? `
+            <div class="account-form-grid">
+              <div class="modal-hint">${tHtml("Self-service reset requires a verified email (your email-shaped username). If email reset is not configured on this server, sign in and use Change Password, or contact the server admin.")}</div>
+              <label class="modal-field"><span>${tHtml("Verified Email")}</span>
+                <input id="account-reset-email-input" class="modal-input" maxlength="128" autocomplete="email" placeholder="${tHtml("Enter your verified account email")}" value="${escapeHtml(aModal.resetEmail ?? "")}" ${anyBusy ? "disabled" : ""} /></label>
+              <label class="modal-field"><span>${tHtml("Verification Code")}</span>
+                <input id="account-reset-code-input" class="modal-input" maxlength="6" autocomplete="one-time-code" placeholder="${tHtml("Enter 6-digit email code")}" value="${escapeHtml(aModal.resetCode ?? "")}" ${anyBusy ? "disabled" : ""} /></label>
+              <label class="modal-field"><span>${tHtml("New Password")}</span>
+                <input id="account-reset-new-password-input" class="modal-input" type="password" maxlength="256" autocomplete="new-password" placeholder="${tHtml("At least 6 characters")}" value="${escapeHtml(aModal.resetNewPassword ?? "")}" ${anyBusy ? "disabled" : ""} /></label>
+              <div class="modal-footer">
+                <button id="account-reset-send-code-btn" class="btn" type="button" ${anyBusy ? "disabled" : ""}>${tHtml("Send Code")}</button>
+                <button id="account-reset-confirm-btn" class="btn primary" type="button" ${anyBusy ? "disabled" : ""}>${tHtml("Confirm Password Reset")}</button>
+              </div>
+            </div>` : ""}
             ${aModal.hint ? `<div class="update-hint-box">${escapeHtml(tBackend(aModal.hint))}</div>` : ""}
             ${aModal.error ? `<div id="modal-error-box" class="update-error-box" role="alert">${escapeHtml(tBackend(aModal.error))}</div>` : ""}
             <div class="modal-footer">
@@ -12026,6 +12305,28 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                         })
                         .join("")
               }
+            </div>
+          </div>
+
+          <div class="account-panel-section">
+            <div class="account-section-head"><span class="account-section-title">${tHtml("Account Security / Change Password")}</span></div>
+            <div class="account-form-grid">
+              <label class="modal-field"><span>${tHtml("Current Password")}</span>
+                <input id="account-old-password-input" class="modal-input" type="password" maxlength="256" autocomplete="current-password" placeholder="${tHtml("Enter current password")}" value="${escapeHtml(aModal.oldPassword ?? "")}" ${anyBusy ? "disabled" : ""} /></label>
+              <label class="modal-field"><span>${tHtml("New Password")}</span>
+                <input id="account-new-password-input" class="modal-input" type="password" maxlength="256" autocomplete="new-password" placeholder="${tHtml("At least 6 characters")}" value="${escapeHtml(aModal.newPassword ?? "")}" ${anyBusy ? "disabled" : ""} /></label>
+              <label class="modal-field"><span>${tHtml("Confirm New Password")}</span>
+                <input id="account-confirm-new-password-input" class="modal-input" type="password" maxlength="256" autocomplete="new-password" placeholder="${tHtml("Re-enter new password")}" value="${escapeHtml(aModal.confirmNewPassword ?? "")}" ${anyBusy ? "disabled" : ""} /></label>
+              <div class="modal-footer"><button id="account-change-password-btn" class="btn primary" type="button" ${anyBusy ? "disabled" : ""}>${aModal.secBusy ? tHtml("Updating...") : tHtml("Save New Password")}</button></div>
+            </div>
+            <div class="account-section-head"><span class="account-section-title">${tHtml("Reset E2EE Passphrase")}</span></div>
+            <div class="modal-hint">${tHtml("Resetting clears old cloud ciphertext and enables a new passphrase. Local data is never deleted; local data will be re-encrypted and uploaded with the new passphrase. Other devices must switch to the new passphrase.")}</div>
+            <div class="account-form-grid">
+              <label class="modal-field"><span>${tHtml("New E2EE Passphrase")}</span>
+                <input id="account-e2ee-new-input" class="modal-input" type="password" maxlength="128" autocomplete="new-password" placeholder="${tHtml("New E2EE passphrase (at least 4 characters)")}" value="${escapeHtml(aModal.e2eeNewPass ?? "")}" ${anyBusy ? "disabled" : ""} /></label>
+              <label class="modal-field"><span>${tHtml("Confirm E2EE Passphrase")}</span>
+                <input id="account-e2ee-confirm-input" class="modal-input" type="password" maxlength="128" autocomplete="new-password" placeholder="${tHtml("Re-enter new E2EE passphrase")}" value="${escapeHtml(aModal.e2eeConfirmPass ?? "")}" ${anyBusy ? "disabled" : ""} /></label>
+              <div class="modal-footer"><button id="account-e2ee-reset-btn" class="btn danger" type="button" ${anyBusy ? "disabled" : ""}>${aModal.secBusy ? tHtml("Resetting...") : tHtml("Confirm Reset")}</button></div>
             </div>
           </div>
 
@@ -12180,6 +12481,12 @@ function renderAccountRowHtml(
   const timezoneBadgeHtml = acc.timezone
     ? `<span class="proxy-pill tz-pill" title="${tHtml("Time zone: {0}", escapeHtml(acc.timezone))}">${escapeHtml(shortTimezone)}</span>`
     : "";
+  const sameIpRisk = computeSameIpRiskMap(state).get(
+    proxyHealthKey(acc.providerId, acc.uuid)
+  );
+  const sameIpBadgeHtml = sameIpRisk
+    ? `<span class="same-ip-badge ${sameIpRisk.level}" title="${escapeHtml(sameIpRisk.tooltip)}">${tHtml("{0} same IP", sameIpRisk.count)}</span>`
+    : "";
   const alertBadgeHtml = switching
     ? `<span class="loading-status-badge">${tHtml("Loading...")}</span>`
     : isLoggedOut
@@ -12279,6 +12586,7 @@ function renderAccountRowHtml(
             ${(acc.providerId === "hark" || acc.providerId === "muse") && acc.lightweightChat ? `<span class="proxy-badge lightweight-pill" title="${tHtml("Lightweight chat enabled")}">${tHtml("Light")}</span>` : ""}
             ${shortcutHint}
             ${timezoneBadgeHtml}
+            ${sameIpBadgeHtml}
             ${alertBadgeHtml}
           </div>
           ${showManualAliasHint ? `<div class="alias-manual-hint"><span>${tHtml("Email unavailable")}</span><button class="inline-rename-link" data-provider-id="${escapeHtml(acc.providerId)}" data-rename-uuid="${escapeHtml(acc.uuid)}" type="button">${tHtml("Rename")}</button></div>` : ""}
@@ -15089,9 +15397,13 @@ function renderMarkdownBlocks(segment: string, memberAliases: string[]): string 
     while (
       i < lines.length &&
       lines[i].trim() &&
-      !/^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+|(?:-{3,}|_{3,}|\*{3,})\s*$)/.test(lines[i]) &&
+      !/^\s*(?:#{1,6}\s+\S|>\s?|[-*+]\s+|\d+\.\s+|(?:-{3,}|_{3,}|\*{3,})\s*$)/.test(lines[i]) &&
       !(i + 1 < lines.length && isTableRow(lines[i]) && isTableSep(lines[i + 1]))
     ) {
+      pLines.push(lines[i]);
+      i++;
+    }
+    if (pLines.length === 0) {
       pLines.push(lines[i]);
       i++;
     }
@@ -20332,7 +20644,14 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       globalShortcut: state.settings.globalShortcut,
       autoApprove: Boolean(state.settings.autoApprove),
       isolateSameProxyKeepAlive: Boolean(state.settings.isolateSameProxyKeepAlive),
-      maxWarmDesktopViews: Math.max(2, Math.min(24, state.settings.maxWarmDesktopViews ?? 10)),
+      sharedIpWarningEnabled: state.settings.sharedIpWarningEnabled ?? true,
+      maxWarmDesktopViews: Math.max(
+        2,
+        Math.min(
+          24,
+          state.settings.maxWarmDesktopViews ?? (state.platform === "windows" ? 4 : 10)
+        )
+      ),
       idleReclaimMins: Math.max(0, Math.min(180, state.settings.idleReclaimMins ?? 30)),
       silentSyncIntervalMins: state.settings.silentSyncIntervalMins ?? 15,
       enableProtocolTransport: state.settings.enableProtocolTransport ?? true,
@@ -20364,6 +20683,9 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       translationTargetLang: ["en","bn"].includes(state.settings.translationTargetLang ?? "") ? (state.settings.translationTargetLang ?? "bn") : "bn",
       translationSecondaryLang: ["en","bn"].includes(state.settings.translationSecondaryLang ?? "") ? (state.settings.translationSecondaryLang ?? "en") : "en",
       translationMuseUuids: [...(state.settings.translationMuseUuids ?? [])],
+      museVideoAutoSwitchEnabled: Boolean(state.settings.museVideoAutoSwitchEnabled),
+      museVideoCooldownHours: state.settings.museVideoCooldownHours ?? 24,
+      museVideoMaxSwitches: state.settings.museVideoMaxSwitches ?? 3,
     };
     await setModal(openingModal as never);
     if (!isMobilePlatform(state.platform)) {
@@ -20769,6 +21091,117 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           cur.busy = false;
           render();
         }
+      }
+    });
+
+    // --- Account security: change password / forgot reset / E2EE reset ---
+    const secInput = (sel: string, key: string) => {
+      document.querySelector<HTMLInputElement>(sel)?.addEventListener("input", (ev) => {
+        if (modal.kind === "account") {
+          (modal as unknown as Record<string, unknown>)[key] = (ev.currentTarget as HTMLInputElement).value;
+          modal.error = undefined;
+        }
+      });
+    };
+    secInput("#account-old-password-input", "oldPassword");
+    secInput("#account-new-password-input", "newPassword");
+    secInput("#account-confirm-new-password-input", "confirmNewPassword");
+    secInput("#account-e2ee-new-input", "e2eeNewPass");
+    secInput("#account-e2ee-confirm-input", "e2eeConfirmPass");
+    secInput("#account-reset-email-input", "resetEmail");
+    secInput("#account-reset-code-input", "resetCode");
+    secInput("#account-reset-new-password-input", "resetNewPassword");
+
+    document.querySelector("#account-forgot-toggle-btn")?.addEventListener("click", () => {
+      if (modal.kind !== "account") return;
+      modal.showForgot = !modal.showForgot;
+      modal.error = undefined;
+      render();
+    });
+
+    document.querySelector("#account-change-password-btn")?.addEventListener("click", async () => {
+      const cur = modal;
+      if (cur.kind !== "account" || cur.secBusy) return;
+      if (!cur.oldPassword) { cur.error = t("Please enter your current password"); render(); return; }
+      if (!cur.newPassword || cur.newPassword.length < 6) { cur.error = t("Please enter a new password (at least 6 characters)"); render(); return; }
+      if (cur.newPassword !== cur.confirmNewPassword) { cur.error = t("The new passwords do not match"); render(); return; }
+      cur.secBusy = true; cur.error = undefined; cur.hint = undefined; render();
+      try {
+        await invoke("account_change_password", { oldPassword: cur.oldPassword, newPassword: cur.newPassword });
+        if (modal === cur) {
+          cur.oldPassword = ""; cur.newPassword = ""; cur.confirmNewPassword = "";
+          cur.hint = t("Password updated. Other devices have been signed out.");
+        }
+      } catch (err) {
+        if (modal === cur) cur.error = tBackend(String(err));
+      } finally {
+        if (modal === cur) { cur.secBusy = false; render(); }
+      }
+    });
+
+    document.querySelector("#account-e2ee-reset-btn")?.addEventListener("click", async () => {
+      const cur = modal;
+      if (cur.kind !== "account" || cur.secBusy) return;
+      if (!cur.e2eeNewPass || cur.e2eeNewPass.trim().length < 4) { cur.error = t("Please enter a new passphrase (at least 4 characters)"); render(); return; }
+      if (cur.e2eeNewPass !== cur.e2eeConfirmPass) { cur.error = t("The new passphrases do not match"); render(); return; }
+      if (!window.confirm(t("Reset E2EE passphrase? Old cloud ciphertext will be cleared and local data re-encrypted with the new passphrase. Local data will not be deleted."))) return;
+      cur.secBusy = true; cur.error = undefined; cur.hint = undefined; render();
+      try {
+        snapshot = await invoke<ManagerSnapshot>("reset_cloud_e2ee_passphrase", {
+          newPassphrase: cur.e2eeNewPass,
+          pushLocalNow: true,
+        });
+        if (modal === cur) {
+          cur.e2eeNewPass = ""; cur.e2eeConfirmPass = "";
+          cur.hint = t("E2EE passphrase reset and local data re-encrypted & uploaded");
+        }
+      } catch (err) {
+        if (modal === cur) cur.error = tBackend(String(err));
+      } finally {
+        if (modal === cur) { cur.secBusy = false; render(); }
+      }
+    });
+
+    document.querySelector("#account-reset-send-code-btn")?.addEventListener("click", async () => {
+      const cur = modal;
+      if (cur.kind !== "account" || cur.secBusy) return;
+      if (!cur.resetEmail?.includes("@")) { cur.error = t("Please enter your verified email"); render(); return; }
+      cur.secBusy = true; cur.error = undefined; cur.hint = undefined; render();
+      try {
+        await invoke<number>("account_send_password_reset_code", {
+          serverUrl: cur.serverUrl.trim() || null,
+          email: cur.resetEmail.trim(),
+        });
+        if (modal === cur) cur.hint = t("Verification code sent. Please check your inbox.");
+      } catch (err) {
+        if (modal === cur) cur.error = tBackend(String(err));
+      } finally {
+        if (modal === cur) { cur.secBusy = false; render(); }
+      }
+    });
+
+    document.querySelector("#account-reset-confirm-btn")?.addEventListener("click", async () => {
+      const cur = modal;
+      if (cur.kind !== "account" || cur.secBusy) return;
+      if (!cur.resetEmail?.includes("@")) { cur.error = t("Please enter your verified email"); render(); return; }
+      if (!/^\d{6}$/.test((cur.resetCode ?? "").trim())) { cur.error = t("Please enter the 6-digit verification code"); render(); return; }
+      if (!cur.resetNewPassword || cur.resetNewPassword.length < 6) { cur.error = t("Please enter a new password (at least 6 characters)"); render(); return; }
+      cur.secBusy = true; cur.error = undefined; cur.hint = undefined; render();
+      try {
+        await invoke<string>("account_confirm_password_reset", {
+          serverUrl: cur.serverUrl.trim() || null,
+          email: cur.resetEmail.trim(),
+          code: (cur.resetCode ?? "").trim(),
+          newPassword: cur.resetNewPassword,
+        });
+        if (modal === cur) {
+          cur.resetCode = ""; cur.resetNewPassword = ""; cur.showForgot = false;
+          cur.hint = t("Password reset successfully. Please sign in with your new password.");
+        }
+      } catch (err) {
+        if (modal === cur) cur.error = tBackend(String(err));
+      } finally {
+        if (modal === cur) { cur.secBusy = false; render(); }
       }
     });
   }
@@ -23507,6 +23940,10 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     await runDownloadAndInstall();
   });
 
+  document.querySelector("#update-hot-btn")?.addEventListener("click", async () => {
+    await runApplyFrontendHotUpdate();
+  });
+
   document.querySelector("#update-open-page-btn")?.addEventListener("click", async () => {
     const pageUrl = updateState.result?.releasePageUrl;
     if (!pageUrl) return;
@@ -24336,6 +24773,11 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
   });
 
+  document.querySelector<HTMLInputElement>("#modal-shared-ip-warning-checkbox")?.addEventListener("change", (ev) => {
+    if (modal.kind === "settings") {
+      modal.sharedIpWarningEnabled = (ev.currentTarget as HTMLInputElement).checked;
+    }
+  });
   document.querySelector<HTMLInputElement>("#modal-isolate-proxy-checkbox")?.addEventListener("change", (ev) => {
     if (modal.kind === "settings") {
       modal.isolateSameProxyKeepAlive = (ev.currentTarget as HTMLInputElement).checked;
@@ -24344,6 +24786,11 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   document.querySelector<HTMLInputElement>("#modal-protocol-transport-checkbox")?.addEventListener("change", (ev) => {
     if (modal.kind === "settings") {
       modal.enableProtocolTransport = (ev.currentTarget as HTMLInputElement).checked;
+    }
+  });
+  document.querySelector<HTMLInputElement>("#modal-muse-video-switch-checkbox")?.addEventListener("change", (ev) => {
+    if (modal.kind === "settings") {
+      modal.museVideoAutoSwitchEnabled = (ev.currentTarget as HTMLInputElement).checked;
     }
   });
   document.querySelector<HTMLInputElement>("#modal-reply-notification-checkbox")?.addEventListener("change", (ev) => {
@@ -26594,6 +27041,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           globalShortcut: currentModal.globalShortcut.trim(),
           autoApprove: currentModal.autoApprove,
           isolateSameProxyKeepAlive: currentModal.isolateSameProxyKeepAlive,
+          sharedIpWarningEnabled: currentModal.sharedIpWarningEnabled,
           maxWarmDesktopViews: currentModal.maxWarmDesktopViews,
           idleReclaimMins: currentModal.idleReclaimMins,
           silentSyncIntervalMins: currentModal.silentSyncIntervalMins,
@@ -26619,6 +27067,9 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           translationTargetLang: currentModal.translationTargetLang,
           translationSecondaryLang: currentModal.translationSecondaryLang,
           translationMuseUuids: currentModal.translationMuseUuids,
+          museVideoAutoSwitchEnabled: Boolean(currentModal.museVideoAutoSwitchEnabled),
+          museVideoCooldownHours: currentModal.museVideoCooldownHours ?? 24,
+          museVideoMaxSwitches: currentModal.museVideoMaxSwitches ?? 3,
         });
         if (saved && bridgeChanged) {
           try {
@@ -27706,6 +28157,69 @@ const INPUT_FORM_MODAL_KINDS: ReadonlySet<ModalMode["kind"]> = new Set([
   "note-editor",
 ]);
 
+function patchSyncModalStatusInPlace(nextSnap: ManagerSnapshot): boolean {
+  if (modal.kind !== "sync" || !snapshot) return false;
+  const card = document.querySelector<HTMLElement>("[data-sync-status-card]");
+  if (!card) return false;
+  const prevWd = snapshot.settings.webdav;
+  const nextWd = nextSnap.settings.webdav;
+  const prevAcct = snapshot.cloudAccount;
+  const nextAcct = nextSnap.cloudAccount;
+  const coreSame =
+    snapshot.accounts.length === nextSnap.accounts.length &&
+    Boolean(prevAcct?.loggedIn) === Boolean(nextAcct?.loggedIn) &&
+    (prevAcct?.username ?? "") === (nextAcct?.username ?? "") &&
+    Boolean(prevAcct?.isOfficial) === Boolean(nextAcct?.isOfficial) &&
+    (prevWd?.provider ?? "") === (nextWd?.provider ?? "") &&
+    Boolean(prevWd?.autoSyncEnabled) === Boolean(nextWd?.autoSyncEnabled) &&
+    Boolean(prevWd?.authToken) === Boolean(nextWd?.authToken);
+  if (!coreSame) return false;
+
+  const mode = card.dataset.syncStatusCard;
+  const shStatus = nextSnap.selfHostedSyncStatus;
+  const syncActive = mode === "official" ? Boolean(nextWd?.autoSyncEnabled) : true;
+  const badgeClass = !syncActive
+    ? "offline"
+    : shStatus?.connected
+      ? "online"
+      : shStatus?.connecting
+        ? "connecting"
+        : "offline";
+  const badgeLabel = !syncActive
+    ? t("Off")
+    : shStatus?.connected
+      ? t("Realtime Connected")
+      : shStatus?.connecting
+        ? t("Connecting...")
+        : t("Disconnected");
+  const seqVal = shStatus?.latestSeq ?? nextWd?.syncEventsCursor ?? 0;
+
+  const badgeEl = card.querySelector<HTMLElement>("[data-sync-badge]");
+  if (badgeEl) {
+    badgeEl.className = `self-hosted-badge ${badgeClass}`;
+    badgeEl.textContent = `${badgeLabel}${syncActive ? ` · seq #${seqVal}` : ""}`;
+  }
+  const errEl = card.querySelector<HTMLElement>("[data-sync-err]");
+  if (errEl) {
+    const errText = shStatus?.lastError ? tBackend(shStatus.lastError) : "";
+    errEl.textContent = errText;
+    errEl.style.display = errText ? "" : "none";
+  }
+  const lastEl = card.querySelector<HTMLElement>("[data-sync-last]");
+  if (lastEl) {
+    const statusText = nextWd?.lastSyncStatus ? tBackend(nextWd.lastSyncStatus) : "";
+    lastEl.textContent = statusText
+      ? t(
+          "Last sync: {0}{1}",
+          statusText,
+          nextWd?.lastSyncAtMs ? ` (${formatLocalDateTime(nextWd.lastSyncAtMs)})` : ""
+        )
+      : "";
+    lastEl.style.display = statusText ? "" : "none";
+  }
+  return true;
+}
+
 function shouldDeferStateChangedWhileModalOpen(
   prevSnapshot: ManagerSnapshot | null,
   nextSnapshot: ManagerSnapshot
@@ -27747,6 +28261,9 @@ function shouldDeferStateChangedWhileModalOpen(
     );
     if (focusedInsideModal) return true;
     if (prevSnapshot && syncModalVisualSignature(prevSnapshot) === syncModalVisualSignature(nextSnapshot)) {
+      return true;
+    }
+    if (patchSyncModalStatusInPlace(nextSnapshot)) {
       return true;
     }
     return false;
@@ -27849,6 +28366,31 @@ async function bootstrap(): Promise<void> {
   };
   document.addEventListener("compositionend", finishComposition, true);
   document.addEventListener("focusout", finishComposition, true);
+  let lastManagerFocusReqMs = 0;
+  const ensureDesktopManagerInputFocus = (ev: Event): void => {
+    if (snapshot && isMobilePlatform(snapshot.platform)) return;
+    if (document.hasFocus()) return;
+    const target = ev.target;
+    if (!(target instanceof HTMLElement)) return;
+    const editable =
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target.isContentEditable
+        ? target
+        : target.closest<HTMLElement>("input, textarea, [contenteditable]");
+    if (!editable) return;
+    const now = Date.now();
+    if (now - lastManagerFocusReqMs < 200) return;
+    lastManagerFocusReqMs = now;
+    void invoke<void>("focus_manager_webview")
+      .then(() => {
+        if (editable.isConnected && document.hasFocus() && document.activeElement !== editable) {
+          editable.focus({ preventScroll: true });
+        }
+      })
+      .catch(() => {});
+  };
+  document.addEventListener("pointerdown", ensureDesktopManagerInputFocus, true);
   window.addEventListener("dragover", (ev) => {
     if (hasTransferFiles(ev.dataTransfer)) {
       ev.preventDefault();
@@ -27873,6 +28415,49 @@ async function bootstrap(): Promise<void> {
     activeComposerPasteHandler(ev);
   });
 
+  const STREAM_RENDER_INTERVAL_MS = 100;
+  const streamRenderStates = new Map<string, { timer: number | null; lastPaintMs: number }>();
+  const clearPendingStreamRenders = (): void => {
+    for (const st of streamRenderStates.values()) {
+      if (st.timer !== null) {
+        window.clearTimeout(st.timer);
+        st.timer = null;
+      }
+    }
+    streamRenderStates.clear();
+  };
+  const paintStreamMessageNow = (key: string, id: string): void => {
+    if (!snapshot) return;
+    const group = snapshot.groupChats.find((entry) => `group:${entry.id}` === key);
+    const chat = group
+      ? undefined
+      : snapshot.cueDirectChats?.find(
+          (entry) => `direct:${entry.providerId ?? "cue"}:${entry.accountUuid}` === key
+        );
+    const message =
+      (group ?? chat)?.messages.find((entry) => entry.id === id) ??
+      chat?.archivedTopics?.flatMap((topic) => topic.messages).find((entry) => entry.id === id);
+    if (!message || !["streaming", "queued", "sending"].includes(message.status)) return;
+    const container = document.querySelector<HTMLElement>(
+      `.group-messages[data-chat-scroll-key="${CSS.escape(key)}"]`
+    );
+    if (!container) return;
+    const body = container.querySelector<HTMLElement>(
+      `.group-msg[data-msg-id="${CSS.escape(id)}"] .group-msg-text`
+    );
+    if (!body || (group ? groupSearchQuery : directSearchQuery)) {
+      if (imeComposing) pendingRenderAfterComposition = true;
+      else rerenderPreservingScroll();
+      return;
+    }
+    const atBottom = chatScrollStates[key]?.atBottom ?? true;
+    body.innerHTML = renderMessageTextWithMentions(
+      message.content,
+      group ? computeGroupMemberAliasesForRender(snapshot, group) : []
+    );
+    if (atBottom) setChatScrollTopProgrammatically(container, container.scrollHeight, true);
+  };
+
   await Promise.allSettled([
     withBootTimeout(
       listen<[string, string, string]>("manager-stream-text", ({ payload: [key, id, content] }) => {
@@ -27888,17 +28473,31 @@ async function bootstrap(): Promise<void> {
       message.status = "streaming";
     }
     message.content = content;
-    const container = document.querySelector<HTMLElement>(`.group-messages[data-chat-scroll-key="${CSS.escape(key)}"]`);
-    if (!container) return;
-    const body = container.querySelector<HTMLElement>(`.group-msg[data-msg-id="${CSS.escape(id)}"] .group-msg-text`);
-    if (!body || (group ? groupSearchQuery : directSearchQuery)) {
-      if (imeComposing) pendingRenderAfterComposition = true;
-      else rerenderPreservingScroll();
-      return;
+    const stateKey = `${key}:${id}`;
+    const now = Date.now();
+    let st = streamRenderStates.get(stateKey);
+    if (!st) {
+      st = { timer: null, lastPaintMs: 0 };
+      streamRenderStates.set(stateKey, st);
     }
-    const atBottom = chatScrollStates[key]?.atBottom ?? true;
-    body.innerHTML = renderMessageTextWithMentions(content, group ? computeGroupMemberAliasesForRender(snapshot, group) : []);
-    if (atBottom) setChatScrollTopProgrammatically(container, container.scrollHeight, true);
+    const elapsed = now - st.lastPaintMs;
+    if (elapsed >= STREAM_RENDER_INTERVAL_MS) {
+      if (st.timer !== null) {
+        window.clearTimeout(st.timer);
+        st.timer = null;
+      }
+      st.lastPaintMs = now;
+      paintStreamMessageNow(key, id);
+    } else if (st.timer === null) {
+      st.timer = window.setTimeout(() => {
+        const cur = streamRenderStates.get(stateKey);
+        if (cur) {
+          cur.timer = null;
+          cur.lastPaintMs = Date.now();
+        }
+        paintStreamMessageNow(key, id);
+      }, STREAM_RENDER_INTERVAL_MS - elapsed);
+    }
       }, { target: "manager" }),
       3000,
       "listen:manager-stream-text"
@@ -27937,6 +28536,7 @@ async function bootstrap(): Promise<void> {
       pendingRenderAfterComposition = true;
       return;
     }
+    clearPendingStreamRenders();
     if (
       modal.kind === "none" &&
       document.activeElement?.id === "group-chat-input" &&

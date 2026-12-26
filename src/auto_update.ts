@@ -15,6 +15,14 @@ type UpdateCheckResult = {
   filename: string | null;
   releaseNotes: string;
   pubDate: string | null;
+  minSupportedVersion?: string | null;
+  minVersionEnforceAtMs?: number | null;
+  minVersionNotice?: string | null;
+  forceUpdateRequired?: boolean;
+  graceUpdateRequired?: boolean;
+  hotUpdateAvailable?: boolean;
+  hotUpdateVersion?: string | null;
+  hotUpdateNotes?: string | null;
   source: string;
   message: string | null;
 };
@@ -58,8 +66,15 @@ function snooze(version: string): void {
 }
 
 function showBanner(result: UpdateCheckResult): void {
-  const version = result.latestVersion;
-  if (!version || bannerShownFor === version || snoozed(version)) return;
+  const bn = localStorage.getItem("maam_language") === "bn";
+  const hotOnly = Boolean(
+    result.hotUpdateAvailable && !result.hasUpdate && !result.forceUpdateRequired
+  );
+  const version = hotOnly
+    ? `hot-${result.hotUpdateVersion ?? ""}`
+    : result.latestVersion;
+  if (!version || bannerShownFor === version) return;
+  if (!result.forceUpdateRequired && snoozed(version)) return;
   bannerShownFor = version;
   document.getElementById("hq-update-banner")?.remove();
 
@@ -72,12 +87,35 @@ function showBanner(result: UpdateCheckResult): void {
     "padding:14px 16px;box-shadow:0 16px 40px rgba(0,0,0,.45);font:14px/1.45 system-ui,sans-serif";
 
   const title = document.createElement("div");
-  title.textContent = `Headquarter ${version} is available`;
+  title.textContent = result.forceUpdateRequired
+    ? bn
+      ? "আপডেট জরুরি / Update required"
+      : "Update required"
+    : hotOnly
+      ? bn
+        ? `ফ্রন্টএন্ড আপডেট v${result.hotUpdateVersion ?? ""} এসেছে`
+        : `Frontend update v${result.hotUpdateVersion ?? ""} is available`
+      : `Headquarter ${result.latestVersion} is available`;
   title.style.cssText = "font-weight:700;font-size:15px";
 
   const body = document.createElement("div");
-  body.textContent = (localStorage.getItem("maam_language")==="bn" ? "নতুন কী আছে:\n" : "What's new:\n") + (result.releaseNotes.trim().slice(0, 240) ||
-    `You are on ${result.currentVersion}. Update now to get the latest fixes.`);
+  body.textContent = result.forceUpdateRequired
+    ? result.minVersionNotice?.trim() ||
+      (bn
+        ? `এই সংস্করণটি পুরনো। চালিয়ে যেতে v${result.minSupportedVersion ?? result.latestVersion} বা নতুন সংস্করণে আপডেট করুন।`
+        : `This version is too old. Please update to v${result.minSupportedVersion ?? result.latestVersion} or newer to keep using Headquarter.`)
+    : result.graceUpdateRequired && result.minVersionEnforceAtMs
+      ? bn
+        ? `${new Date(result.minVersionEnforceAtMs).toLocaleString()}-এর আগে v${result.minSupportedVersion ?? ""} বা নতুন সংস্করণে আপডেট করুন।`
+        : `Please update to v${result.minSupportedVersion ?? ""} or newer before ${new Date(result.minVersionEnforceAtMs).toLocaleString()}.`
+      : hotOnly
+        ? (result.hotUpdateNotes?.trim().slice(0, 240) ||
+            (bn
+              ? "শুধু ইন্টারফেস আপডেট হবে, SHA-256 যাচাই করে।"
+              : "Interface-only update, SHA-256 verified."))
+        : (bn ? "নতুন কী আছে:\n" : "What's new:\n") +
+          (result.releaseNotes.trim().slice(0, 240) ||
+            `You are on ${result.currentVersion}. Update now to get the latest fixes.`);
   body.style.cssText = "margin-top:4px;color:#d1d5db;white-space:pre-wrap;word-break:break-word";
 
   const status = document.createElement("div");
@@ -88,13 +126,20 @@ function showBanner(result: UpdateCheckResult): void {
 
   const updateBtn = document.createElement("button");
   updateBtn.type = "button";
-  updateBtn.textContent = result.downloadUrl ? "Update now" : "View release";
+  updateBtn.textContent = hotOnly
+    ? bn
+      ? "ফ্রন্টএন্ড আপডেট করুন"
+      : "Apply frontend update"
+    : result.downloadUrl
+      ? "Update now"
+      : "View release";
   updateBtn.style.cssText =
     "flex:1;background:#2563eb;color:#fff;border:0;border-radius:9px;padding:9px 12px;font-weight:600;cursor:pointer";
 
   const laterBtn = document.createElement("button");
   laterBtn.type = "button";
-  laterBtn.textContent = "Later";
+  laterBtn.textContent = bn ? "পরে" : "Later";
+  if (result.forceUpdateRequired) laterBtn.style.display = "none";
   laterBtn.style.cssText =
     "background:transparent;color:#d1d5db;border:1px solid #4b5563;border-radius:9px;padding:9px 12px;cursor:pointer";
   laterBtn.addEventListener("click", () => {
@@ -104,6 +149,10 @@ function showBanner(result: UpdateCheckResult): void {
   });
 
   updateBtn.addEventListener("click", () => {
+    if (hotOnly) {
+      void installHot(result, updateBtn, laterBtn, status);
+      return;
+    }
     if (!result.downloadUrl) {
       if (result.releasePageUrl) window.open(result.releasePageUrl, "_blank", "noopener");
       return;
@@ -155,13 +204,45 @@ async function install(
   }
 }
 
+async function installHot(
+  _result: UpdateCheckResult,
+  updateBtn: HTMLButtonElement,
+  laterBtn: HTMLButtonElement,
+  status: HTMLElement,
+): Promise<void> {
+  const bn = localStorage.getItem("maam_language") === "bn";
+  updateBtn.disabled = true;
+  laterBtn.disabled = true;
+  status.textContent = bn ? "ডাউনলোড ও যাচাই হচ্ছে..." : "Downloading and verifying...";
+  try {
+    const outcome = await invoke<{ status: string; message: string }>(
+      "apply_frontend_hot_update",
+    );
+    status.textContent = outcome.message;
+    if (outcome.status === "hot_applied") {
+      window.setTimeout(() => window.location.reload(), 600);
+    }
+  } catch (error) {
+    status.textContent = `${bn ? "আপডেট ব্যর্থ" : "Update failed"}: ${String(error)}`;
+    updateBtn.disabled = false;
+    laterBtn.disabled = false;
+  }
+}
+
 export async function checkForUpdates(): Promise<void> {
   if (!isTauri() || checking) return;
   checking = true;
   lastCheckAt = Date.now();
   try {
     const result = await invoke<UpdateCheckResult>("check_for_updates");
-    if (result.hasUpdate && result.latestVersion) showBanner(result);
+    if (
+      (result.hasUpdate && result.latestVersion) ||
+      result.hotUpdateAvailable ||
+      result.forceUpdateRequired ||
+      result.graceUpdateRequired
+    ) {
+      showBanner(result);
+    }
   } catch {
     // Offline or endpoint unreachable: stay silent, retry on next interval.
   } finally {

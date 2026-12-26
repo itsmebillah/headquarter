@@ -411,3 +411,50 @@ test("login reuses requested deviceId and cleans offline duplicate same-platform
   const devs = await (await req("GET", "/v1/auth/devices", { token: relogin.accessToken })).json();
   assert.equal(devs.devices.length, 4);
 });
+
+test("change password, E2EE reset, and email reset gating", async () => {
+  const { req } = createMockHarness({ ALLOW_REGISTER: "first_only" });
+  const reg = await (await req("POST", "/v1/auth/register", {
+    json: { username: "owner@example.com", password: "secret-1", deviceName: "PC", platform: "windows" },
+  })).json();
+  assert.ok(reg.accessToken);
+  const second = await (await req("POST", "/v1/auth/login", {
+    json: { username: "owner@example.com", password: "secret-1", deviceName: "Phone", platform: "android" },
+  })).json();
+
+  // Wrong current password rejected
+  const bad = await req("POST", "/v1/auth/change-password", {
+    token: reg.accessToken, json: { oldPassword: "wrong-pass", newPassword: "secret-2" },
+  });
+  assert.equal(bad.status, 401);
+
+  // Correct change revokes other devices, keeps current
+  const ok = await req("POST", "/v1/auth/change-password", {
+    token: reg.accessToken, json: { oldPassword: "secret-1", newPassword: "secret-2" },
+  });
+  assert.equal(ok.status, 200);
+  const devsAfter = await (await req("GET", "/v1/auth/devices", { token: reg.accessToken })).json();
+  assert.equal(devsAfter.devices.length, 1);
+  const revoked = await req("GET", "/v1/auth/devices", { token: second.accessToken });
+  assert.equal(revoked.status, 401);
+  const oldLogin = await req("POST", "/v1/auth/login", {
+    json: { username: "owner@example.com", password: "secret-1" },
+  });
+  assert.equal(oldLogin.status, 401);
+
+  // Snapshot then E2EE reset clears ciphertext
+  const put = await req("PUT", "/v1/snapshot", {
+    token: reg.accessToken, json: { payload: "ciphertext-abc" },
+  });
+  assert.equal(put.status, 200);
+  const reset = await req("POST", "/v1/sync/reset-e2ee", { token: reg.accessToken });
+  assert.equal(reset.status, 200);
+  const snap = await (await req("GET", "/v1/snapshot", { token: reg.accessToken })).json();
+  assert.equal(snap.exists, false);
+
+  // Email reset without delivery webhook is honestly refused (501)
+  const send = await req("POST", "/v1/auth/password-reset/send-code", {
+    json: { email: "owner@example.com" },
+  });
+  assert.equal(send.status, 501);
+});

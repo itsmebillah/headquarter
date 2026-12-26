@@ -154,22 +154,20 @@ impl SessionManager {
       return None;
     };
     let followup_atts = crate::desktop_tools::take_group_followup_attachments(msg_id);
+    let needs_binary = member_key.provider_id.is_hark()
+      || member_key.provider_id.is_muse()
+      || member_key.provider_id.is_gemini();
     let user_uploads: Vec<crate::protocol_client::DirectUploadAttachment> = if !followup_atts.is_empty() {
       followup_atts
+    } else if attachment.is_some() && hop_depth == 0 {
+      Vec::new()
     } else {
-      let should_attach_uploads = self
-        .should_attach_user_uploads_for_msg(group_id, msg_id, hop_depth, attachment.is_some())
-        .await;
-      if should_attach_uploads {
-        self
-          .load_user_turn_attachments(group_id, user_msg_id)
-          .await
-          .into_iter()
-          .map(|(att, _)| att)
-          .collect()
-      } else {
-        Vec::new()
-      }
+      self
+        .load_turn_attachments_for_msg(group_id, msg_id, user_msg_id, hop_depth, needs_binary)
+        .await
+        .into_iter()
+        .map(|(att, _)| att)
+        .collect()
     };
     let doc_block_opt = if !user_uploads.is_empty() {
       crate::doc_extract::format_extracted_documents_block(&user_uploads)
@@ -480,7 +478,7 @@ impl SessionManager {
         }
       } else {
         let muse_group_title = format!("HeadquarterGroup chat · {group_name}");
-        Box::pin(self.send_muse_group_protocol_with_tracking(
+        let mut muse_res = Box::pin(self.send_muse_group_protocol_with_tracking(
           &base_key,
           &muse_group_title,
           bound_thread_url.as_deref(),
@@ -491,7 +489,52 @@ impl SessionManager {
           Some(prog_tx.clone()),
           Some(&checkpoint),
         ))
-        .await
+        .await;
+        // Muse video quota auto-switch (group): cooldown + retry on fallback.
+        let (auto_switch, max_switches) = self.muse_video_switch_config().await;
+        if auto_switch {
+          let mut excluded: HashSet<String> = HashSet::from([base_key.uuid.clone()]);
+          let mut current_uuid = base_key.uuid.clone();
+          for _ in 0..max_switches {
+            let exhausted = matches!(
+              &muse_res,
+              crate::protocol_client::ProtocolOutcome::Ok(reply)
+                if crate::protocol_muse::detect_muse_video_quota_exhausted(&reply.text)
+            );
+            if !exhausted { break; }
+            self.mark_muse_video_quota_cooldown(app, &current_uuid).await;
+            let Some((next_key, next_alias)) =
+              self.pick_next_muse_video_fallback(&excluded, true).await
+            else { break };
+            let Some((next_proxy, next_cookie)) =
+              self.resolve_account_transport(app, &next_key).await
+            else { break };
+            excluded.insert(next_key.uuid.clone());
+            current_uuid = next_key.uuid.clone();
+            let _ = prog_tx.send(format!(
+              "Video limit reached on this account. Switching to {next_alias} and retrying..."
+            ));
+            muse_res = Box::pin(self.send_muse_group_protocol_with_tracking(
+              &next_key,
+              &muse_group_title,
+              None,
+              next_proxy.as_ref(),
+              &next_cookie,
+              &prompt,
+              &user_uploads,
+              Some(prog_tx.clone()),
+              Some(&checkpoint),
+            ))
+            .await;
+            if let crate::protocol_client::ProtocolOutcome::Ok(reply) = &mut muse_res {
+              if !crate::protocol_muse::detect_muse_video_quota_exhausted(&reply.text) {
+                reply.text = format!("[Auto-switched to {next_alias}]\n\n{}", reply.text);
+                reply.thread_url = None;
+              }
+            }
+          }
+        }
+        muse_res
       };
       let should_retry_pre_send = proto_attempt == 0
         && matches!(
@@ -1190,8 +1233,7 @@ impl SessionManager {
       }
       ResolvedMemberTransport::OpenAiApi { agent }
       | ResolvedMemberTransport::LocalCli { agent } => {
-        self
-          .execute_external_member_turn(
+        Box::pin(self.execute_external_member_turn(
             app,
             group_id,
             member_key,
@@ -1201,22 +1243,21 @@ impl SessionManager {
             raw_user_content,
             stage_instruction,
             hop_depth,
-          )
+          ))
           .await
       }
     };
     drop(member_guard);
 
     if let Some(ref reply_text) = reply_opt {
-      if let Some(followup_prompt) = self
-        .process_ai_note_actions_for_group(
+      if let Some(followup_prompt) = Box::pin(self.process_ai_note_actions_for_group(
           app,
           group_id,
           msg_id,
           reply_text,
           raw_user_content,
           allow_read_followup,
-        )
+        ))
         .await
       {
         if allow_read_followup {
@@ -1245,9 +1286,9 @@ impl SessionManager {
         }
       }
       if !member_key.provider_id.is_external() {
-        if let Some((followup_prompt, followup_atts, aborted)) = self
-          .process_desktop_actions_for_group(app, group_id, member_key, msg_id, reply_text)
-          .await
+        if let Some((followup_prompt, followup_atts, aborted)) =
+          Box::pin(self.process_desktop_actions_for_group(app, group_id, member_key, msg_id, reply_text))
+            .await
         {
           if aborted {
             let combined = format!("{reply_text}\n\n---\n{followup_prompt}");
@@ -1346,14 +1387,12 @@ impl SessionManager {
       return None;
     };
 
-    let should_attach_uploads = self
-      .should_attach_user_uploads_for_msg(group_id, msg_id, hop_depth, false)
+    let user_uploads_with_paths = self
+      .load_turn_attachments_for_msg(
+        group_id, msg_id, user_msg_id, hop_depth,
+        agent.kind == ExternalAgentKind::OpenaiApi,
+      )
       .await;
-    let user_uploads_with_paths = if should_attach_uploads {
-      self.load_user_turn_attachments(group_id, user_msg_id).await
-    } else {
-      Vec::new()
-    };
 
     if !self
       .update_group_message_state(
@@ -1930,12 +1969,9 @@ impl SessionManager {
             }
           }
         }
-      } else if self
-        .should_attach_user_uploads_for_msg(group_id, msg_id, hop_depth, false)
-        .await
-      {
+      } else {
         let uploads: Vec<crate::protocol_client::DirectUploadAttachment> = self
-          .load_user_turn_attachments(group_id, user_msg_id)
+          .load_turn_attachments_for_msg(group_id, msg_id, user_msg_id, hop_depth, true)
           .await
           .into_iter()
           .map(|(att, _)| att)
@@ -1974,6 +2010,9 @@ impl SessionManager {
         };
         if should_refocus_manager {
           if let Some(mgr_wv) = app.get_webview("manager") {
+            #[cfg(windows)]
+            platform::focus_desktop_webview(&mgr_wv);
+            #[cfg(not(windows))]
             let _ = mgr_wv.set_focus();
           }
         }
@@ -2835,8 +2874,7 @@ impl SessionManager {
       let (stage_inst, fallback_stage_inst, attachment) =
         Self::build_group_review_stage(member_key, stage_label.as_deref(), &completed);
 
-      let reply_opt = self
-        .run_group_member_turn_with_failover(
+      let reply_opt = Box::pin(self.run_group_member_turn_with_failover(
           &app,
           &group_id,
           member_key,
@@ -2848,7 +2886,7 @@ impl SessionManager {
           attachment.as_ref(),
           0,
           auto_ch.as_ref(),
-        )
+        ))
         .await;
 
       if let Some((actual_key, reply_text)) = reply_opt {
@@ -2934,11 +2972,10 @@ impl SessionManager {
     let (actual_key, reply_text) = if let Some(reply) = recovered_reply {
       (member_key, reply)
     } else {
-      match self
-        .run_group_member_turn_with_failover(
+      match Box::pin(self.run_group_member_turn_with_failover(
           &app, &group_id, &member_key, &msg_id, &user_msg_id, &raw_user_content,
           stage_hint.as_deref(), None, None, hop_depth, auto_ch.as_ref(),
-        )
+        ))
         .await
       {
         Some(reply) => reply,
@@ -3415,6 +3452,7 @@ impl SessionManager {
           let mut next_task = GroupReplyTask::new(&user_msg_id, &relay_prompt, GroupTaskKind::A2aRelay);
           next_task.instruction = target_step_instr;
           next_task.task_card_id = linked_card_id.clone();
+          next_task.source_msg_id = Some(msg_id.clone());
           locked.store.group_chats[g_idx].messages.push(GroupChatMessage {
             id: reply_msg_id.clone(),
             role: "assistant".to_string(),
@@ -3594,11 +3632,11 @@ impl SessionManager {
     let (actual_cmd_key, first_reply, start_round) = if let Some((reply, completed_round)) = recovered_reply {
       (commander_key, reply, completed_round + 1)
     } else {
-      let Some((actual_key, reply)) = self
-        .run_group_member_turn_with_failover(
+      let Some((actual_key, reply)) = Box::pin(self.run_group_member_turn_with_failover(
           &app, &group_id, &commander_key, &initial_cmd_msg_id, &user_msg_id, &raw_user_content,
           Some(&init_stage), None, None, 0, initial_auto_ch.as_ref(),
-        ).await
+        ))
+        .await
       else {
         return;
       };
@@ -3727,15 +3765,14 @@ impl SessionManager {
           if idx > 0 {
             tokio::time::sleep(std::time::Duration::from_millis((idx as u64) * 150)).await;
           }
-          manager
-            .run_group_member_turn_with_failover(
+          Box::pin(manager.run_group_member_turn_with_failover(
               app, group_id, &member, &msg_id, user_msg_id, prompt,
               Some(&instruction),
               None,
               None,
               round,
               None,
-            )
+            ))
             .await
         }
         });
@@ -3797,8 +3834,7 @@ impl SessionManager {
         (sid, synth_inst)
       };
 
-      let Some((_, synth_reply)) = self
-        .run_group_member_turn_with_failover(
+      let Some((_, synth_reply)) = Box::pin(self.run_group_member_turn_with_failover(
           &app,
           &group_id,
           &actual_cmd_key,
@@ -3810,7 +3846,7 @@ impl SessionManager {
           None,
           round,
           None,
-        )
+        ))
         .await
       else {
         break;

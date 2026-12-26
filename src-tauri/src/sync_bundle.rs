@@ -2512,6 +2512,7 @@ mod tests {
         lightweight_chat: false,
         cue_agents: Vec::new(),
         active_cue_agent_uid: None,
+      video_quota_cooldown_until_ms: None,
       }],
       account_cookies: cookies,
       dot_oauth_credentials: BTreeMap::new(),
