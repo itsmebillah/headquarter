@@ -14147,7 +14147,7 @@ function renderNativeDirectStageCard(
             <textarea id="gemini-cookie-input" class="modal-textarea compact-cookie-textarea" rows="3" placeholder="${tHtml("粘贴 Cookie 请求头（__Secure-1PSID=...; __Secure-1PSIDTS=...）、Netscape cookies.txt 或 JSON 数组...")}" ${cueStageBusy ? "disabled" : ""}>${escapeHtml(geminiCookieDraft)}</textarea>
             <div class="cue-stage-actions">
               <button id="gemini-import-cookie-btn" class="btn primary" type="button" ${cueStageBusy ? "disabled" : ""}>${cueStageBusy ? t("验证中...") : t("导入 Cookie 并验证")}</button>
-              ${isMobile ? `<button id="gemini-open-browser-btn" class="btn" type="button" ${cueStageBusy ? "disabled" : ""}>${tHtml("在外部浏览器打开 Gemini")}</button>` : ""}
+              ${isMobile ? `<button id="gemini-start-browser-login-btn" class="btn" type="button" ${cueStageBusy ? "disabled" : ""}>Sign in to Gemini in app</button>` : ""}
             </div>
           </div>
         `

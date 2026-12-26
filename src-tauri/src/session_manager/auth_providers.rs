@@ -3364,13 +3364,100 @@ impl SessionManager {
     }
   }
 
-  pub async fn cancel_gemini_browser_login(
+  
+    #[cfg(mobile)]
+    async fn start_gemini_webview_login(
+        self: &Arc<Self>,
+        app: &AppHandle,
+        uuid: &str,
+    ) -> Result<ManagerSnapshot, String> {
+        let (alias, auto_alias) = {
+            let locked = self.inner.lock().await;
+            locked
+                .store
+                .accounts
+                .iter()
+                .find(|a| a.uuid == uuid)
+                .map(|a| (a.alias.clone(), a.auto_alias))
+                .unwrap_or_else(|| ("Gemini".to_string(), false))
+        };
+        let payload = crate::platform::mobile::OpenMobileAccountPayload {
+            provider_id: "gemini".to_string(),
+            provider_name: "Gemini".to_string(),
+            uuid: uuid.to_string(),
+            alias,
+            auto_alias,
+            entry_url: "https://gemini.google.com/app".to_string(),
+            allowed_hosts: vec![
+                "gemini.google.com".to_string(),
+                "accounts.google.com".to_string(),
+                "myaccount.google.com".to_string(),
+                "google.com".to_string(),
+            ],
+            proxy_url: None,
+            timezone: None,
+            timezone_init_script: None,
+            desktop_bridge_script: None,
+            switch_seq: 0,
+            view_instance_id: uuid.to_string(),
+            is_cold_start: true,
+        };
+        crate::platform::mobile::open_account_session(app, payload).await?;
+        let mgr = self.clone();
+        let app_task = app.clone();
+        let uuid_task = uuid.to_string();
+        tauri::async_runtime::spawn(async move {
+            for _ in 0..150 {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                let key = AccountKey { provider_id: ProviderId::gemini(), uuid: uuid_task.clone() };
+                let header = mgr
+                    .read_multi_host_cookie_header(
+                        &app_task,
+                        &key,
+                        vec!["gemini.google.com".to_string(), "accounts.google.com".to_string(), "google.com".to_string()],
+                    )
+                    .await
+                    .unwrap_or_default();
+                if header.contains("__Secure-1PSID=") {
+                    match mgr
+                        .import_account_cookies(&app_task, "gemini", &uuid_task, &header)
+                        .await
+                    {
+                        Ok(snap) => mgr.emit_snapshot(&app_task, &snap),
+                        Err(err) => {
+                            let snap = {
+                                let mut locked = mgr.inner.lock().await;
+                                locked.notice =
+                                    Some(format!("Gemini sign-in cookie import failed: {err}"));
+                                Self::snapshot_from_locked(&locked)
+                            };
+                            mgr.emit_snapshot(&app_task, &snap);
+                        }
+                    }
+                    let _ = crate::platform::mobile::close_active_session(&app_task, 0).await;
+                    break;
+                }
+            }
+        });
+        let snap = {
+            let locked = self.inner.lock().await;
+            Self::snapshot_from_locked(&locked)
+        };
+        self.emit_snapshot(app, &snap);
+        Ok(snap)
+    }
+
+    pub async fn cancel_gemini_browser_login(
     &self,
     app: &AppHandle,
     raw_uuid: &str,
   ) -> Result<ManagerSnapshot, String> {
     let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
     self.cancel_pending_gemini_browser_login_for_uuid(&uuid);
+        #[cfg(mobile)]
+        {
+            return self.start_gemini_webview_login(app, &uuid).await;
+        }
     let snap = {
       let mut locked = self.inner.lock().await;
       if locked.gemini_browser_waiting_uuid.as_deref() == Some(uuid.as_str()) {
