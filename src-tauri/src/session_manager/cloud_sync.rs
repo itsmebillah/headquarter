@@ -4298,7 +4298,6 @@ impl SessionManager {
         w.sync_device_id = auth.device_id.clone();
         if identity_changed {
           w.auto_sync_enabled = false;
-          w.sync_passphrase.clear();
           w.sync_events_cursor = 0;
           w.last_remote_exported_at_ms = 0;
         }
@@ -4307,7 +4306,8 @@ impl SessionManager {
         } else {
           format!("已登录账号 {}", auth.username)
         };
-        if w.auto_sync_enabled && w.sync_passphrase.trim().chars().count() >= 4 {
+        if w.sync_passphrase.trim().chars().count() >= 4 && (w.auto_sync_enabled || is_register == false) {
+                w.auto_sync_enabled = true;
           synced_cfg = Some(w.clone());
           pull = true;
         }
