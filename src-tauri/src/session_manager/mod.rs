@@ -275,7 +275,7 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
     });
 
     if extra_is_cap {
-      if plan_depleted || extra_depleted {
+      if plan_depleted && extra_depleted {
         return AccountQuotaEval {
           depleted: true,
           sticky_ok: false,
