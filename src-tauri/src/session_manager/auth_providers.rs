@@ -953,7 +953,7 @@ impl SessionManager {
       let app_bg = app.clone();
       let uuid_bg = uuid.clone();
       let nonce_bg = nonce.clone();
-      {
+      tauri::async_runtime::spawn(async move {
         let timed_out = matches!(
           tokio::time::timeout(BROWSER_LOGIN_TIMEOUT, receiver).await,
           Err(_)
@@ -1399,7 +1399,7 @@ impl SessionManager {
         let app_act = app.clone();
         let key_act = key.clone();
         let proxy_act = proxy_url.cloned();
-        {
+        tauri::async_runtime::spawn(async move {
           mgr_act
             .handle_direct_reply_desktop_actions(
               &app_act,
@@ -1517,7 +1517,7 @@ impl SessionManager {
 
     let mgr = Arc::clone(self);
     let app_h = app.clone();
-    {
+    tauri::async_runtime::spawn(async move {
       let backoffs = [3u64, 6, 15, 30];
       let mut fail_idx = 0usize;
       loop {
@@ -1594,7 +1594,7 @@ impl SessionManager {
         let uuid_ev = uuid.clone();
         let ck_ev = cookie_header.clone();
         let px_ev = proxy_url.clone();
-        let fwd_task = {
+        let fwd_task = tauri::async_runtime::spawn(async move {
           while let Some((t_url, latest_id, batch)) = ev_rx.recv().await {
             mgr_ev
               .merge_cue_remote_messages(
@@ -1724,7 +1724,7 @@ impl SessionManager {
         let mgr_sync = Arc::clone(self);
         let app_sync = app.clone();
         let uuid_sync = uuid.clone();
-        {
+        tauri::async_runtime::spawn(async move {
           mgr_sync.sync_cue_direct_messages(&app_sync, &uuid_sync).await;
         });
       }
@@ -1965,7 +1965,7 @@ impl SessionManager {
       self.ensure_cue_realtime_listener(app, uuid.clone());
       let mgr_sync = Arc::clone(self);
       let app_sync = app.clone();
-      {
+      tauri::async_runtime::spawn(async move {
         mgr_sync.sync_cue_direct_messages(&app_sync, &uuid).await;
       });
     }
@@ -2455,7 +2455,7 @@ impl SessionManager {
       let app_bg = app.clone();
       let label_bg = label.clone();
       let key_bg = key.clone();
-      {
+      tauri::async_runtime::spawn(async move {
         for _ in 0..500 {
           tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
           if app_bg.get_webview_window(&label_bg).is_none() {
@@ -2557,7 +2557,7 @@ impl SessionManager {
       let mgr = Arc::clone(self);
       let app_bg = app.clone();
       let key_bg = key.clone();
-      {
+      tauri::async_runtime::spawn(async move {
         for _ in 0..400 {
           tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
           let still_active = {
@@ -2804,7 +2804,7 @@ impl SessionManager {
     let verifier_task = code_verifier.clone();
     let redirect_task = redirect_uri.clone();
     let proxy_task = proxy_url.clone();
-    {
+    tauri::async_runtime::spawn(async move {
       use tokio::io::{AsyncReadExt, AsyncWriteExt};
       let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(600);
       loop {
@@ -3106,10 +3106,14 @@ impl SessionManager {
     raw_uuid: &str,
   ) -> Result<ManagerSnapshot, String> {
     let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的Account UUID".to_string())?;
-    #[cfg(not(desktop))]
+    #[cfg(mobile)]
+    {
+      return self.start_gemini_webview_login(app, &uuid).await;
+    }
+    #[cfg(not(any(desktop, mobile)))]
     {
       let _ = (app, uuid);
-      return Err("移动端暂不支持Auto拉起外部Browser，请展开下方Import Cookie 接入".to_string());
+      return Err("Gemini sign-in is not supported on this platform".to_string());
     }
     #[cfg(desktop)]
     {
@@ -3185,7 +3189,7 @@ impl SessionManager {
       let mgr_task = Arc::clone(self);
       let app_task = app.clone();
       let uuid_task = uuid.clone();
-      {
+      tauri::async_runtime::spawn(async move {
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(600);
         let mut import_failures: u8 = 0;
         let mut monitor_poll_failures: u8 = 0;
@@ -3378,7 +3382,7 @@ impl SessionManager {
   
     #[cfg(mobile)]
     async fn start_gemini_webview_login(
-        &self,
+        self: &Arc<Self>,
         app: &AppHandle,
         uuid: &str,
     ) -> Result<ManagerSnapshot, String> {
@@ -3410,14 +3414,14 @@ impl SessionManager {
             timezone_init_script: None,
             desktop_bridge_script: None,
             switch_seq: 0,
-            view_instance_id: 0,
+            view_instance_id: uuid.to_string(),
             is_cold_start: true,
         };
         crate::platform::mobile::open_account_session(app, payload).await?;
-        let mgr = self;
+        let mgr = self.clone();
         let app_task = app.clone();
         let uuid_task = uuid.to_string();
-        {
+        tauri::async_runtime::spawn(async move {
             for _ in 0..150 {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 let key = AccountKey { provider_id: ProviderId::gemini(), uuid: uuid_task.clone() };
@@ -3449,7 +3453,7 @@ impl SessionManager {
                     break;
                 }
             }
-        }
+        });
         let snap = {
             let locked = self.inner.lock().await;
             Self::snapshot_from_locked(&locked)
@@ -3465,11 +3469,6 @@ impl SessionManager {
   ) -> Result<ManagerSnapshot, String> {
     let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的Account UUID".to_string())?;
     self.cancel_pending_gemini_browser_login_for_uuid(&uuid);
-        #[cfg(mobile)]
-        {
-            return self.start_gemini_webview_login(app, &uuid).await;
-        }
-
     let snap = {
       let mut locked = self.inner.lock().await;
       if locked.gemini_browser_waiting_uuid.as_deref() == Some(uuid.as_str()) {

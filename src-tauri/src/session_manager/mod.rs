@@ -1906,7 +1906,7 @@ impl SessionManager {
               .filter(|s| !s.is_empty())
               .unwrap_or_else(|| mgr.notification_text("", "New reply in the web session"))
               .to_string();
-            let snippet = if snippet.chars().any(|c| (\u{4e00}..=\u{9fff}).contains(&c)) { mgr.notification_text("", "New reply in the web session").to_string() } else { snippet };
+            let snippet = if snippet.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)) { mgr.notification_text("", "New reply in the web session").to_string() } else { snippet };
             mgr
               .notify_ai_reply(
                 &app,
