@@ -3368,11 +3368,11 @@ impl SessionManager {
           .filter(|s| !s.trim().is_empty())
           .unwrap_or_else(|| {
             self.notification_text(
-              "需要授权或输入确认信息以继续",
               "Approval or additional information is required.",
+              "অনুমোদন বা অতিরিক্ত তথ্য প্রয়োজন।",
             ).to_string()
           });
-        let status = self.notification_text("（待确认）", " (approval required)");
+        let status = self.notification_text(" (approval required)", " (অনুমোদন প্রয়োজন)");
         Some((format!("{group_name} · {}{status}", m.sender_name), body))
       } else if prev_status != GroupReplyStatus::Done
         && status == GroupReplyStatus::Done

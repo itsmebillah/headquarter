@@ -1,33 +1,41 @@
 import { english } from "./locales/en";
+import { bangla } from "./locales/bn";
 
-export type AppLanguage = "zh-CN" | "en";
+export type AppLanguage = "en" | "bn";
 
 const LANGUAGE_STORAGE_KEY = "maam_language";
-const translations: Readonly<Record<string, string>> = english;
-
+// UI languages: English (default) and Bangla only. Any legacy saved
+// value (e.g. zh-CN) migrates to English.
 function loadLanguage(): AppLanguage {
   try {
     const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    if (saved) { try { localStorage.setItem(LANGUAGE_STORAGE_KEY, "en"); } catch { /* ignore */ } return "en"; }
+    if (saved === "bn") return "bn";
+    if (saved && saved !== "en") {
+      try { localStorage.setItem(LANGUAGE_STORAGE_KEY, "en"); } catch { /* ignore */ }
+    }
   } catch {
   }
-  return "en"; // Chinese UI removed
+  return "en";
+}
+
+function activeTranslations(): Readonly<Record<string, string>> {
+  return language === "bn" ? { ...english, ...bangla } : english;
 }
 
 let language = loadLanguage();
 document.documentElement.lang = language;
-document.title = language === "en" ? "Headquarter · AI Account Manager" : "Headquarter";
+document.title = "Headquarter · AI Account Manager";
 
 export function getLanguage(): AppLanguage {
   return language;
 }
 
 export function setLanguage(next: AppLanguage): void {
-  void next; language = "en";
-  document.documentElement.lang = "en";
-  document.title = next === "en" ? "Headquarter · AI Account Manager" : "Headquarter";
+  language = next === "bn" ? "bn" : "en";
+  document.documentElement.lang = language;
+  document.title = "Headquarter · AI Account Manager";
   try {
-    localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
   } catch {
   }
 }
@@ -51,12 +59,14 @@ function interpolate(message: string, values: MessageValue[]): string {
 }
 
 export function t(source: string, ...values: MessageValue[]): string {
-  const message = language === "en" && Object.hasOwn(translations, source) ? translations[source] : source;
+  const dict = activeTranslations();
+  const message = Object.hasOwn(dict, source) ? dict[source] : stripChinese(source) || source;
   return interpolate(message, values);
 }
 
 export function tHtml(source: string, ...values: MessageValue[]): string {
-  const message = language === "en" && Object.hasOwn(translations, source) ? escapeHtml(translations[source]) : source;
+  const dict = activeTranslations();
+  const message = Object.hasOwn(dict, source) ? escapeHtml(dict[source]) : escapeHtml(stripChinese(source) || source);
   return interpolate(message, values);
 }
 
@@ -516,12 +526,13 @@ const BACKEND_PATTERN_RULES: ReadonlyArray<readonly [RegExp, (...args: string[])
 ];
 
 export function tBackend(source: string): string {
-  if (language !== "en" || !source || !CJK_RE.test(source)) {
+  if (!source || !CJK_RE.test(source)) {
     return source;
   }
   const trimmed = source.trim();
-  if (Object.hasOwn(translations, trimmed)) {
-    return translations[trimmed];
+  const dict = activeTranslations();
+  if (Object.hasOwn(dict, trimmed)) {
+    return dict[trimmed];
   }
   if (Object.hasOwn(BACKEND_EXACT_EN, trimmed)) {
     return BACKEND_EXACT_EN[trimmed];
@@ -532,7 +543,10 @@ export function tBackend(source: string): string {
       return formatter(...match);
     }
   }
-  return source;
+  // Unknown backend text: never show Chinese in the UI/notification.
+  const cleaned = stripChinese(trimmed).trim();
+  if (cleaned) return cleaned;
+  return language === "bn" ? "কিছু একটা সমস্যা হয়েছে" : "Something went wrong";
 }
 
 export function tError(err: unknown): string {

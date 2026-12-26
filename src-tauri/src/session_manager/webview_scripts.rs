@@ -1836,7 +1836,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
             if (!state.busyGoneAt) state.busyGoneAt = now;
             if (now - state.busyGoneAt >= 1200 && now - state.lastMutAt >= 900) {
               state.seq += 1;
-              state.snippet = (curSnap && !isSameAsSent(curSnap)) ? curSnap : '网页会话收到新回复';
+              state.snippet = (curSnap && !isSameAsSent(curSnap)) ? curSnap : 'New reply in the web session';
               state.pending = false;
               stopTracking();
             }
@@ -1908,7 +1908,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
       window.__maamPopWebReply = () => {
         if (state.seq > state.poppedSeq) {
           state.poppedSeq = state.seq;
-          return { seq: state.seq, snippet: state.snippet || '网页会话收到新回复' };
+          return { seq: state.seq, snippet: state.snippet || 'New reply in the web session' };
         }
         return null;
       };

@@ -1403,7 +1403,7 @@
     );
     assert_eq!(
       SessionManager::format_notification_preview("   ", true, false),
-      "[收到图片/附件回复]"
+      "[ছবি বা সংযুক্তি এসেছে]"
     );
     let long = "啊".repeat(90);
     let out = SessionManager::format_notification_preview(&long, false, false);

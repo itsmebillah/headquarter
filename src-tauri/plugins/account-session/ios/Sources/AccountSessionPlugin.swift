@@ -8,20 +8,16 @@ import WebKit
 
 enum AccountSessionLanguage {
   private static let prefKey = "maam_ui_english"
-  static var english: Bool = {
-    if UserDefaults.standard.object(forKey: prefKey) != nil {
-      return UserDefaults.standard.bool(forKey: prefKey)
-    }
-    return Locale.preferredLanguages.first?.hasPrefix("zh") != true
-  }()
+  // UI languages are English (default) and Bangla; never Chinese.
+  static var english: Bool = true
 
   static func setEnglish(_ value: Bool) {
-    self.english = value
-    UserDefaults.standard.set(value, forKey: prefKey)
+    self.english = true
+    UserDefaults.standard.set(true, forKey: prefKey)
   }
 
   static func text(_ chinese: String, _ english: String) -> String {
-    return self.english ? english : chinese
+    return english
   }
 
   static func localizeTitle(_ raw: String) -> String {

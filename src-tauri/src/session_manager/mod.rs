@@ -1091,6 +1091,7 @@ pub struct SessionManager {
   protocol_capture: AtomicBool,
   main_window_focused: AtomicBool,
   ui_english: AtomicBool,
+  ui_bangla: AtomicBool,
   notification_seq: std::sync::atomic::AtomicI32,
   notification_targets: std::sync::Mutex<HashMap<i32, NotificationClickTarget>>,
   alerted_account_states: std::sync::Mutex<HashSet<(AccountKey, String)>>,
@@ -1268,7 +1269,8 @@ impl SessionManager {
       ui_zoom_percent: AtomicU16::new(initial_ui_zoom),
       protocol_capture: AtomicBool::new(false),
       main_window_focused: AtomicBool::new(true),
-      ui_english: AtomicBool::new(false),
+      ui_english: AtomicBool::new(true),
+      ui_bangla: AtomicBool::new(false),
       notification_seq: std::sync::atomic::AtomicI32::new(100),
       notification_targets: std::sync::Mutex::new(HashMap::new()),
       alerted_account_states: std::sync::Mutex::new(HashSet::new()),
@@ -1897,13 +1899,23 @@ impl SessionManager {
             if seq == 0 {
               continue;
             }
-            let snippet = val
+            let raw_snippet = val
               .get("snippet")
               .and_then(|v| v.as_str())
               .map(str::trim)
-              .filter(|s| !s.is_empty())
-              .unwrap_or_else(|| mgr.notification_text("网页会话收到新回复", "New reply in the web session"))
-              .to_string();
+              .filter(|s| !s.is_empty());
+            // Old webviews used a Chinese fallback sentinel; never show it.
+            let snippet = match raw_snippet {
+              Some(s) if s != "网页会话收到新回复" && s != "New reply in the web session" => {
+                s.to_string()
+              }
+              _ => mgr
+                .notification_text(
+                  "New reply in the web session",
+                  "ওয়েব সেশনে নতুন উত্তর এসেছে",
+                )
+                .to_string(),
+            };
             mgr
               .notify_ai_reply(
                 &app,
@@ -1934,12 +1946,14 @@ impl SessionManager {
     self.main_window_focused.store(focused, Ordering::SeqCst);
   }
 
-  pub fn set_ui_language(&self, english: bool) {
-    self.ui_english.store(english, Ordering::Relaxed);
+  // UI languages are English (default) and Bangla only.
+  pub fn set_ui_language(&self, bangla: bool) {
+    self.ui_bangla.store(bangla, Ordering::Relaxed);
+    self.ui_english.store(!bangla, Ordering::Relaxed);
   }
 
-  fn notification_text<'a>(&self, chinese: &'a str, english: &'a str) -> &'a str {
-    if self.ui_english.load(Ordering::Relaxed) { english } else { chinese }
+  fn notification_text<'a>(&self, english: &'a str, bangla: &'a str) -> &'a str {
+    if self.ui_bangla.load(Ordering::Relaxed) { bangla } else { english }
   }
 
   #[cfg_attr(not(has_local_extensions), allow(dead_code))]
@@ -1947,11 +1961,12 @@ impl SessionManager {
     let collapsed = content.split_whitespace().collect::<Vec<_>>().join(" ");
     let trimmed = collapsed.trim();
     if trimmed.is_empty() {
+      // `english == false` now means Bangla (the only other UI language).
       return match (has_media, english) {
         (true, true) => "[Image or attachment received]",
         (false, true) => "New reply received",
-        (true, false) => "[收到图片/附件回复]",
-        (false, false) => "收到新回复",
+        (true, false) => "[ছবি বা সংযুক্তি এসেছে]",
+        (false, false) => "নতুন উত্তর এসেছে",
       }.to_string();
     }
     let mut chars = trimmed.chars();
@@ -2145,8 +2160,8 @@ impl SessionManager {
           &provider_label,
           "logged_out",
           self.notification_text(
-            "登录态已失效，请在看板中重新登录或切换其他可用账号",
             "Your session has expired. Sign in again or switch to another account.",
+            "সেশন শেষ হয়ে গেছে। আবার লগইন করুন বা অন্য অ্যাকাউন্টে যান।",
           ),
         )
         .await;
@@ -2164,8 +2179,8 @@ impl SessionManager {
           &provider_label,
           "quota_depleted",
           self.notification_text(
-            "当前账号额度已耗尽，建议在看板中一键切换到其他可用账号",
             "This account has reached its usage limit. Switch to another account.",
+            "এই অ্যাকাউন্টের ব্যবহারের সীমা শেষ। অন্য অ্যাকাউন্টে যান।",
           ),
         )
         .await;
@@ -2178,13 +2193,13 @@ impl SessionManager {
       if exp <= now || exp.saturating_sub(now) <= 24 * 3600 * 1000 {
         let msg = if exp <= now {
           self.notification_text(
-            "Cookie 已过期，请及时刷新或重新登录",
             "Your cookies have expired. Refresh or sign in again.",
+            "কুকি মেয়াদ শেষ। রিফ্রেশ করুন বা আবার লগইন করুন।",
           )
         } else {
           self.notification_text(
-            "Cookie 将在 24 小时内过期，建议提前续签",
             "Your cookies expire within 24 hours.",
+            "কুকি ২৪ ঘণ্টার মধ্যে মেয়াদ শেষ হবে।",
           )
         };
         self
@@ -2211,18 +2226,18 @@ impl SessionManager {
   ) -> Result<(), String> {
     if !enable_popup && !enable_sound {
       return Err(self.notification_text(
-        "请至少开启「系统弹窗通知」或「提示音」中的一项",
         "Enable system notifications or a notification sound.",
+        "সিস্টেম বিজ্ঞপ্তি বা বিজ্ঞপ্তির শব্দ চালু করুন।",
       ).to_string());
     }
-    let title = self.notification_text("Headquarter · 通知测试", "Headquarter · Test notification");
-    let body = self.notification_text("AI 回复通知已启用", "AI reply notifications are enabled.");
+    let title = self.notification_text("Headquarter · Test notification", "Headquarter · পরীক্ষামূলক বিজ্ঞপ্তি");
+    let body = self.notification_text("AI reply notifications are enabled.", "AI উত্তরের বিজ্ঞপ্তি চালু আছে।");
     let permission_error = self.notification_text(
-      "系统通知权限未授予，请在系统设置中允许「Headquarter」发送通知",
       "Allow notifications for Headquarter in your system settings.",
+      "সিস্টেম সেটিংসে Headquarter-এর বিজ্ঞপ্তি অনুমতি দিন।",
     );
-    let send_error = self.notification_text("发送测试通知失败", "Failed to send test notification");
-    let task_error = self.notification_text("通知任务异常", "Notification task failed");
+    let send_error = self.notification_text("Failed to send test notification", "পরীক্ষামূলক বিজ্ঞপ্তি পাঠানো যায়নি");
+    let task_error = self.notification_text("Notification task failed", "বিজ্ঞপ্তির কাজ ব্যর্থ হয়েছে");
     let payload = AiReplyNotificationPayload {
       kind: "test".to_string(),
       title: title.to_string(),
@@ -4062,10 +4077,10 @@ impl SessionManager {
       let pro = is_official
         && acct.plan.eq_ignore_ascii_case("pro")
         && (acct.plan_expires_at_ms == 0 || acct.plan_expires_at_ms > now_ms());
-      let loc = if self.ui_english.load(Ordering::Relaxed) {
-        "en"
+      let loc = if self.ui_bangla.load(Ordering::Relaxed) {
+        "bn"
       } else {
-        "zh-CN"
+        "en"
       };
       (tok, pro, loc)
     };

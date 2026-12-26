@@ -70,7 +70,7 @@ internal object AccountSessionLanguage {
             .apply()
     }
 
-    fun text(chinese: String, english: String): String = if (this.english) english else chinese
+    fun text(chinese: String, english: String): String = english // en/bn only, never Chinese
 
     fun localizeTitle(raw: String): String {
         if (!this.english) return raw
