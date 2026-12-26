@@ -252,8 +252,8 @@ pub struct LanServerStarted {
 
 pub fn validate_sync_passphrase(raw: &str) -> Result<String, String> {
   let trimmed = raw.trim();
-  if trimmed.chars().count() < 4 {
-    return Err("Sync passcode 4 ".to_string());
+  if trimmed.chars().count() < 8 {
+    return Err("Sync passcode must be at least 8 characters. / সিঙ্ক পাসকোড কমপক্ষে ৮ অক্ষরের হতে হবে।".to_string());
   }
   if trimmed.len() > 256 {
     return Err("Sync passcode 256 ".to_string());
@@ -562,12 +562,7 @@ pub fn decrypt_sync_blob_envelope(
     .map_err(|_| "Sync passcodeAttachment".to_string())
 }
 
-pub fn generate_lan_pin() -> String {
-  let mut buf = [0u8; 4];
-  OsRng.fill_bytes(&mut buf);
-  let val = 100_000 + (u32::from_le_bytes(buf) % 900_000);
-  format!("{val:06}")
-}
+pub fn generate_lan_pin() -> String { let mut buf=[0u8;20]; OsRng.fill_bytes(&mut buf); const C:&[u8]=b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"; buf.iter().map(|b| C[(*b as usize)%C.len()] as char).collect() }
 
 pub fn derive_lan_token(port: u16, passphrase: &str) -> String {
   let mut hasher = Sha256::new();

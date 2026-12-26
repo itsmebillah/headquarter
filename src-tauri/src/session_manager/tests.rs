@@ -1409,7 +1409,7 @@
     let long = "".repeat(90);
     let out = SessionManager::format_notification_preview(&long, false, false);
     assert_eq!(out.chars().count(), 81);
-    assert!(out.ends_with('...'));
+    assert!(out.ends_with("..."));
   }
 
   #[cfg(desktop)]

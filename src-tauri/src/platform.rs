@@ -4138,6 +4138,10 @@ pub fn imported_cookie_to_tauri(
   Ok(cookie)
 }
 
+#[derive(Clone, Debug)]
+pub struct WrittenCookie { pub name: String, pub domain: String, pub path: String, pub value: String, pub secure: bool, pub http_only: bool, pub same_site: Option<String> }
+pub fn windows_cookie_write_failures(specs: &[ImportedCookieSpec], written: &[WrittenCookie]) -> Vec<String> { let mut failures=Vec::new(); for spec in specs { let domain=spec.domain.to_ascii_lowercase(); let found=written.iter().find(|c| c.name==spec.name && c.domain.to_ascii_lowercase()==domain && c.path==spec.path); let reason=match found { None=>Some("not found after write"), Some(c) if c.value!=spec.value=>Some("value mismatch"), Some(c) if c.secure!=(spec.secure||spec.name.starts_with("__Secure-")||spec.name.starts_with("__Host-")||spec.same_site.as_deref().is_some_and(|v|v.eq_ignore_ascii_case("none")))=>Some("secure mismatch"), Some(c) if c.http_only!=spec.http_only=>Some("http_only mismatch"), Some(c) if spec.same_site.as_ref().is_some_and(|v|c.same_site.as_ref()!=Some(v))=>Some("same_site mismatch"), _=>None }; if let Some(r)=reason { failures.push(format!("{}@{}: {}",spec.name,domain,r)); } } failures }
+pub fn windows_session_cookies_ok(specs: &[ImportedCookieSpec], failures: &[String]) -> bool { ["__Secure-1PSID","__Secure-1PSIDTS"].iter().all(|n| specs.iter().any(|s| &s.name==n) && !failures.iter().any(|f| f.starts_with(&format!("{}@",n)))) }
 #[cfg(windows)]
 pub async fn write_windows_cookie_specs(
   webview: &tauri::Webview,
@@ -4155,7 +4159,7 @@ pub async fn write_windows_cookie_specs(
   let replace_conflicts: HashSet<(String, String, String)> = specs
     .iter()
     .filter_map(|spec| {
-      let domain = spec.domain.trim_start_matches('.').to_ascii_lowercase();
+      let domain = spec.domain.to_ascii_lowercase();
       let opposite = domain
         .strip_prefix('.')
         .map(ToString::to_string)
@@ -4170,7 +4174,7 @@ pub async fn write_windows_cookie_specs(
     .collect();
   let clear_hosts_owned: Vec<String> = clear_hosts
     .iter()
-    .map(|h| h.trim().trim_start_matches('.').to_ascii_lowercase())
+    .map(|h| h.trim().to_ascii_lowercase())
     .filter(|h| !h.is_empty())
     .collect();
 
@@ -4190,7 +4194,7 @@ pub async fn write_windows_cookie_specs(
             let cookie = mgr.CreateCookie(
               &HSTRING::from(&spec.name),
               &HSTRING::from(&spec.value),
-              &HSTRING::from(spec.domain.trim_start_matches('.').to_ascii_lowercase()),
+              &HSTRING::from(spec.domain.to_ascii_lowercase()),
               &HSTRING::from(&spec.path),
             )?;
             let max_age = spec
@@ -4240,7 +4244,7 @@ pub async fn write_windows_cookie_specs(
                   let name = take_pwstr(raw);
                   old.Domain(&mut raw)?;
                   let domain = take_pwstr(raw).to_ascii_lowercase();
-                  let dom_clean = domain.trim_start_matches('.');
+                  let dom_clean = domain;
                   old.Path(&mut raw)?;
                   let path = take_pwstr(raw);
                   let clear_by_host = clear_hosts_owned
@@ -4273,20 +4277,20 @@ pub async fn write_windows_cookie_specs(
     .iter()
     .map(|cookie| {
       let path = if cookie.path.is_empty() { "/" } else { cookie.path.as_str() };
-      ((cookie.name.as_str(), cookie.domain.trim_start_matches('.'), path), cookie)
+      ((cookie.name.as_str(), cookie.domain, path), cookie)
     })
     .collect();
   let mut expected_by_scope = std::collections::HashMap::new();
   for spec in specs {
     let path = if spec.path.is_empty() { "/" } else { spec.path.as_str() };
     expected_by_scope.insert(
-      (spec.name.as_str(), spec.domain.trim_start_matches('.').to_ascii_lowercase(), path),
+      (spec.name.as_str(), spec.domain.to_ascii_lowercase(), path),
       spec,
     );
   }
   if expected_by_scope.iter().any(|((name, domain, path), spec)| {
     written_by_scope
-      .get(&(*name, domain.trim_start_matches('.'), *path))
+      .get(&(*name, domain, *path))
       .is_none_or(|cookie| {
         cookie.value != spec.value
           || cookie.secure != (spec.secure || spec.name.starts_with("__Secure-") || spec.name.starts_with("__Host-") || spec.same_site.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("none")))
@@ -4297,7 +4301,7 @@ pub async fn write_windows_cookie_specs(
             .is_some_and(|same_site| cookie.same_site.as_ref() != Some(same_site))
       })
   }) {
-    return Err("Some cookies could not be saved in the isolated Windows profile.".to_string());
+    let written_cookies: Vec<WrittenCookie> = written_by_scope.values().map(|c| WrittenCookie { name: c.name.clone(), domain: c.domain.clone(), path: c.path.clone(), value: c.value.clone(), secure: c.secure, http_only: c.http_only, same_site: c.same_site.clone() }).collect(); let failures = windows_cookie_write_failures(specs, &written_cookies); if windows_session_cookies_ok(specs, &failures) { return Ok(()); } return Err(format!("Some cookies could not be saved in the isolated Windows profile: {}", failures.join("; ")));
   }
   Ok(())
 }
@@ -6472,3 +6476,6 @@ Set-Cookie: hostonly=2; Expires=Wed, 15-Nov-23 00:13:20 GMT; Path=/";
     assert_eq!(PROXY_LATENCY_PROBE_URLS[2], "http://connectivitycheck.gstatic.com/generate_204");
   }
 }
+
+#[cfg(test)]
+mod windows_cookie_tests { use super::*; fn spec(name:&str,domain:&str)->ImportedCookieSpec{ImportedCookieSpec{name:name.into(),value:"v".into(),domain:domain.into(),path:"/".into(),secure:true,http_only:true,same_site:None,max_age_secs:None}} fn written(name:&str,domain:&str)->WrittenCookie{WrittenCookie{name:name.into(),domain:domain.into(),path:"/".into(),value:"v".into(),secure:true,http_only:true,same_site:None}} #[test] fn windows_cookie_dot_domain_must_match(){let f=windows_cookie_write_failures(&[spec("__Secure-1PSID",".google.com")],&[written("__Secure-1PSID","google.com")]);assert_eq!(f.len(),1);assert!(f[0].contains("__Secure-1PSID@.google.com"));} #[test] fn windows_cookie_session_ok_despite_other_failure(){let specs=vec![spec("__Secure-1PSID",".google.com"),spec("__Secure-1PSIDTS",".google.com"),spec("OTHER",".google.com")];assert!(windows_session_cookies_ok(&specs,&["OTHER@.google.com: not found after write".into()]));} }

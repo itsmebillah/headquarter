@@ -1113,9 +1113,10 @@ async fn handle_local_mcp_http(
           }
         })
       } else if let Some(policy_err) = match (classify_tool_risk(tool_name, &tool_args), cu_settings.approval_mode) {
+        (DesktopToolRisk::ReadOnly, ComputerUseApprovalMode::AlwaysAsk) => Some("Approval required: Always Ask mode is on, so every MCP tool needs approval in Headquarter first.".to_string()),
         (DesktopToolRisk::ReadOnly, _) => None,
-        (_, ComputerUseApprovalMode::AlwaysAsk) => Some(" MCP ''Mode, Allow, HeadquarterSettingsManageLimit. "),
-        (DesktopToolRisk::HighRisk, ComputerUseApprovalMode::AutoGuiAskShell) => Some("Approval required: shell and file actions need user approval. Set Computer Use approval to Auto mode in Headquarter Settings only if you trust this client."),
+        (_, ComputerUseApprovalMode::AlwaysAsk) => Some(" MCP actions need approval. Approve in Headquarter, or change the approval mode in Settings only if you trust this client.".to_string()),
+        (DesktopToolRisk::HighRisk, ComputerUseApprovalMode::AutoGuiAskShell) => Some("Approval required: shell and file actions need user approval. Set Computer Use approval to Auto mode in Headquarter Settings only if you trust this client.".to_string()),
         _ => None,
       } {
         json!({

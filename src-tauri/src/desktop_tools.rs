@@ -1310,14 +1310,14 @@ pub fn classify_tool_risk(name: &str, args: &Value) -> DesktopToolRisk {
   match name {
     "desktop_ui_tree"
     | "desktop_screenshot"
-    | "desktop_browser" => DesktopToolRisk::ReadOnly,
+    | "desktop_browser" => DesktopToolRisk::HighRisk,
     "desktop_send_file" => DesktopToolRisk::HighRisk,
     "desktop_clipboard" => {
       let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("read");
       if matches!(action, "write" | "write_image") {
-        DesktopToolRisk::Gui
+        DesktopToolRisk::HighRisk
       } else {
-        DesktopToolRisk::ReadOnly
+        DesktopToolRisk::HighRisk
       }
     }
     "desktop_file" => {
