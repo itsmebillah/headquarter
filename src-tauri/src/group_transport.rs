@@ -1189,25 +1189,17 @@ where
         summary: format!("Applied {step} 步，任务尚未Done，是否继续？"),
         options: vec![
           DirectApprovalOption {
-            label: format!("继续再跑 {batch} 步"),
+            label: format!("Continue {batch} more steps"),
             decision: "continue_more".to_string(),
             destructive: false,
           },
           DirectApprovalOption {
-<<<<<<< HEAD
             label: "No step limit this time".to_string(),
-=======
-            label: "本次不Limit步数".to_string(),
->>>>>>> 64fa7f1 (Language: English/Bangla only in protocol, errors and logs (Android))
             decision: "continue_unlimited".to_string(),
             destructive: false,
           },
           DirectApprovalOption {
-<<<<<<< HEAD
             label: "Stop task".to_string(),
-=======
-            label: "Stop任务".to_string(),
->>>>>>> 64fa7f1 (Language: English/Bangla only in protocol, errors and logs (Android))
             decision: "stop".to_string(),
             destructive: true,
           },
