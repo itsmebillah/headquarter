@@ -3469,6 +3469,7 @@ impl SessionManager {
         {
             return self.start_gemini_webview_login(app, &uuid).await;
         }
+
     let snap = {
       let mut locked = self.inner.lock().await;
       if locked.gemini_browser_waiting_uuid.as_deref() == Some(uuid.as_str()) {
