@@ -20359,8 +20359,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       imWechatQrStatus: null,
       imWechatQrPolling: false,
       translationEngine: state.settings.translationEngine || "free",
-      translationTargetLang: ["en","bn"].includes(state.settings.translationTargetLang) ? state.settings.translationTargetLang : "bn",
-      translationSecondaryLang: ["en","bn"].includes(state.settings.translationSecondaryLang) ? state.settings.translationSecondaryLang : "en",
+      translationTargetLang: ["en","bn"].includes(state.settings.translationTargetLang) ? (state.settings.translationTargetLang ?? "bn") : "bn",
+      translationSecondaryLang: ["en","bn"].includes(state.settings.translationSecondaryLang) ? (state.settings.translationSecondaryLang ?? "en") : "en",
       translationMuseUuids: [...(state.settings.translationMuseUuids ?? [])],
     };
     await setModal(openingModal as never);
