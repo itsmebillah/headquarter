@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/headquarter-logo-rounded.png" alt="Headquarter" width="128" height="128" />
+<img src="website/assets/app-logo.svg" alt="Headquarter" width="128" height="128" />
 
 # Headquarter
 
