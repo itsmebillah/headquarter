@@ -54,17 +54,6 @@ fn server_thanks_url() -> Option<String> {
   }
 }
 
-fn is_allowed_server_host(host: &str) -> bool {
-  let clean = RAW_SERVER_URL.trim();
-  if clean.is_empty() {
-    return false;
-  }
-  Url::parse(clean)
-    .ok()
-    .and_then(|u| u.host_str().map(|h| h.eq_ignore_ascii_case(host)))
-    .unwrap_or(false)
-}
-
 static UPDATE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
 struct UpdateLockGuard;
@@ -135,6 +124,8 @@ struct LatestManifest {
   notes: String,
   #[serde(default)]
   pub_date: Option<String>,
+  // Parsed for completeness; the UI always opens our own releases page.
+  #[allow(dead_code)]
   #[serde(default)]
   release_page_url: Option<String>,
   #[serde(default)]
@@ -159,6 +150,8 @@ struct GithubRelease {
   body: Option<String>,
   #[serde(default)]
   published_at: Option<String>,
+  // Parsed for completeness; the UI always opens our own releases page.
+  #[allow(dead_code)]
   #[serde(default)]
   html_url: Option<String>,
   #[serde(default)]
@@ -212,24 +205,38 @@ fn is_newer_version(current: &str, latest: &str) -> bool {
   c.is_prerelease && !l.is_prerelease
 }
 
-fn is_allowed_github_host(host: &str) -> bool {
-  let lower = host.to_ascii_lowercase();
-  lower == "github.com"
-    || lower.ends_with(".github.com")
-    || lower == "githubusercontent.com"
-    || lower.ends_with(".githubusercontent.com")
-}
+/// SECURITY: update packages may only come from this project's own GitHub
+/// repository releases. Any other host, owner, or repository is rejected,
+/// even if a (possibly compromised) manifest or sync server supplied it.
+const UPDATE_REPO_RELEASE_DOWNLOAD_PREFIX: &str =
+  "/itsmebillah/headquarter/releases/download/";
 
 fn validate_download_url(raw: &str) -> Result<Url, String> {
   let parsed = Url::parse(raw.trim()).map_err(|_| "无效的更新包下载地址".to_string())?;
-  if parsed.scheme() != "https" && !is_allowed_http_loopback(&parsed) {
-    return Err("仅允许通过 HTTPS 下载更新包".to_string());
-  }
-  let host = parsed.host_str().ok_or_else(|| "更新地址缺少主机名".to_string())?;
-  if !is_allowed_github_host(host) && !is_allowed_server_host(host) {
-    return Err(format!("不支持的更新源主机: {host}"));
+  let host_ok = parsed
+    .host_str()
+    .is_some_and(|h| h.eq_ignore_ascii_case("github.com"));
+  let path = parsed.path();
+  let asset = path
+    .strip_prefix(UPDATE_REPO_RELEASE_DOWNLOAD_PREFIX)
+    .unwrap_or("");
+  // <tag>/<filename>, both non-empty, no traversal segments.
+  let mut segments = asset.split('/');
+  let tag_ok = segments.next().is_some_and(|s| !s.is_empty() && s != "..");
+  let file_ok = segments.next().is_some_and(|s| !s.is_empty() && s != "..");
+  if parsed.scheme() != "https" || !host_ok || !tag_ok || !file_ok {
+    return Err(
+      "更新包下载地址必须是本项目 GitHub 仓库的 Release 地址".to_string(),
+    );
   }
   Ok(parsed)
+}
+
+/// SECURITY: a valid SHA-256 is mandatory. Without it the update must not
+/// be downloaded or installed, on any platform.
+fn require_sha256(raw: Option<&str>) -> Result<String, String> {
+  extract_sha256_digest(raw)
+    .ok_or_else(|| "更新包缺少有效的 SHA-256 校验值，已拒绝更新".to_string())
 }
 
 fn sanitize_filename(raw: Option<&str>, fallback: &str) -> String {
@@ -389,19 +396,25 @@ fn manifest_to_update_result(
   }
   let asset = manifest.platforms.get(platform_key);
   let has_update = is_newer_version(current_version, &latest_version); if has_update && asset.is_none() { return None; } // No asset for this platform in the manifest (e.g. Android-only latest.json on Windows): fall through to the GitHub API check.
+  // Only offer a download that passes repo-only URL validation and carries
+  // a valid SHA-256; otherwise fall through to the GitHub API check.
+  let verified_asset = asset.filter(|a| {
+    validate_download_url(&a.url).is_ok() && require_sha256(a.sha256.as_deref()).is_ok()
+  });
+  if has_update && verified_asset.is_none() {
+    return None;
+  }
   Some(UpdateCheckResult {
     current_version: current_version.to_string(),
     latest_version,
     has_update,
     release_notes: manifest.notes,
     pub_date: manifest.pub_date,
-    download_url: asset.map(|a| a.url.clone()),
-    sha256: asset.and_then(|a| extract_sha256_digest(a.sha256.as_deref())),
-    filename: asset.and_then(|a| a.filename.clone()),
-    size: asset.and_then(|a| a.size),
-    release_page_url: manifest
-      .release_page_url
-      .unwrap_or_else(|| RELEASES_PAGE_URL.to_string()),
+    download_url: verified_asset.map(|a| a.url.clone()),
+    sha256: verified_asset.and_then(|a| extract_sha256_digest(a.sha256.as_deref())),
+    filename: verified_asset.and_then(|a| a.filename.clone()),
+    size: verified_asset.and_then(|a| a.size),
+    release_page_url: RELEASES_PAGE_URL.to_string(),
   })
 }
 
@@ -485,6 +498,11 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
   let latest_version = clean_version(&release.tag_name).to_string();
   let has_update = is_newer_version(&current_version, &latest_version);
   let asset = select_github_asset(&release.assets, platform_key);
+  // Same gate as the manifest path: repo-only URL + mandatory SHA-256.
+  let verified_asset = asset.filter(|a| {
+    validate_download_url(&a.browser_download_url).is_ok()
+      && require_sha256(a.digest.as_deref()).is_ok()
+  });
 
   Ok(UpdateCheckResult {
     current_version: current_version.clone(),
@@ -496,13 +514,11 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
     has_update,
     release_notes: release.body.unwrap_or_default(),
     pub_date: release.published_at,
-    download_url: asset.map(|a| a.browser_download_url.clone()),
-    sha256: asset.and_then(|a| extract_sha256_digest(a.digest.as_deref())),
-    filename: asset.map(|a| a.name.clone()),
-    size: asset.map(|a| a.size),
-    release_page_url: release
-      .html_url
-      .unwrap_or_else(|| RELEASES_PAGE_URL.to_string()),
+    download_url: verified_asset.map(|a| a.browser_download_url.clone()),
+    sha256: verified_asset.and_then(|a| extract_sha256_digest(a.digest.as_deref())),
+    filename: verified_asset.map(|a| a.name.clone()),
+    size: verified_asset.map(|a| a.size),
+    release_page_url: RELEASES_PAGE_URL.to_string(),
   })
 }
 
@@ -531,7 +547,8 @@ fn emit_progress(
 async fn download_to_updates_cache(
   app: &AppHandle,
   url: &str,
-  expected_sha256: Option<&str>,
+  // Mandatory, already-validated SHA-256 hex (see require_sha256).
+  expected_sha256: &str,
   filename: &str,
   user_agent: &str,
 ) -> Result<(std::path::PathBuf, u64), String> {
@@ -547,15 +564,13 @@ async fn download_to_updates_cache(
   std::fs::create_dir_all(&updates_dir).map_err(|e| format!("创建更新目录失败: {e}"))?;
 
   let dest_path = updates_dir.join(filename);
-  let expected_hex = extract_sha256_digest(expected_sha256);
+  let expected_hex = require_sha256(Some(expected_sha256))?;
 
-  if let Some(ref want) = expected_hex {
-    if dest_path.is_file() {
-      if let Ok(actual) = compute_file_sha256_hex(&dest_path) {
-        if actual == *want {
-          let len = std::fs::metadata(&dest_path).map(|m| m.len()).unwrap_or(0);
-          return Ok((dest_path, len));
-        }
+  if dest_path.is_file() {
+    if let Ok(actual) = compute_file_sha256_hex(&dest_path) {
+      if actual == expected_hex {
+        let len = std::fs::metadata(&dest_path).map(|m| m.len()).unwrap_or(0);
+        return Ok((dest_path, len));
       }
     }
   }
@@ -623,11 +638,9 @@ async fn download_to_updates_cache(
   );
 
   let actual_hex = format!("{:x}", hasher.finalize());
-  if let Some(want) = expected_hex {
-    if actual_hex != want {
-      let _ = std::fs::remove_file(&part_path);
-      return Err("更新包 SHA-256 校验失败，请重试".to_string());
-    }
+  if actual_hex != expected_hex {
+    let _ = std::fs::remove_file(&part_path);
+    return Err("更新包 SHA-256 校验失败，请重试".to_string());
   }
 
   if dest_path.exists() {
@@ -924,6 +937,8 @@ pub async fn download_and_install_update(
   req: InstallUpdateRequest,
 ) -> Result<InstallUpdateOutcome, String> {
   let validated_url = validate_download_url(&req.download_url)?;
+  // No valid SHA-256, no update — on every platform, before any download.
+  let expected_sha256 = require_sha256(req.sha256.as_deref())?;
   let _guard = UpdateLockGuard::try_acquire()?;
   let current_version = app.package_info().version.to_string();
   let user_agent = format!("Headquarter/{current_version}");
@@ -932,11 +947,10 @@ pub async fn download_and_install_update(
 
   #[cfg(target_os = "android")]
   {
-    let sha = extract_sha256_digest(req.sha256.as_deref());
     let res = crate::platform::mobile::download_and_install_apk(
       app,
       validated_url.as_str(),
-      sha.as_deref(),
+      Some(expected_sha256.as_str()),
       &filename,
       &user_agent,
     )
@@ -949,7 +963,8 @@ pub async fn download_and_install_update(
 
   #[cfg(target_os = "ios")]
   {
-    let _ = (filename, user_agent);
+    // Hash presence already enforced above; iOS opens the repo URL only.
+    let _ = (filename, user_agent, &expected_sha256);
     crate::platform::mobile::open_external_url(app, validated_url.as_str()).await?;
     Ok(InstallUpdateOutcome {
       status: "installer_launched".to_string(),
@@ -962,7 +977,7 @@ pub async fn download_and_install_update(
     let (dest_path, downloaded) = match download_to_updates_cache(
       app,
       validated_url.as_str(),
-      req.sha256.as_deref(),
+      &expected_sha256,
       &filename,
       &user_agent,
     )
@@ -1591,6 +1606,40 @@ pub async fn fetch_special_thanks(force: bool) -> Result<SpecialThanksInfo, Stri
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn update_url_must_be_our_repo_release() {
+    assert!(validate_download_url(
+      "https://github.com/itsmebillah/headquarter/releases/download/v0.9.48/Headquarter_0.9.48_x64-setup.exe"
+    )
+    .is_ok());
+    // Other repo, other owner, other host, server host, http: all rejected.
+    for bad in [
+      "https://github.com/other/headquarter/releases/download/v1/app.exe",
+      "https://github.com/itsmebillah/other/releases/download/v1/app.exe",
+      "https://objects.githubusercontent.com/github-production-release-asset/app.exe",
+      "https://headquarter-sync-server.itsmbillah.workers.dev/app.exe",
+      "http://github.com/itsmebillah/headquarter/releases/download/v1/app.exe",
+      "https://github.com/itsmebillah/headquarter/releases/download/v1/",
+      "https://github.com/itsmebillah/headquarter/archive/refs/tags/v1.zip",
+    ] {
+      assert!(validate_download_url(bad).is_err(), "must reject {bad}");
+    }
+  }
+
+  #[test]
+  fn update_sha256_is_mandatory() {
+    let good = "a".repeat(64);
+    assert_eq!(require_sha256(Some(&good)).unwrap(), good);
+    assert_eq!(
+      require_sha256(Some(&format!("sha256:{good}"))).unwrap(),
+      good
+    );
+    assert!(require_sha256(None).is_err());
+    assert!(require_sha256(Some("")).is_err());
+    assert!(require_sha256(Some("abc123")).is_err());
+    assert!(require_sha256(Some(&"z".repeat(64))).is_err());
+  }
 
   #[test]
   fn parse_special_thanks_and_qq_avatar_fallback() {

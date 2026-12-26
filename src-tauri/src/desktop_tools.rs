@@ -510,10 +510,13 @@ pub fn build_webview_desktop_bridge_js(
     }}
 
     function postToNative(requestId, rawJson, approved) {{
+      // SECURITY (desktop/Windows): approval is never sent in the
+      // headquarter-desktop:// URL and native code ignores any such flag;
+      // it decides from the user's settings + a native dialog. The
+      // approved value below is only for the mobile remote-control bridge.
       if (isDesktop) {{
         try {{
           var url = 'headquarter-desktop://action?id=' + encodeURIComponent(requestId)
-            + '&approved=' + (approved ? '1' : '0')
             + '&payload=' + encodeURIComponent(toUrlSafeB64(rawJson));
           window.location.href = url;
           return true;

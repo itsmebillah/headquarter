@@ -2,6 +2,32 @@ use super::*;
 use crate::storage::TranslateTextResult;
 use serde_json::Value;
 
+/// SECURITY: whether a desktop-control action needs native approval is
+/// decided only from the user's own settings (approval mode / global
+/// auto-approve) and the action's risk. There is deliberately no
+/// page-supplied "approved" input: any web page could forge that flag.
+#[cfg(desktop)]
+fn desktop_action_must_ask(
+  approval_mode: crate::storage::ComputerUseApprovalMode,
+  risk: crate::desktop_tools::DesktopToolRisk,
+  global_auto_enabled: bool,
+  catastrophic: bool,
+) -> bool {
+  use crate::desktop_tools::DesktopToolRisk;
+  use crate::storage::ComputerUseApprovalMode;
+  if global_auto_enabled && !catastrophic {
+    return false;
+  }
+  match (approval_mode, risk) {
+    (_, DesktopToolRisk::ReadOnly) => false,
+    (ComputerUseApprovalMode::AutoAll, _) => false,
+    (ComputerUseApprovalMode::AutoGuiAskShell, DesktopToolRisk::Gui) => false,
+    (ComputerUseApprovalMode::AutoGuiAskShell, DesktopToolRisk::HighRisk) => true,
+    (ComputerUseApprovalMode::AlwaysAsk, DesktopToolRisk::Gui) => true,
+    (ComputerUseApprovalMode::AlwaysAsk, DesktopToolRisk::HighRisk) => true,
+  }
+}
+
 enum TranslateCandidate {
   ProtocolAccount {
     key: AccountKey,
@@ -1824,16 +1850,19 @@ impl SessionManager {
     webview_label: String,
     request_id: String,
     raw_json: String,
-    approved_by_user: bool,
+    // NOTE: no approved_by_user parameter. Approval comes only from the
+    // user's native settings and, when required, the native dialog below;
+    // a flag supplied by the web page is never trusted.
   ) {
     use crate::desktop_tools::{
-      classify_tool_risk, is_emergency_stopped,
-      parse_desktop_action_json, summarize_tool_call, DesktopControlProgress, DesktopToolRisk,
+      classify_tool_risk, is_emergency_stopped, parse_desktop_action_json, summarize_tool_call,
+      DesktopControlProgress,
     };
-    use crate::storage::ComputerUseApprovalMode;
 
     let actions = parse_desktop_action_json(&raw_json);
-    let mut needs_approval = false;
+    // Native dialog decides approval now, so the page is never asked to
+    // re-send with an approval flag.
+    let needs_approval = false;
     let (res_ok, host_label, summary_text) = if actions.is_empty() {
       (false, "本机".to_string(), "未解析到有效的 headquarter-desktop 指令".to_string())
     } else if is_emergency_stopped() {
@@ -1863,28 +1892,52 @@ impl SessionManager {
         let mut need_confirm_labels: Vec<String> = Vec::new();
         for act in &actions {
           let risk = classify_tool_risk(&act.tool, &act.args);
-          let auto_pass = global_auto_enabled
-            && !Self::is_catastrophic_desktop_command(&act.tool, &act.args);
-          let must_ask = !approved_by_user
-            && !auto_pass
-            && match (cu_settings.approval_mode, risk) {
-              (_, DesktopToolRisk::ReadOnly) => false,
-              (ComputerUseApprovalMode::AutoAll, _) => false,
-              (ComputerUseApprovalMode::AutoGuiAskShell, DesktopToolRisk::Gui) => false,
-              (ComputerUseApprovalMode::AutoGuiAskShell, DesktopToolRisk::HighRisk) => true,
-              (ComputerUseApprovalMode::AlwaysAsk, DesktopToolRisk::Gui) => true,
-              (ComputerUseApprovalMode::AlwaysAsk, DesktopToolRisk::HighRisk) => true,
-            };
+          let must_ask = desktop_action_must_ask(
+            cu_settings.approval_mode,
+            risk,
+            global_auto_enabled,
+            Self::is_catastrophic_desktop_command(&act.tool, &act.args),
+          );
           if must_ask {
             need_confirm_labels.push(summarize_tool_call(&act.tool, &act.args));
           }
         }
-        if !need_confirm_labels.is_empty() {
-          needs_approval = true;
+        // Approval, when required, is granted only through this native OS
+        // dialog shown by the manager app. The requesting web page cannot
+        // approve its own action (no page-supplied flag is read anywhere).
+        let native_approved = if need_confirm_labels.is_empty() {
+          true
+        } else {
+          use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+          let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
+          app
+            .dialog()
+            .message(format!(
+              "Allow desktop control?\n\n{}",
+              need_confirm_labels.join("\n")
+            ))
+            .title("Headquarter Desktop Control")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+              "Allow".to_string(),
+              "Deny".to_string(),
+            ))
+            .show(move |approved| {
+              let _ = tx.send(approved);
+            });
+          matches!(
+            tokio::time::timeout(std::time::Duration::from_secs(300), rx).await,
+            Ok(Ok(true))
+          )
+        };
+        if !native_approved {
           (
             false,
             "本机".to_string(),
-            format!("需用户点击「允许执行」确认：{}", need_confirm_labels.join("；")),
+            format!(
+              "用户未在原生确认框中允许执行：{}",
+              need_confirm_labels.join("；")
+            ),
           )
         } else {
           let mut parts = Vec::new();
@@ -3837,5 +3890,57 @@ fn pick_smart_target_lang<'a>(text: &str, primary: &'a str, secondary: &'a str) 
     "en"
   } else {
     "zh-CN"
+  }
+}
+
+
+#[cfg(all(test, desktop))]
+mod desktop_approval_tests {
+  use super::desktop_action_must_ask;
+  use crate::desktop_tools::DesktopToolRisk;
+  use crate::storage::ComputerUseApprovalMode;
+
+  #[test]
+  fn page_cannot_bypass_native_approval() {
+    // AlwaysAsk: GUI and high-risk actions always need the native dialog;
+    // there is no page-supplied approved flag in this decision at all.
+    assert!(desktop_action_must_ask(
+      ComputerUseApprovalMode::AlwaysAsk,
+      DesktopToolRisk::Gui,
+      false,
+      false
+    ));
+    assert!(desktop_action_must_ask(
+      ComputerUseApprovalMode::AlwaysAsk,
+      DesktopToolRisk::HighRisk,
+      false,
+      false
+    ));
+    assert!(desktop_action_must_ask(
+      ComputerUseApprovalMode::AutoGuiAskShell,
+      DesktopToolRisk::HighRisk,
+      false,
+      false
+    ));
+    // Read-only never asks; the user's own AutoAll setting may skip asking.
+    assert!(!desktop_action_must_ask(
+      ComputerUseApprovalMode::AlwaysAsk,
+      DesktopToolRisk::ReadOnly,
+      false,
+      false
+    ));
+    assert!(!desktop_action_must_ask(
+      ComputerUseApprovalMode::AutoAll,
+      DesktopToolRisk::HighRisk,
+      false,
+      false
+    ));
+    // Global auto-approve (native setting) still asks for catastrophic cmds.
+    assert!(desktop_action_must_ask(
+      ComputerUseApprovalMode::AlwaysAsk,
+      DesktopToolRisk::HighRisk,
+      true,
+      true
+    ));
   }
 }

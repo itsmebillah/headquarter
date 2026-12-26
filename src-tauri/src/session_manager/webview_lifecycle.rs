@@ -1700,12 +1700,14 @@ impl SessionManager {
       if url.scheme() == "headquarter-desktop" {
         use base64::Engine as _;
         let mut req_id = String::new();
-        let mut approved = false;
         let mut payload_b64 = String::new();
         for (k, v) in url.query_pairs() {
           match k.as_ref() {
             "id" => req_id = v.into_owned(),
-            "approved" => approved = v.as_ref() == "1" || v.as_ref() == "true",
+            // SECURITY: never read an "approved" flag from the page-supplied
+            // URL. Any web page can navigate to headquarter-desktop:// with
+            // approved=1, so approval is decided natively (settings +
+            // native dialog) in handle_desktop_webview_action only.
             "payload" => payload_b64 = v.into_owned(),
             _ => {}
           }
@@ -1721,7 +1723,7 @@ impl SessionManager {
               let wv_cb = wv_label_for_nav.clone();
               tauri::async_runtime::spawn(async move {
                 mgr_cb
-                  .handle_desktop_webview_action(&app_cb, key_cb, wv_cb, req_id, raw_json, approved)
+                  .handle_desktop_webview_action(&app_cb, key_cb, wv_cb, req_id, raw_json)
                   .await;
               });
             }
