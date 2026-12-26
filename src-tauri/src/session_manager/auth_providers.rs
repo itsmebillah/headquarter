@@ -3396,6 +3396,23 @@ impl SessionManager {
                 .map(|a| (a.alias.clone(), a.auto_alias))
                 .unwrap_or_else(|| ("Gemini".to_string(), false))
         };
+        // Allocate a fresh switch sequence: sending 0 makes the Android
+        // coordinator reject the open as "Switch request expired" once any
+        // earlier switch has advanced latestSwitchSeq.
+        let expected_seq = self.current_seq.fetch_add(1, Ordering::SeqCst) + 1;
+        let view_instance_id = self.view_counter.fetch_add(1, Ordering::SeqCst);
+        {
+            let mut locked = self.inner.lock().await;
+            locked.active_slot = Some(ActiveSessionSlot {
+                account_key: AccountKey {
+                    provider_id: ProviderId::gemini(),
+                    uuid: uuid.to_string(),
+                },
+                view_instance_id,
+                switch_seq: expected_seq,
+                committed: false,
+            });
+        }
         let payload = crate::platform::mobile::OpenMobileAccountPayload {
             provider_id: "gemini".to_string(),
             provider_name: "Gemini".to_string(),
@@ -3413,11 +3430,19 @@ impl SessionManager {
             timezone: None,
             timezone_init_script: None,
             desktop_bridge_script: None,
-            switch_seq: 0,
-            view_instance_id: 0,
+            switch_seq: expected_seq,
+            view_instance_id,
             is_cold_start: true,
         };
-        crate::platform::mobile::open_account_session(app, payload).await?;
+        if let Err(err) = crate::platform::mobile::open_account_session(app, payload).await {
+            let mut locked = self.inner.lock().await;
+            if locked.active_slot.as_ref().is_some_and(|s| {
+                s.switch_seq == expected_seq && s.view_instance_id == view_instance_id
+            }) {
+                locked.active_slot = None;
+            }
+            return Err(err);
+        }
         let mgr = self.clone();
         let app_task = app.clone();
         let uuid_task = uuid.to_string();
@@ -3449,7 +3474,7 @@ impl SessionManager {
                             mgr.emit_snapshot(&app_task, &snap);
                         }
                     }
-                    let _ = crate::platform::mobile::close_active_session(&app_task, 0).await;
+                    let _ = crate::platform::mobile::close_active_session(&app_task, expected_seq).await;
                     break;
                 }
             }
