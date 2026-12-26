@@ -2315,6 +2315,44 @@ function collectDashboardAlertItems(state: ManagerSnapshot): Array<{
 
 const syncingMsgIds = new Set<string>();
 
+// Delivery-unconfirmed group replies sync themselves: the user should not
+// have to press "Sync reply" after an approval interrupted delivery.
+const autoSyncAttempts = new Map<string, number>();
+const autoSyncScheduled = new Set<string>();
+const AUTO_SYNC_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 120_000, 300_000];
+function scheduleAutoSyncUnconfirmed(snap: ManagerSnapshot): void {
+  for (const group of snap.groupChats ?? []) {
+    for (const msg of group.messages ?? []) {
+      if (msg.status !== "error" || !msg.task?.submissionUnconfirmed) continue;
+      if (!msg.sender || msg.sender.providerId === "cue") continue;
+      const key = `${group.id}:${msg.id}`;
+      const attempt = autoSyncAttempts.get(key) ?? 0;
+      if (attempt >= AUTO_SYNC_DELAYS_MS.length || syncingMsgIds.has(msg.id)) continue;
+      if (autoSyncScheduled.has(key)) continue;
+      autoSyncScheduled.add(key);
+      autoSyncAttempts.set(key, attempt + 1);
+      window.setTimeout(() => {
+        autoSyncScheduled.delete(key);
+        const cur = snapshot?.groupChats
+          .find((g) => g.id === group.id)
+          ?.messages.find((m) => m.id === msg.id);
+        if (!cur || cur.status !== "error" || !cur.task?.submissionUnconfirmed) {
+          autoSyncAttempts.delete(key);
+          return;
+        }
+        if (syncingMsgIds.has(msg.id)) return;
+        syncingMsgIds.add(msg.id);
+        void callCommand("sync_group_message_reply", { groupId: group.id, msgId: msg.id })
+          .catch(() => {})
+          .finally(() => {
+            syncingMsgIds.delete(msg.id);
+            if (snapshot) scheduleAutoSyncUnconfirmed(snapshot);
+          });
+      }, AUTO_SYNC_DELAYS_MS[attempt]);
+    }
+  }
+}
+
 const THEME_STORAGE_KEY = "maam_theme_mode";
 const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 let themeMode: ThemeMode = loadSavedThemeMode();
@@ -12162,7 +12200,7 @@ function renderAccountRowHtml(
       : acc.autoAlias
         ? t("尚未登录，点击前往登录")
         : t("登录已失效，点击重新登录");
-    compactSubHtml = `<div class="account-sub auth-logged-out"><span class="auth-dot-inline"></span><span class="quota-label-text">${loginHint}</span><button class="inline-relogin-btn" data-provider-id="${escapeHtml(acc.providerId)}" data-open-relogin-uuid="${escapeHtml(acc.uuid)}" type="button">${tHtml("Sign in again")}</button></div>`;
+    compactSubHtml = `<div class="account-sub auth-logged-out"><span class="auth-dot-inline"></span><span class="quota-label-text">${loginHint}</span></div>`;
   } else if (hasPageError) {
     compactSubHtml = `<div class="account-sub auth-page-error"><span class="auth-dot-inline error"></span><span class="quota-label-text">${escapeHtml(tBackend(pageError!))}</span><button class="inline-relogin-btn" data-provider-id="${escapeHtml(acc.providerId)}" data-relogin-uuid="${escapeHtml(acc.uuid)}" type="button">${tHtml("清理重登")}</button></div>`;
   } else if (!hasDetail) {
@@ -15639,7 +15677,16 @@ function renderGroupMessagesHtml(
                 : msg.status === "error" && msg.error
                   ? `
                     <div class="group-error-box">
-                      <span>${escapeHtml(tBackend(msg.error))}</span>
+                      <span>${escapeHtml((() => {
+                        const cleaned = tBackend(msg.error).replace(/\b(\w+)( \1\b)+/gi, "$1").trim();
+                        const meaningless =
+                          cleaned.length < 12 ||
+                          /^(muse|hark|cue|dot|gemini|chatgpt)( muse| hark| cue| dot| gemini| chatgpt)*$/i.test(cleaned);
+                        if (!meaningless) return cleaned;
+                        return unconfirmed
+                          ? t("Delivery could not be confirmed. Syncing the reply automatically, no need to press anything.")
+                          : t("Message could not be delivered. Please retry.");
+                      })())}</span>
                       <div class="group-error-ops">
                         <button class="mini-btn primary-text" data-retry-msg-id="${escapeHtml(msg.id)}"${unconfirmed ? " data-force-retry" : ""} type="button">${tHtml("重试")}</button>
                         ${canSyncReply ? `<button class="mini-btn" data-sync-msg-id="${escapeHtml(msg.id)}" type="button" ${isSyncing ? "disabled" : ""}>${isSyncing ? t("同步中…") : t("同步回复")}</button>` : ""}
@@ -16220,6 +16267,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
 function render(): void {
   const root = document.querySelector<HTMLElement>("#app");
   if (!root || !snapshot) return;
+  scheduleAutoSyncUnconfirmed(snapshot);
   document.documentElement.dataset.platform = snapshot.platform;
   const sameModal = modal.kind !== "none" && modal.kind === lastRenderedModalKind;
   saveScrollPosition(sameModal);
@@ -23542,20 +23590,6 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const targetPid = resolveElementProviderId(btn, provider.id);
       await callCommand(
         "clear_account_data",
-        { providerId: targetPid, uuid },
-        { providerId: targetPid, uuid }
-      );
-    });
-  });
-
-  document.querySelectorAll<HTMLElement>("[data-open-relogin-uuid]").forEach((btn) => {
-    btn.addEventListener("click", async (ev) => {
-      ev.stopPropagation();
-      const uuid = btn.dataset.openReloginUuid;
-      if (!uuid) return;
-      const targetPid = resolveElementProviderId(btn, provider.id);
-      await callCommand(
-        "switch_account",
         { providerId: targetPid, uuid },
         { providerId: targetPid, uuid }
       );
