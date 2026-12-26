@@ -56,6 +56,7 @@ jobs:
       - name: Stamp version ${{ needs.version.outputs.version }}
         env:
           VER: ${{ needs.version.outputs.version }}
+          MIN_SUPPORTED_VERSION: ${{ vars.MIN_SUPPORTED_VERSION }}
         run: |
           node -e '
           const fs = require("fs");
@@ -132,6 +133,7 @@ jobs:
       - name: Collect & verify signed universal APK
         env:
           VER: ${{ needs.version.outputs.version }}
+          MIN_SUPPORTED_VERSION: ${{ vars.MIN_SUPPORTED_VERSION }}
         run: |
           mkdir -p out
           apk=$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*universal*.apk' ! -name '*-unsigned.apk' | head -n 1)
@@ -171,6 +173,7 @@ jobs:
       - name: Generate latest.json manifest & release notes
         env:
           VER: ${{ needs.version.outputs.version }}
+          MIN_SUPPORTED_VERSION: ${{ vars.MIN_SUPPORTED_VERSION }}
           TAG: ${{ needs.version.outputs.tag }}
           REPO: ${{ github.repository }}
         run: |
@@ -198,6 +201,10 @@ jobs:
               "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "release_page_url": f"https://github.com/{repo}/releases/tag/{tag}",
               "platforms": {"android": asset_info(apk_name)},
+              "frontendHot": None,
+              "minSupportedVersion": os.environ.get("MIN_SUPPORTED_VERSION") or "0.0.0",
+              "minVersion": os.environ.get("MIN_SUPPORTED_VERSION") or "0.0.0",
+              "minVersionEnforceAtMs": None,
           }
           (dist / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           print((dist / "latest.json").read_text(encoding="utf-8"))
@@ -206,6 +213,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VER: ${{ needs.version.outputs.version }}
+          MIN_SUPPORTED_VERSION: ${{ vars.MIN_SUPPORTED_VERSION }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           {

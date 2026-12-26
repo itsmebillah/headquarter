@@ -58,6 +58,7 @@ jobs:
       - name: Stamp version ${{ needs.version.outputs.version }}
         env:
           VER: ${{ needs.version.outputs.version }}
+          MIN_SUPPORTED_VERSION: ${{ vars.MIN_SUPPORTED_VERSION }}
         shell: bash
         run: |
           node -e '
@@ -79,6 +80,7 @@ jobs:
       - name: Collect Windows packages (MSI, NSIS, Portable ZIP)
         env:
           VER: ${{ needs.version.outputs.version }}
+          MIN_SUPPORTED_VERSION: ${{ vars.MIN_SUPPORTED_VERSION }}
         shell: bash
         run: |
           mkdir -p out
@@ -139,6 +141,7 @@ jobs:
       - name: Stamp version ${{ needs.version.outputs.version }}
         env:
           VER: ${{ needs.version.outputs.version }}
+          MIN_SUPPORTED_VERSION: ${{ vars.MIN_SUPPORTED_VERSION }}
         run: |
           node -e '
           const fs = require("fs");
@@ -210,7 +213,7 @@ jobs:
       - name: Build universal signed APK (ARM64 + ARMv7a)
         env:
           SINGBOX_ANDROID_ABIS: arm64-v8a,armeabi-v7a
-          CARGO_BUILD_JOBS: "2"
+          CARGO_BUILD_JOBS: "1"
           CARGO_INCREMENTAL: "0"
           ANDROID_HOME: /usr/local/lib/android/sdk
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -219,6 +222,7 @@ jobs:
       - name: Collect & verify signed universal APK
         env:
           VER: ${{ needs.version.outputs.version }}
+          MIN_SUPPORTED_VERSION: ${{ vars.MIN_SUPPORTED_VERSION }}
         run: |
           mkdir -p out
           apk=$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*universal*.apk' ! -name '*-unsigned.apk' | head -n 1)
@@ -267,6 +271,7 @@ jobs:
       - name: Generate latest.json manifest & release notes
         env:
           VER: ${{ needs.version.outputs.version }}
+          MIN_SUPPORTED_VERSION: ${{ vars.MIN_SUPPORTED_VERSION }}
           TAG: ${{ needs.version.outputs.tag }}
           REPO: ${{ github.repository }}
         run: |
@@ -304,7 +309,7 @@ jobs:
                   files.append({"path": rel, "url": f"https://github.com/{repo}/releases/download/{tag}/{asset}", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
                   if rel.startswith("assets/") and rel.endswith(".js"): entry_js = rel
                   if rel.startswith("assets/") and rel.endswith(".css"): entry_css = rel
-              frontend_hot = {"bundleVersion": ver, "minCoreVersion": ver, "maxCoreVersion": None, "entryJs": entry_js, "entryCss": entry_css, "notes": notes, "pubDate": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "files": files}
+              frontend_hot = {"bundleVersion": ver, "minCoreVersion": ver, "maxCoreVersion": ver, "entryJs": entry_js, "entryCss": [entry_css] if entry_css else [], "notes": notes, "pubDate": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "files": files}
           min_version = os.environ.get("MIN_SUPPORTED_VERSION") or "0.0.0"
           manifest = {
               "version": ver,
@@ -325,6 +330,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VER: ${{ needs.version.outputs.version }}
+          MIN_SUPPORTED_VERSION: ${{ vars.MIN_SUPPORTED_VERSION }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           {

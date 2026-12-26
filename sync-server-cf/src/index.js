@@ -670,11 +670,12 @@ export class SyncHubDO {
           "INSERT OR REPLACE INTO password_reset_codes (email, code_hash, expires_at_ms, attempts, last_sent_ms) VALUES (?, ?, ?, 0, ?)",
           email, codeHash, now + 10 * 60_000, now);
         try {
-          await fetch(webhook, {
+          const webhookResp = await fetch(webhook, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ email, username: String(userRows[0].username), code, expiresInSecs: 600 }),
           });
+        if (!webhookResp.ok) throw new Error('webhook delivery failed');
         } catch {
           this.sql.exec("DELETE FROM password_reset_codes WHERE email = ?", email);
           return jsonError(502, "reset_delivery_failed", "Could not deliver the verification code. Try again later.");
