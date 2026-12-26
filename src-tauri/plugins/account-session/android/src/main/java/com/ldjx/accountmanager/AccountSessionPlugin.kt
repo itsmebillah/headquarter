@@ -48,11 +48,11 @@ internal object AccountSessionLanguage {
     private const val PREF_ENGLISH_KEY = "ui_english"
 
     @Volatile
-    var english = Locale.getDefault().language != "zh"
+    var english = true // Chinese UI removed
 
     fun init(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        english = if (prefs.contains(PREF_ENGLISH_KEY)) {
+        english = true; if (false) {
             prefs.getBoolean(PREF_ENGLISH_KEY, english)
         } else {
             Locale.getDefault().language != "zh"
@@ -60,11 +60,11 @@ internal object AccountSessionLanguage {
     }
 
     fun setEnglish(context: Context, value: Boolean) {
-        english = value
+        english = true
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putBoolean(PREF_ENGLISH_KEY, value)
+            .putBoolean(PREF_ENGLISH_KEY, true)
             .apply()
     }
 
@@ -960,7 +960,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                                 message = msg,
                             )
                             val ret = JSObject().apply {
-                                put("status", "needs_permission")
+                                put("status", "needs_permission"); thread(name = "maam-install-resume") { val deadline = System.currentTimeMillis() + 5 * 60 * 1000L; while (System.currentTimeMillis() < deadline) { Thread.sleep(1000L); if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity.packageManager.canRequestPackageInstalls() && targetFile.exists()) { activity.runOnUiThread { try { val apkUri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", targetFile); val installIntent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(apkUri, "application/vnd.android.package-archive"); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION) }; activity.startActivity(installIntent); AccountSessionCoordinator.emitUpdateProgress(stage = "ready", downloaded = targetFile.length(), total = targetFile.length(), percent = 100, message = "System installer opened. Follow the prompts to update.") } catch (_: Throwable) { } }; break } } }
                                 put("message", msg)
                             }
                             invoke.resolve(ret)
