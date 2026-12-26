@@ -7,14 +7,14 @@ import { listen } from "@tauri-apps/api/event";
 
 type UpdateCheckResult = {
   currentVersion: string;
-  latestVersion: string | null;
+  latestVersion: string;
   hasUpdate: boolean;
   downloadUrl: string | null;
-  releaseUrl: string | null;
+  releasePageUrl: string | null;
   sha256: string | null;
   filename: string | null;
-  notes: string | null;
-  publishedAt: string | null;
+  releaseNotes: string;
+  pubDate: string | null;
   source: string;
   message: string | null;
 };
@@ -23,7 +23,7 @@ type UpdateProgress = {
   downloaded: number;
   total: number | null;
   percent: number | null;
-  status: string;
+  stage: string; message: string;
 };
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -77,7 +77,7 @@ function showBanner(result: UpdateCheckResult): void {
 
   const body = document.createElement("div");
   body.textContent =
-    result.notes?.trim().slice(0, 240) ||
+    result.releaseNotes.trim().slice(0, 240) ||
     `You are on ${result.currentVersion}. Update now to get the latest fixes.`;
   body.style.cssText = "margin-top:4px;color:#d1d5db;white-space:pre-wrap;word-break:break-word";
 
@@ -106,7 +106,7 @@ function showBanner(result: UpdateCheckResult): void {
 
   updateBtn.addEventListener("click", () => {
     if (!result.downloadUrl) {
-      if (result.releaseUrl) window.open(result.releaseUrl, "_blank", "noopener");
+      if (result.releasePageUrl) window.open(result.releasePageUrl, "_blank", "noopener");
       return;
     }
     void install(result, updateBtn, laterBtn, status);
@@ -130,10 +130,10 @@ async function install(
   const unlisten = await listen<UpdateProgress>("update-progress", (event) => {
     const p = event.payload;
     status.textContent =
-      p.percent != null ? `${p.status} — ${Math.round(p.percent)}%` : p.status;
+      p.percent != null ? `${p.message} — ${Math.round(p.percent)}%` : p.message;
   }).catch(() => null);
   try {
-    const outcome = await invoke<{ message: string; installerLaunched: boolean }>(
+    const outcome = await invoke<{ status: string; message: string }>(
       "download_and_install_update",
       {
         request: {
@@ -145,7 +145,7 @@ async function install(
       },
     );
     status.textContent = outcome.message;
-    updateBtn.textContent = outcome.installerLaunched ? "Installer opened" : "Downloaded";
+    updateBtn.textContent = "Installer opened";
   } catch (error) {
     status.textContent = `Update failed: ${String(error)}`;
     updateBtn.disabled = false;
