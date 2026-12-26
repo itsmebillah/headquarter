@@ -2329,10 +2329,10 @@ class AccountWebActivity : AppCompatActivity() {
                 allowFileAccess = false
                 allowContentAccess = false
                 mediaPlaybackRequiresUserGesture = false
-                useWideViewPort = true
-                loadWithOverviewMode = true
+                useWideViewPort = setOf("muse", "cue", "hark").contains(spec.providerId) == false
+                loadWithOverviewMode = setOf("muse", "cue", "hark").contains(spec.providerId) == false
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                val cleanUa = if (spec.providerId in setOf("muse", "cue", "hark")) "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" else sanitizeAndroidUserAgent(userAgentString)
+                val cleanUa = sanitizeAndroidUserAgent(userAgentString)
                 if (cleanUa != userAgentString) {
                     userAgentString = cleanUa
                 }
