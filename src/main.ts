@@ -20363,7 +20363,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       translationSecondaryLang: ["en","bn"].includes(state.settings.translationSecondaryLang) ? state.settings.translationSecondaryLang : "en",
       translationMuseUuids: [...(state.settings.translationMuseUuids ?? [])],
     };
-    await setModal(openingModal);
+    await setModal(openingModal as never);
     if (!isMobilePlatform(state.platform)) {
       invoke<BrowserBridgeStatus>("get_browser_bridge_status")
         .then((st) => {
@@ -20381,7 +20381,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           }
         })
         .catch(() => {});
-      startImStatusPolling(openingModal);
+      startImStatusPolling(openingModal as never);
     }
   };
 
