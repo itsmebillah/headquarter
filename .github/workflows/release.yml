@@ -307,7 +307,7 @@ jobs:
                   shutil.copy2(fp, dist / asset)
                   data = fp.read_bytes()
                   files.append({"path": rel, "url": f"https://github.com/{repo}/releases/download/{tag}/{asset}", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
-                  if rel.startswith("assets/") and rel.endswith(".js"): entry_js = rel
+                  if rel.startswith("assets/index-") and rel.endswith(".js") and entry_js is None: entry_js = rel
                   if rel.startswith("assets/") and rel.endswith(".css"): entry_css = rel
               frontend_hot = {"bundleVersion": ver, "minCoreVersion": ver, "maxCoreVersion": ver, "entryJs": entry_js, "entryCss": [entry_css] if entry_css else [], "notes": notes, "pubDate": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "files": files}
           min_version = os.environ.get("MIN_SUPPORTED_VERSION") or "0.0.0"
