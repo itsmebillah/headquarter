@@ -3611,7 +3611,6 @@ fn try_forward_cue_callback_from_cli() -> bool {
   true
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 // Window size + maximize memory (upstream 3180d22): persist the desktop
 // main window's logical size and maximized flag, restore on next launch.
 #[cfg(desktop)]
@@ -3688,6 +3687,7 @@ fn save_desktop_window_state(win: &tauri::Window, path: &std::path::Path) {
   }
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   let _ = rustls::crypto::ring::default_provider().install_default();
   #[cfg(desktop)]
