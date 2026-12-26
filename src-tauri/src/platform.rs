@@ -4249,7 +4249,7 @@ pub async fn write_windows_cookie_specs(
                   let path = take_pwstr(raw);
                   let clear_by_host = clear_hosts_owned
                     .iter()
-                    .any(|h| crate::providers::host_matches(dom_clean, h));
+                    .any(|h| crate::providers::host_matches(&dom_clean, h));
                   if clear_by_host || replace_conflicts.contains(&(name, domain, path)) {
                     let _ = mgr_cb.DeleteCookie(&old);
                   }
@@ -4277,7 +4277,7 @@ pub async fn write_windows_cookie_specs(
     .iter()
     .map(|cookie| {
       let path = if cookie.path.is_empty() { "/" } else { cookie.path.as_str() };
-      ((cookie.name.as_str(), cookie.domain, path), cookie)
+      ((cookie.name.as_str(), cookie.domain.to_ascii_lowercase(), path), cookie)
     })
     .collect();
   let mut expected_by_scope = std::collections::HashMap::new();
@@ -4290,7 +4290,7 @@ pub async fn write_windows_cookie_specs(
   }
   if expected_by_scope.iter().any(|((name, domain, path), spec)| {
     written_by_scope
-      .get(&(*name, domain, *path))
+      .get(&(*name, domain.clone(), *path))
       .is_none_or(|cookie| {
         cookie.value != spec.value
           || cookie.secure != (spec.secure || spec.name.starts_with("__Secure-") || spec.name.starts_with("__Host-") || spec.same_site.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("none")))
