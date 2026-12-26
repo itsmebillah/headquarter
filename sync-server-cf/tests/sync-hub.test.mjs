@@ -458,3 +458,54 @@ test("change password, E2EE reset, and email reset gating", async () => {
   });
   assert.equal(send.status, 501);
 });
+
+test("parallel wrong logins cannot pass the rate limit", async () => {
+  const { req } = createMockHarness({ ALLOW_REGISTER: "first_only" });
+  await req("POST", "/v1/auth/register", {
+    json: { username: "owner", password: "secret-1", deviceName: "PC", platform: "windows" },
+  });
+  const statuses = await Promise.all(
+    Array.from({ length: 12 }, () =>
+      req("POST", "/v1/auth/login", { json: { username: "owner", password: "wrong-password" } }).then((r) => r.status),
+    ),
+  );
+  assert.equal(statuses.filter((s) => s === 401).length, 5);
+  assert.equal(statuses.filter((s) => s === 429).length, 7);
+});
+
+test("reset code guesses stay capped across new codes", async () => {
+  const { req } = createMockHarness({
+    ALLOW_REGISTER: "first_only",
+    PASSWORD_RESET_WEBHOOK_URL: "https://example.invalid/hook",
+  });
+  await req("POST", "/v1/auth/register", {
+    json: { username: "owner@example.com", password: "secret-1", deviceName: "PC", platform: "windows" },
+  });
+  const realFetch = globalThis.fetch;
+  const realNow = Date.now;
+  let code = "";
+  let clock = realNow();
+  globalThis.fetch = async (_url, init) => {
+    code = JSON.parse(init.body).code;
+    return { ok: true };
+  };
+  Date.now = () => clock;
+  try {
+    const send = () => req("POST", "/v1/auth/password-reset/send-code", { json: { email: "owner@example.com" } });
+    const confirm = (c) =>
+      req("POST", "/v1/auth/password-reset/confirm", {
+        json: { email: "owner@example.com", code: c, newPassword: "secret-2" },
+      });
+    for (let round = 0; round < 2; round++) {
+      await send();
+      const wrong = code === "000000" ? "000001" : "000000";
+      await Promise.all(Array.from({ length: 5 }, () => confirm(wrong)));
+      clock += 61_000;
+    }
+    await send();
+    assert.equal((await confirm(code)).status, 401);
+  } finally {
+    globalThis.fetch = realFetch;
+    Date.now = realNow;
+  }
+});

@@ -111,6 +111,8 @@ pub struct AppState {
   config: ServerConfig,
   ws_clients: Mutex<HashMap<String, Vec<WsClientHandle>>>,
   next_conn_id: AtomicU64,
+  /// username -> (attempts, window start in ms)
+  login_attempts: Mutex<HashMap<String, (u32, u64)>>,
 }
 
 impl AppState {
@@ -194,6 +196,7 @@ impl AppState {
       config,
       ws_clients: Mutex::new(HashMap::new()),
       next_conn_id: AtomicU64::new(1),
+      login_attempts: Mutex::new(HashMap::new()),
     }))
   }
 
@@ -678,6 +681,25 @@ struct LoginReq {
   platform: Option<String>,
 }
 
+const LOGIN_MAX_ATTEMPTS: u32 = 5;
+const LOGIN_WINDOW_MS: u64 = 15 * 60 * 1000;
+
+/// Counts one attempt and returns false once the account is over the limit.
+fn take_login_attempt(map: &mut HashMap<String, (u32, u64)>, username: &str, now: u64) -> bool {
+  if map.len() >= 10_000 {
+    map.retain(|_, (_, start)| now.saturating_sub(*start) < LOGIN_WINDOW_MS);
+  }
+  let entry = map.entry(username.to_string()).or_insert((0, now));
+  if now.saturating_sub(entry.1) >= LOGIN_WINDOW_MS {
+    *entry = (0, now);
+  }
+  if entry.0 >= LOGIN_MAX_ATTEMPTS {
+    return false;
+  }
+  entry.0 += 1;
+  true
+}
+
 async fn login_handler(
   State(state): State<Arc<AppState>>,
   Json(req): Json<LoginReq>,
@@ -686,6 +708,18 @@ async fn login_handler(
     Ok(u) => u,
     Err(resp) => return resp,
   };
+  let allowed = state
+    .login_attempts
+    .lock()
+    .map(|mut map| take_login_attempt(&mut map, &username, now_ms()))
+    .unwrap_or(false);
+  if !allowed {
+    return json_error(
+      StatusCode::TOO_MANY_REQUESTS,
+      "rate_limited",
+      "Too many failed login attempts. Try again in 15 minutes.",
+    );
+  }
   let conn = match state.db.lock() {
     Ok(c) => c,
     Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_lock", ""),
@@ -704,6 +738,9 @@ async fn login_handler(
   };
   if !verify_password(&req.password, &pwd_hash) {
     return json_error(StatusCode::UNAUTHORIZED, "invalid_credentials", "UsernamePassword");
+  }
+  if let Ok(mut map) = state.login_attempts.lock() {
+    map.remove(&username);
   }
   let active_ids = active_device_ids_for_user(&state, &user_id);
   let Ok((device_id, token)) = upsert_device_session(
@@ -1368,4 +1405,20 @@ async fn get_blob_handler(
     return json_error(StatusCode::NOT_FOUND, "blob_not_found", " Blob");
   };
   ([(header::CONTENT_TYPE, "application/octet-stream")], bytes).into_response()
+}
+
+#[cfg(test)]
+mod login_limit_tests {
+  use super::*;
+
+  #[test]
+  fn sixth_attempt_is_blocked_until_window_ends() {
+    let mut map = HashMap::new();
+    for _ in 0..LOGIN_MAX_ATTEMPTS {
+      assert!(take_login_attempt(&mut map, "a", 1_000));
+    }
+    assert!(!take_login_attempt(&mut map, "a", 2_000));
+    assert!(take_login_attempt(&mut map, "b", 2_000));
+    assert!(take_login_attempt(&mut map, "a", 1_000 + LOGIN_WINDOW_MS));
+  }
 }

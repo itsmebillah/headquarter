@@ -522,17 +522,20 @@ export class SyncHubDO {
           const rlRow = this.sql.exec("SELECT failures, window_start_ms FROM login_attempts WHERE attempt_key = ?", rlKey).toArray()[0];
           if (rlRow && rlNow - rlRow.window_start_ms < rlWindow && rlRow.failures >= rlLimit) return jsonError(429, "rate_limited", "Too many failed login attempts. Try again in 15 minutes.");
         }
-        const recordLoginFailure = () => {
+        // Count the attempt before the slow password check. Counting afterwards
+        // let parallel requests all pass the limit together.
+        const recordLoginAttempt = () => {
           for (const [rlKey] of rlKeys) {
             const rlRow = this.sql.exec("SELECT failures, window_start_ms FROM login_attempts WHERE attempt_key = ?", rlKey).toArray()[0];
             if (!rlRow || rlNow - rlRow.window_start_ms >= rlWindow) this.sql.exec("INSERT OR REPLACE INTO login_attempts (attempt_key, failures, window_start_ms) VALUES (?, 1, ?)", rlKey, rlNow);
             else this.sql.exec("UPDATE login_attempts SET failures = failures + 1 WHERE attempt_key = ?", rlKey);
           }
         };
+      recordLoginAttempt();
       const rows = this.sql
         .exec("SELECT id, password_hash FROM users WHERE username = ?", normUser.username)
         .toArray();
-      if (rows.length === 0) { recordLoginFailure();
+      if (rows.length === 0) {
         return jsonError(401, "invalid_credentials", "UsernamePassword");
       }
       const user = rows[0];
@@ -540,10 +543,11 @@ export class SyncHubDO {
         typeof body.password === "string" ? body.password : "",
         String(user.password_hash)
       );
-      if (!pwdOk) { recordLoginFailure();
+      if (!pwdOk) {
         return jsonError(401, "invalid_credentials", "UsernamePassword");
       }
       this.sql.exec("DELETE FROM login_attempts WHERE attempt_key = ?", "user:" + normUser.username);
+      this.sql.exec("UPDATE login_attempts SET failures = failures - 1 WHERE attempt_key = ?", "ip:" + clientIp);
         const userId = String(user.id);
       const session = await this.createDeviceSession(
         userId,
@@ -702,11 +706,20 @@ export class SyncHubDO {
         email).toArray()[0];
       const fail = () => jsonError(401, "invalid_code", "Verification code is invalid or expired.");
       if (!row || Date.now() > Number(row.expires_at_ms) || Number(row.attempts) >= 5) return fail();
+      // A new code resets row.attempts, so also cap guesses per email per day.
+      const resetKey = "reset:" + email;
+      const dayMs = 24 * 60 * 60 * 1000;
+      const nowMs = Date.now();
+      const used = this.sql.exec("SELECT failures, window_start_ms FROM login_attempts WHERE attempt_key = ?", resetKey).toArray()[0];
+      const fresh = !used || nowMs - Number(used.window_start_ms) >= dayMs;
+      if (!fresh && Number(used.failures) >= 10) return fail();
+      // Both counters go up before any await, so parallel guesses cannot slip through.
+      if (fresh) this.sql.exec("INSERT OR REPLACE INTO login_attempts (attempt_key, failures, window_start_ms) VALUES (?, 1, ?)", resetKey, nowMs);
+      else this.sql.exec("UPDATE login_attempts SET failures = failures + 1 WHERE attempt_key = ?", resetKey);
+      this.sql.exec("UPDATE password_reset_codes SET attempts = attempts + 1 WHERE email = ?", email);
       const codeHash = await sha256HexText(`${email}:${code}`);
-      if (!constantTimeEqualText(codeHash, String(row.code_hash))) {
-        this.sql.exec("UPDATE password_reset_codes SET attempts = attempts + 1 WHERE email = ?", email);
-        return fail();
-      }
+      if (!constantTimeEqualText(codeHash, String(row.code_hash))) return fail();
+      this.sql.exec("DELETE FROM login_attempts WHERE attempt_key = ?", resetKey);
       const userRows = this.sql.exec(
         "SELECT id, username FROM users WHERE username = ?", email).toArray();
       if (userRows.length === 0) return fail();
