@@ -256,11 +256,8 @@ struct AccountQuotaEval {
 
 #[cfg_attr(not(desktop), allow(dead_code))]
 fn is_quota_value_depleted(val: &str) -> bool {
-  val.contains("Used up")
-    || val.contains("")
-    || val.contains("DEPLETED")
-    || val.contains(" 0")
-    || val.contains("0")
+    let v = val.trim().to_ascii_lowercase();
+    matches!(v.as_str(), "0" | "0%" | "0.0" | "0.00" | "$0" | "$0.00" | "used up" | "depleted" | "no quota left" | "quota exhausted")
 }
 
 #[cfg_attr(not(desktop), allow(dead_code))]
@@ -273,7 +270,7 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
   if let Some(d) = &acc.quota_detail {
     let plan_used = d.plan_used_percent.map(|p| p.min(100));
     let plan_val = d.plan_value.as_str();
-    let plan_depleted = plan_used.is_some_and(|p| p >= 100) || is_quota_value_depleted(plan_val);
+    let plan_depleted = if plan_used.is_some() { plan_used.is_some_and(|p| p >= 100) } else { is_quota_value_depleted(plan_val) };
     let plan_low = !plan_depleted
       && (plan_used.is_some_and(|p| p >= AUTO_ROUTE_STICKY_MAX_USED_PCT)
         || is_quota_value_low(plan_val));
@@ -2165,6 +2162,16 @@ impl SessionManager {
       )
     };
 
+    {
+        static LAST_NOTIF: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, u64>>> = std::sync::OnceLock::new();
+        let map = LAST_NOTIF.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+        let key = format!("{kind}|{title}|{body}");
+        let now = now_ms();
+        let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.get(&key).is_some_and(|last| now.saturating_sub(*last) < 60_000) { return; }
+        guard.insert(key, now);
+        guard.retain(|_, ts| now.saturating_sub(*ts) < 600_000);
+    }
     if !show_popup && !play_sound {
       return;
     }
