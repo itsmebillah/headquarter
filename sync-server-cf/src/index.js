@@ -196,6 +196,7 @@ export class SyncHubDO {
 
   ensureSchema() {
     if (this.schemaReady) return;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS login_attempts (attempt_key TEXT PRIMARY KEY, failures INTEGER NOT NULL, window_start_ms INTEGER NOT NULL)");
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY,
@@ -513,10 +514,25 @@ export class SyncHubDO {
       const body = parsed.data;
       const normUser = normalizeUsername(body.username);
       if (normUser.err) return normUser.err;
+        const clientIp = request.headers.get("cf-connecting-ip") || (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+        const rlNow = Date.now();
+        const rlWindow = 15 * 60 * 1000;
+        const rlKeys = [["user:" + normUser.username, 5], ["ip:" + clientIp, 20]];
+        for (const [rlKey, rlLimit] of rlKeys) {
+          const rlRow = this.sql.exec("SELECT failures, window_start_ms FROM login_attempts WHERE attempt_key = ?", rlKey).toArray()[0];
+          if (rlRow && rlNow - rlRow.window_start_ms < rlWindow && rlRow.failures >= rlLimit) return jsonError(429, "rate_limited", "Too many failed login attempts. Try again in 15 minutes.");
+        }
+        const recordLoginFailure = () => {
+          for (const [rlKey] of rlKeys) {
+            const rlRow = this.sql.exec("SELECT failures, window_start_ms FROM login_attempts WHERE attempt_key = ?", rlKey).toArray()[0];
+            if (!rlRow || rlNow - rlRow.window_start_ms >= rlWindow) this.sql.exec("INSERT OR REPLACE INTO login_attempts (attempt_key, failures, window_start_ms) VALUES (?, 1, ?)", rlKey, rlNow);
+            else this.sql.exec("UPDATE login_attempts SET failures = failures + 1 WHERE attempt_key = ?", rlKey);
+          }
+        };
       const rows = this.sql
         .exec("SELECT id, password_hash FROM users WHERE username = ?", normUser.username)
         .toArray();
-      if (rows.length === 0) {
+      if (rows.length === 0) { recordLoginFailure();
         return jsonError(401, "invalid_credentials", "用户名或密码错误");
       }
       const user = rows[0];
@@ -524,10 +540,11 @@ export class SyncHubDO {
         typeof body.password === "string" ? body.password : "",
         String(user.password_hash)
       );
-      if (!pwdOk) {
+      if (!pwdOk) { recordLoginFailure();
         return jsonError(401, "invalid_credentials", "用户名或密码错误");
       }
-      const userId = String(user.id);
+      this.sql.exec("DELETE FROM login_attempts WHERE attempt_key = ?", "user:" + normUser.username);
+        const userId = String(user.id);
       const session = await this.createDeviceSession(
         userId,
         body.deviceName,

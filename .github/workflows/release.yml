@@ -191,14 +191,13 @@ jobs:
           ALIAS: ${{ secrets.ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          STORE_PASS="${KEY_STORE_PASSWORD:-headquarter}"
-          KEY_PASS="${KEY_PASSWORD:-headquarter}"
-          KEY_ALIAS="${ALIAS:-headquarter}"
+          STORE_PASS="${KEY_STORE_PASSWORD:?signing secret is required}"
+          KEY_PASS="${KEY_PASSWORD:?signing secret is required}"
+          KEY_ALIAS="${ALIAS:?signing secret is required}"
           if [ -n "$SIGNING_KEY" ]; then
             echo "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/release.jks"
           else
-            echo "::warning::SIGNING_KEY secret is missing - generating a keystore for this build. Future updates signed with a different key will require uninstall/reinstall."
-            keytool -genkeypair -v -keystore "$RUNNER_TEMP/release.jks" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -storepass "$STORE_PASS" -keypass "$KEY_PASS" -dname "CN=Headquarter, O=Headquarter, C=BD"
+            echo "::error::SIGNING_KEY secret is missing; refusing to generate a new keystore."; exit 1
           fi
           cat > src-tauri/gen/android/keystore.properties <<EOF
           storeFile=$RUNNER_TEMP/release.jks
