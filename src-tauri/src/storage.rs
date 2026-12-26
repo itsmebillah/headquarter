@@ -1914,6 +1914,24 @@ fn parse_key_or_legacy_muse(val: &Value) -> Option<AccountKey> {
   Some(AccountKey { provider_id, uuid })
 }
 
+fn account_identity_key(a:&AccountRecord)->Option<String>{
+let provider=a.provider_id.as_str().trim().to_ascii_lowercase();
+let mut alias=a.alias.trim().to_ascii_lowercase(); if a.auto_alias { while alias.chars().last().map(|c|c.is_ascii_digit()).unwrap_or(false){alias.pop();} alias=alias.trim_end().to_string(); }
+if alias.contains('@'){return Some(format!("email:{provider}:{alias}"));}
+if !alias.is_empty(){return Some(format!("alias:{provider}:{alias}"));}None}
+pub(crate) fn dedupe_duplicate_accounts(accounts:&mut Vec<AccountRecord>,last_committed:&mut Option<AccountKey>)->usize{
+let mut removed=0usize;let mut i=0usize;
+while i<accounts.len(){let Some(key)=account_identity_key(&accounts[i]) else{i+=1;continue;};
+let mut j=i+1;while j<accounts.len(){
+if account_identity_key(&accounts[j]).as_deref()!=Some(key.as_str()){j+=1;continue;}
+let lc=last_committed.as_ref().map(|l|l.uuid.clone());
+let keep_j=match &lc{Some(u) if *u==accounts[j].uuid=>true,Some(u) if *u==accounts[i].uuid=>false,_=>accounts[j].auth_updated_at_ms>accounts[i].auth_updated_at_ms};
+let (keep,drop)=if keep_j{(j,i)}else{(i,j)};
+let dropped=accounts.remove(drop);removed+=1;
+let ki=if drop<keep{keep-1}else{keep};let k=&mut accounts[ki];
+if k.avatar_url.is_none(){k.avatar_url=dropped.avatar_url.clone();}
+if let Some(l)=last_committed.as_mut(){if l.uuid==dropped.uuid{l.uuid=k.uuid.clone();l.provider_id=k.provider_id.clone();}}
+if drop==i{break;}}i+=1;}removed}
 fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(AccountsStoreFile, bool), String> {
   let root = root.borrow();
   let obj = root
@@ -3647,7 +3665,7 @@ fn validate_legacy_counts(raw: &Value, store: &AccountsStoreFile) -> Result<(), 
 
 pub fn load_or_migrate_store(path: &Path) -> LoadedAccountsStore {
   let (storage, mut store, mut startup_notice) = AccountStorage::open(path);
-  let conflicts = detect_conflicts(&store.accounts);
+  dedupe_duplicate_accounts(&mut store.accounts,&mut store.last_committed); let conflicts = detect_conflicts(&store.accounts);
   if !conflicts.is_empty() {
     store.last_committed = None;
     startup_notice = Some("Account UUID , Manage".to_string());
@@ -3657,6 +3675,15 @@ pub fn load_or_migrate_store(path: &Path) -> LoadedAccountsStore {
 
 #[cfg(test)]
 mod tests {
+use super::*;
+#[test] fn dedupe_merges_duplicate_gemini_accounts_keeping_active(){
+let mk=|uuid:&str,alias:&str,cookie:&str|->AccountRecord{serde_json::from_value(serde_json::json!({"providerId":"gemini","uuid":uuid,"alias":alias,"authState":"authenticated","autoAlias":true})).unwrap()};
+let mut accounts=vec![mk("00000000-0000-4000-8000-000000000001","Gemini","SAPISID=testvalue; SID=x"),mk("00000000-0000-4000-8000-000000000002","Gemini 2","SAPISID=testvalue; SID=y; extra=longer")];
+let mut lc=Some(AccountKey{provider_id:ProviderId::gemini(),uuid:"00000000-0000-4000-8000-000000000002".into()});
+assert_eq!(dedupe_duplicate_accounts(&mut accounts,&mut lc),1);
+assert_eq!(accounts.len(),1);assert_eq!(accounts[0].uuid,"00000000-0000-4000-8000-000000000002");
+assert_eq!(lc.unwrap().uuid,accounts[0].uuid);}
+
   use super::{
     format_cue_role_uuid, migrate_from_value, parse_cue_role_uuid, GroupWorkflowMode, STORE_VERSION,
   };
