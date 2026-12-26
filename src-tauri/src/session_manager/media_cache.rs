@@ -641,12 +641,12 @@ impl SessionManager {
     let lines: Vec<String> = media
       .iter()
       .filter_map(|m| {
-        let disp_name = m.name.as_deref().unwrap_or("附件");
+        let disp_name = m.name.as_deref().unwrap_or("Attachment");
         let mime = m.mime_type.as_deref().unwrap_or("application/octet-stream");
         if let Some(abs_path) = m
           .text_preview
           .as_deref()
-          .and_then(|s| s.strip_prefix("本地大文件路径："))
+          .and_then(|s| s.strip_prefix("本地大文件Path："))
           .map(str::trim)
           .filter(|s| !s.is_empty())
         {
@@ -675,7 +675,7 @@ impl SessionManager {
     if lines.is_empty() {
       None
     } else {
-      Some(format!("[本地附件文件路径]\n{}", lines.join("\n")))
+      Some(format!("[本地Attachment文件Path]\n{}", lines.join("\n")))
     }
   }
 
@@ -707,7 +707,7 @@ impl SessionManager {
             mime_type: Some(resolved_mime),
             name: Some(att.name.clone()),
             local_path: None,
-            text_preview: Some(format!("本地大文件路径：{abs_path}")),
+            text_preview: Some(format!("本地大文件Path：{abs_path}")),
             size_bytes: Some(att.size as u64),
             sync_blob_sha256: None,
           });
@@ -716,11 +716,11 @@ impl SessionManager {
       }
       let bytes = base64::engine::general_purpose::STANDARD
         .decode(att.data_base64.trim())
-        .map_err(|e| format!("解析上传附件「{}」失败: {e}", att.name))?;
+        .map_err(|e| format!("解析上传Attachment「{}」Failed: {e}", att.name))?;
       let ext = Self::safe_media_cache_ext(mime_opt, Some(&att.name), &att.name);
       let cache_name = format!("{}.{}", Uuid::new_v4().simple(), ext);
       let cache_path = cache_dir.join(&cache_name);
-      std::fs::write(&cache_path, &bytes).map_err(|e| format!("缓存上传附件「{}」失败: {e}", att.name))?;
+      std::fs::write(&cache_path, &bytes).map_err(|e| format!("缓存上传Attachment「{}」Failed: {e}", att.name))?;
       let text_preview = att
         .extracted_text
         .as_deref()
@@ -802,7 +802,7 @@ impl SessionManager {
         if let Some(raw_abs) = item
           .text_preview
           .as_deref()
-          .and_then(|s| s.strip_prefix("本地大文件路径："))
+          .and_then(|s| s.strip_prefix("本地大文件Path："))
           .map(str::trim)
           .filter(|s| !s.is_empty())
         {
@@ -863,7 +863,7 @@ impl SessionManager {
             .text_preview
             .as_deref()
             .map(str::trim)
-            .filter(|s| !s.is_empty() && !s.starts_with("本地大文件路径："))
+            .filter(|s| !s.is_empty() && !s.starts_with("本地大文件Path："))
             .map(ToString::to_string),
         },
         path,
@@ -965,9 +965,9 @@ impl SessionManager {
     )
     .await?;
     let cache_dir = app_data_dir.join("media_cache");
-    std::fs::create_dir_all(&cache_dir).map_err(|e| format!("创建媒体缓存目录失败: {e}"))?;
+    std::fs::create_dir_all(&cache_dir).map_err(|e| format!("创建媒体缓存目录Failed: {e}"))?;
     let tmp_path = cache_dir.join(format!("{safe_name}.dl-{}", Uuid::new_v4().simple()));
-    std::fs::write(&tmp_path, &bytes).map_err(|e| format!("写入下载媒体失败: {e}"))?;
+    std::fs::write(&tmp_path, &bytes).map_err(|e| format!("写入下载媒体Failed: {e}"))?;
     if std::fs::rename(&tmp_path, &path).is_err() {
       let _ = std::fs::copy(&tmp_path, &path);
       let _ = std::fs::remove_file(&tmp_path);
@@ -986,9 +986,9 @@ impl SessionManager {
     let path = self.ensure_media_cache_file_local(app, &safe_name).await?;
     let meta = std::fs::metadata(&path).map_err(|_| "缓存媒体文件不存在".to_string())?;
     if meta.len() > 26 * 1024 * 1024 {
-      return Err("缓存文件体积过大，请使用保存功能到本地查看".to_string());
+      return Err("缓存文件体积过大，请使用Save功能到本地查看".to_string());
     }
-    let bytes = std::fs::read(&path).map_err(|e| format!("读取缓存媒体失败: {e}"))?;
+    let bytes = std::fs::read(&path).map_err(|e| format!("读取缓存媒体Failed: {e}"))?;
     let mime_type = Self::mime_from_cache_filename(&safe_name).to_string();
     let text_content = Self::extract_utf8_text_preview(
       &bytes,
@@ -1055,7 +1055,7 @@ impl SessionManager {
       })
       .await
       .map_err(|err| err.to_string())?
-      .map_err(|err| format!("保存文件失败: {err}"))?;
+      .map_err(|err| format!("Save文件Failed: {err}"))?;
       let _ = platform::reveal_path_in_file_manager(&dest);
       Ok(dest.to_string_lossy().into_owned())
     }
@@ -1077,7 +1077,7 @@ impl SessionManager {
     let source = directory.join(Uuid::new_v4().to_string());
     let result = match std::fs::write(&source, content) {
       Ok(()) => Self::save_mobile_download(app, source.clone(), filename, mime_type).await,
-      Err(err) => Err(format!("保存文件失败: {err}")),
+      Err(err) => Err(format!("Save文件Failed: {err}")),
     };
     let _ = std::fs::remove_file(source);
     result
@@ -1800,7 +1800,7 @@ impl SessionManager {
                     &mid,
                     &member_key,
                     hop_depth,
-                    "已执行桌面操作，等待继续…",
+                    "Applied桌面Actions，等待继续…",
                   )
                   .await
                 {

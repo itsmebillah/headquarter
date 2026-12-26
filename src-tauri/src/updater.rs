@@ -64,7 +64,7 @@ impl UpdateLockGuard {
       .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
       .is_err()
     {
-      return Err("已有更新任务正在进行中".to_string());
+      return Err("已有Update任务正在In Progress".to_string());
     }
     Ok(Self)
   }
@@ -212,7 +212,7 @@ const UPDATE_REPO_RELEASE_DOWNLOAD_PREFIX: &str =
   "/itsmebillah/headquarter/releases/download/";
 
 fn validate_download_url(raw: &str) -> Result<Url, String> {
-  let parsed = Url::parse(raw.trim()).map_err(|_| "无效的更新包下载地址".to_string())?;
+  let parsed = Url::parse(raw.trim()).map_err(|_| "无效的Update包下载地址".to_string())?;
   let host_ok = parsed
     .host_str()
     .is_some_and(|h| h.eq_ignore_ascii_case("github.com"));
@@ -226,7 +226,7 @@ fn validate_download_url(raw: &str) -> Result<Url, String> {
   let file_ok = segments.next().is_some_and(|s| !s.is_empty() && s != "..");
   if parsed.scheme() != "https" || !host_ok || !tag_ok || !file_ok {
     return Err(
-      "更新包下载地址必须是本项目 GitHub 仓库的 Release 地址".to_string(),
+      "Update包下载地址必须是本项目 GitHub 仓库的 Release 地址".to_string(),
     );
   }
   Ok(parsed)
@@ -236,7 +236,7 @@ fn validate_download_url(raw: &str) -> Result<Url, String> {
 /// be downloaded or installed, on any platform.
 fn require_sha256(raw: Option<&str>) -> Result<String, String> {
   extract_sha256_digest(raw)
-    .ok_or_else(|| "更新包缺少有效的 SHA-256 校验值，已拒绝更新".to_string())
+    .ok_or_else(|| "Update包缺少有效的 SHA-256 校验值，已拒绝Update".to_string())
 }
 
 fn sanitize_filename(raw: Option<&str>, fallback: &str) -> String {
@@ -345,7 +345,7 @@ fn build_http_client(user_agent: &str, timeout_secs: u64) -> Result<reqwest::Cli
     .timeout(std::time::Duration::from_secs(timeout_secs))
     .redirect(reqwest::redirect::Policy::limited(10))
     .build()
-    .map_err(|e| format!("创建网络客户端失败: {e}"))
+    .map_err(|e| format!("创建网络客户端Failed: {e}"))
 }
 
 async fn fetch_text_with_status(
@@ -365,15 +365,15 @@ async fn fetch_text_with_status(
     let resp = req
       .send()
       .await
-      .map_err(|e| format!("检查更新网络请求失败: {e}"))?;
+      .map_err(|e| format!("Check for updates网络请求Failed: {e}"))?;
     if resp.url().scheme() != "https" {
-      return Err("更新响应重定向到了非 HTTPS 地址".to_string());
+      return Err("Update响应重定向到了非 HTTPS 地址".to_string());
     }
     let status = resp.status().as_u16();
     let body = resp
       .text()
       .await
-      .map_err(|e| format!("读取更新响应内容失败: {e}"))?;
+      .map_err(|e| format!("读取Update响应内容Failed: {e}"))?;
     Ok((status, body))
   }
 
@@ -490,11 +490,11 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
   }
 
   if !(200..=299).contains(&status) {
-    return Err(format!("检查更新失败（GitHub API HTTP {status}）"));
+    return Err(format!("Check for updatesFailed（GitHub API HTTP {status}）"));
   }
 
   let release: GithubRelease =
-    serde_json::from_str(&body).map_err(|e| format!("解析更新信息失败: {e}"))?;
+    serde_json::from_str(&body).map_err(|e| format!("解析Update信息Failed: {e}"))?;
   let latest_version = clean_version(&release.tag_name).to_string();
   let has_update = is_newer_version(&current_version, &latest_version);
   let asset = select_github_asset(&release.assets, platform_key);
@@ -559,9 +559,9 @@ async fn download_to_updates_cache(
   let cache_root = app
     .path()
     .app_cache_dir()
-    .map_err(|e| format!("获取缓存目录失败: {e}"))?;
+    .map_err(|e| format!("获取缓存目录Failed: {e}"))?;
   let updates_dir = cache_root.join("updates");
-  std::fs::create_dir_all(&updates_dir).map_err(|e| format!("创建更新目录失败: {e}"))?;
+  std::fs::create_dir_all(&updates_dir).map_err(|e| format!("创建Update目录Failed: {e}"))?;
 
   let dest_path = updates_dir.join(filename);
   let expected_hex = require_sha256(Some(expected_sha256))?;
@@ -585,18 +585,18 @@ async fn download_to_updates_cache(
     .get(url)
     .send()
     .await
-    .map_err(|e| format!("下载更新包失败: {e}"))?;
+    .map_err(|e| format!("下载Update包Failed: {e}"))?;
 
   if resp.url().scheme() != "https" {
     return Err("下载响应重定向到了非 HTTPS 地址".to_string());
   }
   if !resp.status().is_success() {
-    return Err(format!("下载更新包失败（HTTP {}）", resp.status().as_u16()));
+    return Err(format!("下载Update包Failed（HTTP {}）", resp.status().as_u16()));
   }
 
   let total = resp.content_length().filter(|&n| n > 0);
   let mut file =
-    std::fs::File::create(&part_path).map_err(|e| format!("创建临时更新文件失败: {e}"))?;
+    std::fs::File::create(&part_path).map_err(|e| format!("创建临时Update文件Failed: {e}"))?;
   let mut hasher = Sha256::new();
   let mut downloaded: u64 = 0;
   let mut last_emit = std::time::Instant::now();
@@ -607,12 +607,12 @@ async fn download_to_updates_cache(
     .await
     .map_err(|e| {
       let _ = std::fs::remove_file(&part_path);
-      format!("读取下载数据失败: {e}")
+      format!("读取下载数据Failed: {e}")
     })?
   {
     file.write_all(&chunk).map_err(|e| {
       let _ = std::fs::remove_file(&part_path);
-      format!("写入临时更新文件失败: {e}")
+      format!("写入临时Update文件Failed: {e}")
     })?;
     hasher.update(&chunk);
     downloaded = downloaded.saturating_add(chunk.len() as u64);
@@ -621,11 +621,11 @@ async fn download_to_updates_cache(
     if last_emit.elapsed() >= std::time::Duration::from_millis(150) || (pct.is_some() && pct != last_percent) {
       last_emit = std::time::Instant::now();
       last_percent = pct;
-      emit_progress(app, "downloading", downloaded, total, pct, "正在下载更新包...");
+      emit_progress(app, "downloading", downloaded, total, pct, "正在下载Update包...");
     }
   }
 
-  file.flush().map_err(|e| format!("刷新缓存失败: {e}"))?;
+  file.flush().map_err(|e| format!("Refresh缓存Failed: {e}"))?;
   drop(file);
 
   emit_progress(
@@ -634,13 +634,13 @@ async fn download_to_updates_cache(
     downloaded,
     total.or(Some(downloaded)),
     Some(100),
-    "正在校验更新包完整性...",
+    "正在校验Update包完整性...",
   );
 
   let actual_hex = format!("{:x}", hasher.finalize());
   if actual_hex != expected_hex {
     let _ = std::fs::remove_file(&part_path);
-    return Err("更新包 SHA-256 校验失败，请重试".to_string());
+    return Err("Update包 SHA-256 校验Failed，请Retry".to_string());
   }
 
   if dest_path.exists() {
@@ -648,7 +648,7 @@ async fn download_to_updates_cache(
   }
   std::fs::rename(&part_path, &dest_path).map_err(|e| {
     let _ = std::fs::remove_file(&part_path);
-    format!("保存更新包失败: {e}")
+    format!("SaveUpdate包Failed: {e}")
   })?;
 
   if let Ok(entries) = std::fs::read_dir(&updates_dir) {
@@ -732,8 +732,8 @@ async fn install_macos_update(
     .to_ascii_lowercase();
 
   if lower_name.ends_with(".dmg") {
-    open::that_detached(dest_path).map_err(|e| format!("打开 DMG 安装包失败: {e}"))?;
-    let msg = "已打开 DMG 镜像，请将应用拖入 Applications 完成覆盖安装";
+    open::that_detached(dest_path).map_err(|e| format!("Open DMG 安装包Failed: {e}"))?;
+    let msg = "已Open DMG 镜像，请将应用拖入 Applications Done覆盖安装";
     emit_progress(app, "ready", downloaded, Some(downloaded), Some(100), msg);
     return Ok(InstallUpdateOutcome {
       status: "installer_launched".to_string(),
@@ -747,12 +747,12 @@ async fn install_macos_update(
     downloaded,
     Some(downloaded),
     Some(100),
-    "正在解压新版本应用...",
+    "正在解压New本应用...",
   );
 
   let parent_dir = dest_path
     .parent()
-    .ok_or_else(|| "更新包路径异常".to_string())?
+    .ok_or_else(|| "Update包PathError".to_string())?
     .to_path_buf();
   let extract_dir = parent_dir.join(format!(
     "extract-{}",
@@ -769,7 +769,7 @@ async fn install_macos_update(
       let _ = std::fs::remove_dir_all(&extract_dir_for_task);
     }
     std::fs::create_dir_all(&extract_dir_for_task)
-      .map_err(|e| format!("创建解压目录失败: {e}"))?;
+      .map_err(|e| format!("创建解压目录Failed: {e}"))?;
 
     let status = std::process::Command::new("/usr/bin/tar")
       .arg("-xzf")
@@ -777,15 +777,15 @@ async fn install_macos_update(
       .arg("-C")
       .arg(&extract_dir_for_task)
       .status()
-      .map_err(|e| format!("调用 tar 解压失败: {e}"))?;
+      .map_err(|e| format!("调用 tar 解压Failed: {e}"))?;
 
     if !status.success() {
-      return Err("解压更新压缩包失败".to_string());
+      return Err("解压Update压缩包Failed".to_string());
     }
 
     let mut found_app = None;
     for entry in std::fs::read_dir(&extract_dir_for_task)
-      .map_err(|e| format!("扫描解压目录失败: {e}"))?
+      .map_err(|e| format!("扫描解压目录Failed: {e}"))?
       .flatten()
     {
       let p = entry.path();
@@ -801,7 +801,7 @@ async fn install_macos_update(
       }
     }
 
-    let app_bundle = found_app.ok_or_else(|| "更新包中未找到 .app 应用目录".to_string())?;
+    let app_bundle = found_app.ok_or_else(|| "Update包中未找到 .app 应用目录".to_string())?;
     let _ = std::process::Command::new("/usr/bin/xattr")
       .args(["-dr", "com.apple.quarantine"])
       .arg(&app_bundle)
@@ -812,8 +812,8 @@ async fn install_macos_update(
   .map_err(|e| format!("解压任务中断: {e}"))??;
 
   let Some(current_app) = find_current_app_bundle() else {
-    open::that_detached(&extract_dir).map_err(|e| format!("打开新版本目录失败: {e}"))?;
-    let msg = "当前处于开发运行模式，已解压新版本到目录，请手动替换";
+    open::that_detached(&extract_dir).map_err(|e| format!("OpenNew本目录Failed: {e}"))?;
+    let msg = "当前处于开发Mode，已解压New本到目录，请手动替换";
     emit_progress(app, "ready", downloaded, Some(downloaded), Some(100), msg);
     return Ok(InstallUpdateOutcome {
       status: "installer_launched".to_string(),
@@ -825,8 +825,8 @@ async fn install_macos_update(
     .parent()
     .ok_or_else(|| "无法定当前应用所在目录".to_string())?;
   if !has_write_permission(app_parent) {
-    open::that_detached(&extract_dir).map_err(|e| format!("打开新版本目录失败: {e}"))?;
-    let msg = "当前应用目录无写入权限，已打开新版本所在目录，请手动拖入替换";
+    open::that_detached(&extract_dir).map_err(|e| format!("OpenNew本目录Failed: {e}"))?;
+    let msg = "当前应用目录无写入权Limit，已OpenNew本所在目录，请手动拖入替换";
     emit_progress(app, "ready", downloaded, Some(downloaded), Some(100), msg);
     return Ok(InstallUpdateOutcome {
       status: "installer_launched".to_string(),
@@ -871,9 +871,9 @@ fi"#;
     .stdout(std::process::Stdio::null())
     .stderr(std::process::Stdio::null())
     .spawn()
-    .map_err(|e| format!("启动覆盖更新进程失败: {e}"))?;
+    .map_err(|e| format!("启动覆盖Update进程Failed: {e}"))?;
 
-  let msg = "更新已就绪，正在重启应用...";
+  let msg = "UpdateReady，正在重启应用...";
   emit_progress(app, "ready", downloaded, Some(downloaded), Some(100), msg);
 
   let app_clone = app.clone();
@@ -915,9 +915,9 @@ async fn install_windows_update(
   std::process::Command::new(dest_path)
     .args(["/P", "/UPDATE", "/R"])
     .spawn()
-    .map_err(|e| format!("启动安装程序失败: {e}"))?;
+    .map_err(|e| format!("启动安装程序Failed: {e}"))?;
 
-  let msg = "已启动安装程序，正在退出并完成替换...";
+  let msg = "已启动安装程序，正在Sign out并Done替换...";
   emit_progress(app, "ready", downloaded, Some(downloaded), Some(100), msg);
 
   let app_clone = app.clone();
@@ -968,7 +968,7 @@ pub async fn download_and_install_update(
     crate::platform::mobile::open_external_url(app, validated_url.as_str()).await?;
     Ok(InstallUpdateOutcome {
       status: "installer_launched".to_string(),
-      message: "已在 Safari 打开新版 IPA 下载地址，下载后请通过自签工具覆盖安装".to_string(),
+      message: "已在 Safari OpenNew IPA 下载地址，下载后请通过自签工具覆盖安装".to_string(),
     })
   }
 
@@ -1014,8 +1014,8 @@ pub async fn download_and_install_update(
 
     #[cfg(all(not(target_os = "macos"), not(windows)))]
     {
-      open::that_detached(&dest_path).map_err(|e| format!("打开更新文件失败: {e}"))?;
-      let msg = "已下载更新包并打开文件";
+      open::that_detached(&dest_path).map_err(|e| format!("OpenUpdate文件Failed: {e}"))?;
+      let msg = "已下载Update包并Open文件";
       emit_progress(app, "ready", downloaded, Some(downloaded), Some(100), msg);
       Ok(InstallUpdateOutcome {
         status: "installer_launched".to_string(),
@@ -1028,7 +1028,7 @@ pub async fn download_and_install_update(
 pub async fn open_external_url(app: &AppHandle, raw_url: &str) -> Result<(), String> {
   let parsed = Url::parse(raw_url.trim()).map_err(|_| "无效的链接地址".to_string())?;
   if parsed.scheme() != "https" {
-    return Err("仅支持打开 HTTPS 链接".to_string());
+    return Err("仅支持Open HTTPS 链接".to_string());
   }
 
   #[cfg(desktop)]
@@ -1090,8 +1090,8 @@ struct RemoteCommunityConfig {
 
 fn fallback_community_qr() -> CommunityQrInfo {
   CommunityQrInfo {
-    title: "加入「Headquarter」AI交流群".to_string(),
-    subtitle: "问题反馈 · 许愿新 AI 平台适配 · 交流多账号玩法".to_string(),
+    title: "Join the Headquarter AI community".to_string(),
+    subtitle: "Report issues, request AI integrations, or share tips on managing multiple accounts.".to_string(),
     qr_data_url: None,
     wechat_qr_data_url: None,
     qr2_data_url: None,
@@ -1168,9 +1168,9 @@ async fn load_remote_community_qr() -> Result<CommunityQrInfo, String> {
     .map(|v| v.trim().to_string())
     .filter(|v| !v.is_empty())
     .unwrap_or_else(|| COMMUNITY_QR_JSON_URL.to_string());
-  let parsed = Url::parse(&config_url).map_err(|_| "无效的交流群配置地址".to_string())?;
+  let parsed = Url::parse(&config_url).map_err(|_| "无效的CommunityConfigure地址".to_string())?;
   if parsed.scheme() != "https" {
-    return Err("仅支持 HTTPS 远程配置".to_string());
+    return Err("仅支持 HTTPS 远程Configure".to_string());
   }
 
   let client = build_http_client(&format!("headquarter/{}", env!("CARGO_PKG_VERSION")), 5)?;
@@ -1178,14 +1178,14 @@ async fn load_remote_community_qr() -> Result<CommunityQrInfo, String> {
     .get(parsed)
     .send()
     .await
-    .map_err(|e| format!("拉取交流群配置失败: {e}"))?;
+    .map_err(|e| format!("拉取CommunityConfigureFailed: {e}"))?;
   if !resp.status().is_success() {
-    return Err(format!("拉取交流群配置返回 {}", resp.status()));
+    return Err(format!("拉取CommunityConfigureBack {}", resp.status()));
   }
   let cfg = resp
     .json::<RemoteCommunityConfig>()
     .await
-    .map_err(|e| format!("解析交流群配置失败: {e}"))?;
+    .map_err(|e| format!("解析CommunityConfigureFailed: {e}"))?;
 
   let mut info = fallback_community_qr();
   if let Some(v) = cfg.title.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
@@ -1436,14 +1436,14 @@ fn build_thanks_base(cfg: &RemoteThanksConfig, source: &str) -> SpecialThanksInf
       .as_deref()
       .map(str::trim)
       .filter(|s| !s.is_empty())
-      .unwrap_or("感谢每一赞赏与支持「Headquarter」的朋友")
+      .unwrap_or("Thank you to everyone who sponsors and supports Headquarter")
       .to_string(),
     footer_tip: cfg
       .footer_tip
       .as_deref()
       .map(str::trim)
       .filter(|s| !s.is_empty())
-      .unwrap_or("排名不分先后，名单持续更新中；头像与昵称从远端配置实时同步。")
+      .unwrap_or("Listed in no particular order; updated continuously.")
       .to_string(),
     updated_at: cfg
       .updated_at
@@ -1491,7 +1491,7 @@ fn parse_remote_thanks_config(val: serde_json::Value) -> Result<RemoteThanksConf
     _ => val,
   };
   serde_json::from_value::<RemoteThanksConfig>(inner)
-    .map_err(|e| format!("解析Special Thanks名单失败: {e}"))
+    .map_err(|e| format!("解析Special Thanks名单Failed: {e}"))
 }
 
 async fn load_remote_special_thanks() -> Result<SpecialThanksInfo, String> {
@@ -1518,29 +1518,29 @@ async fn load_remote_special_thanks() -> Result<SpecialThanksInfo, String> {
   let mut last_err = "未能获取Special Thanks名单".to_string();
   for (config_url, source_tag) in candidates {
     let Ok(parsed) = Url::parse(&config_url) else {
-      last_err = "无效的Special Thanks配置地址".to_string();
+      last_err = "无效的Special ThanksConfigure地址".to_string();
       continue;
     };
     if parsed.scheme() != "https" && !is_allowed_http_loopback(&parsed) {
-      last_err = "仅支持 HTTPS 远程配置".to_string();
+      last_err = "仅支持 HTTPS 远程Configure".to_string();
       continue;
     }
 
     let resp = match client.get(parsed).send().await {
       Ok(r) => r,
       Err(e) => {
-        last_err = format!("拉取Special Thanks名单失败: {e}");
+        last_err = format!("拉取Special Thanks名单Failed: {e}");
         continue;
       }
     };
     if !resp.status().is_success() {
-      last_err = format!("拉取Special Thanks名单返回 {}", resp.status());
+      last_err = format!("拉取Special Thanks名单Back {}", resp.status());
       continue;
     }
     let val = match resp.json::<serde_json::Value>().await {
       Ok(v) => v,
       Err(e) => {
-        last_err = format!("解析Special Thanks名单失败: {e}");
+        last_err = format!("解析Special Thanks名单Failed: {e}");
         continue;
       }
     };
@@ -1645,10 +1645,10 @@ mod tests {
   fn parse_special_thanks_and_qq_avatar_fallback() {
     let raw = r#"{
       "title": "Special Thanks",
-      "qq": [{ "name": "QQ赞赏者B", "qq": "12345678" }],
-      "wechat": [{ "name": "微信赞赏者A", "avatarUrl": "https://example.com/a.png", "note": "加油" }],
-      "alipay": [{ "name": "支付宝赞赏者D", "avatarUrl": "https://example.com/d.png" }],
-      "binance": [{ "name": "币安赞赏者C" }]
+      "qq": [{ "name": "QQSponsor者B", "qq": "12345678" }],
+      "wechat": [{ "name": "微信Sponsor者A", "avatarUrl": "https://example.com/a.png", "note": "加油" }],
+      "alipay": [{ "name": "AlipaySponsor者D", "avatarUrl": "https://example.com/d.png" }],
+      "binance": [{ "name": "币安Sponsor者C" }]
     }"#;
     let cfg: RemoteThanksConfig = serde_json::from_str(raw).expect("parse thanks json");
     assert_eq!(cfg.qq.len(), 1);
@@ -1679,7 +1679,7 @@ mod tests {
         "title": "Special Thanks",
         "qq": [{ "name": "QQ朋友", "qq": "10001" }],
         "wechat": [],
-        "alipay": [{ "name": "支付宝朋友", "avatarUrl": "data:image/png;base64,AAA" }],
+        "alipay": [{ "name": "Alipay朋友", "avatarUrl": "data:image/png;base64,AAA" }],
         "binance": []
       }
     });

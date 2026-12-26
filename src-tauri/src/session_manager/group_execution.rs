@@ -36,7 +36,7 @@ impl SessionManager {
       let locked = self.inner.lock().await;
       match Self::find_group_member_account_locked(&locked, member_key) {
         None => Err(if cfg!(not(desktop)) {
-          SetupAbort::MobileError("未找到群聊成员账号".to_string())
+          SetupAbort::MobileError("Group member account not found".to_string())
         } else {
           SetupAbort::Fallback
         }),
@@ -50,7 +50,7 @@ impl SessionManager {
           {
             Err(if cfg!(not(desktop)) {
               SetupAbort::MobileError(
-                "请先在设置中开启「协议直连」，移动端群聊仅支持协议直连".to_string(),
+                "Enable Direct Protocol in Settings first. Mobile group chat requires Direct Protocol.".to_string(),
               )
             } else {
               SetupAbort::Fallback
@@ -61,7 +61,7 @@ impl SessionManager {
             };
             match Self::resolve_account_effective_proxy(&locked.store, acc) {
               Err(err) => Err(if cfg!(not(desktop)) {
-                SetupAbort::MobileError(format!("代理配置未就绪：{err}"))
+                SetupAbort::MobileError(format!("代理Configure未就绪：{err}"))
               } else {
                 SetupAbort::Fallback
               }),
@@ -196,7 +196,7 @@ impl SessionManager {
               .as_deref()
               .is_some_and(|s| !s.trim().is_empty())
         })
-        .map(|u| format!("[用户附件: {} ({}, {} bytes)]", u.name, u.mime_type, u.size))
+        .map(|u| format!("[用户Attachment: {} ({}, {} bytes)]", u.name, u.mime_type, u.size))
         .collect();
       if !notes.is_empty() {
         prompt_parts.push(notes.join("\n"));
@@ -214,7 +214,7 @@ impl SessionManager {
             GroupReplyStatus::Error,
             None,
             Some(Some(
-              "消息内容为空或附件未能读取，请重新选择附件后发送".to_string(),
+              "Message is empty or attachment could not be read. Re-select the attachment and try again.".to_string(),
             )),
             true,
           )
@@ -257,7 +257,7 @@ impl SessionManager {
               GroupReplyStatus::Error,
               None,
               Some(Some(format!(
-                "读取账号登录态失败（{read_err}），请点击重试"
+                "读取Account Sign-In态Failed（{read_err}），请点击Retry"
               ))),
               true,
             )
@@ -287,19 +287,19 @@ impl SessionManager {
         || member_key.provider_id.is_muse()
       {
         let msg = if member_key.provider_id.is_cue() {
-          "未读取到 Cue 登录凭据，请重新授权"
+          "未读取到 Cue Sign In凭据，请重新授权"
         } else if member_key.provider_id.is_dot() {
-          "请先在 Dot 账号页完成系统浏览器 OpenAI 授权"
+          "请先在 Dot Account页Done系统Browser OpenAI 授权"
         } else if member_is_gemini(member_key) {
-          "缺少 Gemini 登录 Cookie（需包含 __Secure-1PSID），请在账号页导入 Cookie"
+          "缺少 Gemini Sign In Cookie（需包含 __Secure-1PSID），请在Account页Import Cookie"
         } else if member_key.provider_id.is_xiaodou() {
-          "未读取到小豆登录 Cookie，请重新登录或导入 Cookie"
+          "未读取到XiaodouSign In Cookie，请重新Sign In或Import Cookie"
         } else if member_key.provider_id.is_muse() {
-          "未读取到 Muse 登录 Cookie，请重新登录或同步登录态"
+          "Muse sign-in cookies not found. Sign in again or sync your session."
         } else if member_key.provider_id.is_hark() {
-          "未读取到 Hark 登录 Cookie，请重新登录或同步登录态"
+          "Hark sign-in cookies not found. Sign in again or sync your session."
         } else {
-          "未读取到账号登录 Cookie，请重新登录或同步登录态"
+          "Account sign-in cookies not found. Sign in again or sync your session."
         };
         self
           .update_group_message_state(
@@ -479,7 +479,7 @@ impl SessionManager {
           },
         }
       } else {
-        let muse_group_title = format!("Headquarter群聊 · {group_name}");
+        let muse_group_title = format!("HeadquarterGroup chat · {group_name}");
         Box::pin(self.send_muse_group_protocol_with_tracking(
           &base_key,
           &muse_group_title,
@@ -509,7 +509,7 @@ impl SessionManager {
             .and_then(|group| group.messages.iter().find(|message| message.id == msg_id))
             .is_some_and(|message| {
               let manually_stopped = message.status == GroupReplyStatus::Error
-                && message.error.as_deref() == Some("已手动停止接力");
+                && message.error.as_deref() == Some("Manually StoppedRelay");
               let submitted = message.task.as_ref().is_some_and(|task| {
                 task.submission_unconfirmed
                   || task.dot_receipt.as_ref().is_some_and(|r| r.sent_msg_id.is_some())
@@ -561,9 +561,9 @@ impl SessionManager {
           self.update_group_message_state(
             app, group_id, msg_id, GroupReplyStatus::Error, Some(reply.text),
             Some(Some(if await_dispatch {
-              "派单超时，重试时会先同步原请求"
+              "派单Timeout，Retry时会先Sync原请求"
             } else {
-              "原请求尚未返回回复，重试时会先同步原请求"
+              "原请求尚未Back回复，Retry时会先Sync原请求"
             }.to_string())), true,
           ).await;
           return Some(None);
@@ -752,7 +752,7 @@ impl SessionManager {
             || reason.contains("HTTP 5")
             || reason.contains("风控")
             || reason.contains("未能定位")
-            || reason.contains("流式订阅失败"));
+            || reason.contains("流式订阅Failed"));
         if definite_dot_unsubmitted {
           let _ = self.store_group_submission(group_id, msg_id, None, false, None).await;
           submission_unconfirmed = false;
@@ -1015,7 +1015,7 @@ impl SessionManager {
       let message = locked.store.group_chats.iter_mut().find(|group| group.id == group_id)?
         .messages.iter_mut().find(|message| message.id == msg_id)?;
       if message.status == GroupReplyStatus::Error
-        && message.error.as_deref() == Some("已手动停止接力")
+        && message.error.as_deref() == Some("Manually StoppedRelay")
       {
         return None;
       }
@@ -1063,7 +1063,7 @@ impl SessionManager {
           .and_then(|group| group.messages.iter().find(|message| message.id == msg_id))
           .is_none_or(|message| {
             message.status == GroupReplyStatus::Error
-              && message.error.as_deref() == Some("已手动停止接力")
+              && message.error.as_deref() == Some("Manually StoppedRelay")
           });
         stopped
       };
@@ -1103,11 +1103,11 @@ impl SessionManager {
               || member_is_gemini(member_key))
           {
             let msg = if member_key.provider_id.is_cue() {
-              "Cue 原生协议调用未能启动，请检查账号凭据后重试"
+              "Cue 原生协议调用未能启动，请检查Account凭据后Retry"
             } else if member_is_gemini(member_key) {
-              "Gemini 原生协议调用未能启动，请检查 Cookie 后重试"
+              "Gemini 原生协议调用未能启动，请检查 Cookie 后Retry"
             } else {
-              "小豆原生协议调用未能启动，请检查账号 Cookie 后重试"
+              "Xiaodou原生协议调用未能启动，请检查Account Cookie 后Retry"
             };
             self
               .update_group_message_state(
@@ -1180,7 +1180,7 @@ impl SessionManager {
                 msg_id,
                 GroupReplyStatus::Error,
                 None,
-                Some(Some("移动端群聊仅支持协议直连成员（Muse / Gemini / Hark / Cue / 小豆 / Dot）或 OpenAI API 成员，当前账号暂不支持移动端后台网页发送".to_string())),
+                Some(Some("Mobile group chat only supports direct-protocol members (Muse / Gemini / Hark / Cue / Xiaodou / Dot) or OpenAI API members. Background web sending is not supported for this account on mobile.".to_string())),
                 true,
               )
               .await;
@@ -1269,7 +1269,7 @@ impl SessionManager {
               msg_id,
               member_key,
               hop_depth,
-              "已执行桌面操作，等待继续…",
+              "Applied桌面Actions，等待继续…",
             )
             .await
           {
@@ -1532,7 +1532,7 @@ impl SessionManager {
         #[cfg(not(desktop))]
         {
           let _ = (&full_prompt, &user_uploads_with_paths);
-          Err("移动端暂不支持本地 CLI 成员".to_string())
+          Err("移动端暂不支持Local CLI Members".to_string())
         }
       }
     };
@@ -1593,7 +1593,7 @@ impl SessionManager {
         document.dispatchEvent(new Event('visibilitychange'));
         window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
         const txt = (document.body && document.body.innerText) || '';
-        const connecting = /(?:正在连接|连接中|正在预热|预热中|正在启动|初始化中|Connecting|Reconnecting|Warming up|Starting|离线|重连中)/i.test(txt.slice(0, 900));
+        const connecting = /(?:正在连接|连接中|正在预热|预热中|正在启动|初始化中|Connecting|Reconnecting|Warming up|Starting|Offline|重连中)/i.test(txt.slice(0, 900));
         return JSON.stringify({ connecting });
       } catch (_) {
         return JSON.stringify({ connecting: false });
@@ -1987,7 +1987,7 @@ impl SessionManager {
           .get("error")
           .and_then(|v| v.as_str())
           .filter(|error| !error.trim().is_empty())
-          .unwrap_or("向该账号发送消息失败")
+          .unwrap_or("向该AccountSendMessagesFailed")
           .to_string();
         let final_status = if status_str == "logged_out" || status_str == "needs_auth" {
           self
@@ -2060,7 +2060,7 @@ impl SessionManager {
                 } else {
                   last_pushed_text
                 }),
-                Some(Some("页面视图已关闭或刷新，连接中断".to_string())),
+                Some(Some("页面视图已Close或Refresh，连接中断".to_string())),
                 true,
               )
               .await;
@@ -2103,7 +2103,7 @@ impl SessionManager {
                 msg_id,
                 GroupReplyStatus::Error,
                 Some(String::new()),
-                Some(Some("发送后页面仍在发送中未发出，请切换至该账号页面检查网络后重试".to_string())),
+                Some(Some("Send后页面仍在Send中未发出，请Switch至该Account页面检查网络后Retry".to_string())),
                 true,
               )
               .await;
@@ -2314,7 +2314,7 @@ impl SessionManager {
                       msg_id,
                       GroupReplyStatus::Error,
                       None,
-                      Some(Some("已取消交互输入".to_string())),
+                      Some(Some("已Cancel交互输入".to_string())),
                       true,
                     )
                     .await;
@@ -2344,7 +2344,7 @@ impl SessionManager {
                     msg_id,
                     GroupReplyStatus::Error,
                     None,
-                    Some(Some("等待交互确认超时，请重试或前往网页端处理".to_string())),
+                    Some(Some("等Needs InteractionTimeout，请Retry或前往Web端处理".to_string())),
                     true,
                   )
                   .await;
@@ -2368,7 +2368,7 @@ impl SessionManager {
                 GroupReplyStatus::NeedsAuth,
                 Some(final_text),
                 Some(Some(
-                  err_opt.unwrap_or_else(|| "检测到授权确认弹窗，请前往该账号页面点击允许".to_string()),
+                  err_opt.unwrap_or_else(|| "检测到授权确认弹窗，请前往该Account页面点击允许".to_string()),
                 )),
                 true,
               )
@@ -2390,7 +2390,7 @@ impl SessionManager {
                 msg_id,
                 GroupReplyStatus::Error,
                 Some(final_text),
-                Some(Some(err_opt.unwrap_or_else(|| "生成回复失败".to_string()))),
+                Some(Some(err_opt.unwrap_or_else(|| "生成回复Failed".to_string()))),
                 true,
               )
               .await;
@@ -2427,7 +2427,7 @@ impl SessionManager {
             msg_id,
             GroupReplyStatus::Error,
             Some(last_pushed_text),
-            Some(Some("回复尚未完成，请同步原请求".to_string())),
+            Some(Some("回复尚未Done，请Sync原请求".to_string())),
             true,
           )
           .await;
@@ -2442,7 +2442,7 @@ impl SessionManager {
         msg_id,
         GroupReplyStatus::Error,
         Some(String::new()),
-        Some(Some("等待回复超时，请切换至该账号页面查看详情".to_string())),
+        Some(Some("等待回复Timeout，请Switch至该Account页面查看详情".to_string())),
         true,
       )
       .await;
@@ -2512,13 +2512,13 @@ impl SessionManager {
     let mut parts = Vec::new();
     let stage_label = if is_return {
       parts.push(format!(
-        "【退回重做】按接力模板「{}」第 {}/{} 步处理",
+        "【退回重做】按Relay模板「{}」第 {}/{} 步处理",
         tpl.name, step_no, total
       ));
       format!("退回·{} {}/{}", tpl.name, step_no, total)
     } else {
       parts.push(format!(
-        "按接力模板「{}」第 {}/{} 步执行",
+        "按Relay模板「{}」第 {}/{} 步执行",
         tpl.name, step_no, total
       ));
       format!("模板·{} {}/{}", tpl.name, step_no, total)
@@ -2530,7 +2530,7 @@ impl SessionManager {
       parts.push(format!("期望交付物：{}", step.expected_deliverable.trim()));
     }
     if is_return {
-      parts.push("完成后请 @ 下一步成员，或直接回复以按模板继续接力。".to_string());
+      parts.push("Done后请 @ 下一步Members，或直接回复以按模板继续Relay。".to_string());
     }
     (step_idx as u8, stage_label, parts.join("\n"))
   }
@@ -2547,7 +2547,7 @@ impl SessionManager {
       snippet
     };
     let mut prompt = format!(
-      "请接力回应上一跳「{speaker_alias}」的协作结果：\n{body}"
+      "请Relay回应上一跳「{speaker_alias}」的协作结果：\n{body}"
     );
     if !deliverables.is_empty() {
       let lines: Vec<String> = deliverables
@@ -2580,7 +2580,7 @@ impl SessionManager {
         .group_chats
         .iter()
         .position(|g| g.id == group_id)
-        .ok_or_else(|| "未找到对应的群聊".to_string())?;
+        .ok_or_else(|| "未找到对应的Group chat".to_string())?;
       let prev_messages = locked.store.group_chats[g_idx].messages.clone();
       let prev_cards = locked.store.group_chats[g_idx].task_cards.clone();
       let ts = now_ms();
@@ -2603,14 +2603,14 @@ impl SessionManager {
             }
           }
           msg.status = GroupReplyStatus::Error;
-          msg.error = Some("已手动停止接力".to_string());
+          msg.error = Some("Manually StoppedRelay".to_string());
           msg.pending_approval = None;
         }
       }
       for card in &mut locked.store.group_chats[g_idx].task_cards {
         if card.status == GroupTaskCardStatus::InProgress {
           card.status = GroupTaskCardStatus::Blocked;
-          card.last_error = Some("已手动停止接力".to_string());
+          card.last_error = Some("Manually StoppedRelay".to_string());
           card.updated_at_ms = ts;
         }
       }
@@ -2663,9 +2663,9 @@ impl SessionManager {
     }
     let stripped = Self::strip_routing_mentions(trimmed, members);
     let body = stripped
-      .replace("请回复@我", "")
-      .replace("请回复 @我", "")
-      .replace("请@我", "")
+      .replace("请回复@Me", "")
+      .replace("请回复 @Me", "")
+      .replace("请@Me", "")
       .trim_matches(|c: char| c.is_whitespace() || matches!(c, '。' | '.' | '，' | ',' | '！' | '!' | '：' | ':'))
       .trim()
       .to_string();
@@ -2687,8 +2687,8 @@ impl SessionManager {
       return false;
     }
     let has_work_action = [
-      "已完成", "已生成", "已修复", "已修改", "重做", "修改", "退回",
-      "不对", "有误", "错误", "重新", "改成", "调整", "新增", "补充",
+      "Done", "已生成", "已修复", "已修改", "重做", "修改", "退回",
+      "不对", "有误", "错误", "重新", "改成", "Manage", "新增", "补充",
       "问题", "缺陷", "建议", "通过", "不合格",
     ]
     .iter()
@@ -2707,7 +2707,7 @@ impl SessionManager {
     if Self::is_low_entropy_ack_reply(current_reply, current_deliverables, members)
       && chain_done_msgs.last().is_some_and(|(sender, _, _)| *sender == next_target)
     {
-      return Some("已拦截空转：双方仅确认收到，自动结束接力".to_string());
+      return Some("Loop Prevented：双方仅确认收到，Auto结束Relay".to_string());
     }
     if current_deliverables.is_empty()
       && Self::strip_routing_mentions(current_reply, members).chars().count() <= 80
@@ -2722,14 +2722,14 @@ impl SessionManager {
         && Self::strip_routing_mentions(prev1.1, members).chars().count() <= 80
         && Self::strip_routing_mentions(prev2.1, members).chars().count() <= 80
       {
-        return Some("已拦截空转：同对成员连续短回复往返，自动结束接力".to_string());
+        return Some("Loop Prevented：同对Members连续短回复往返，Auto结束Relay".to_string());
       }
     }
     None
   }
 
   pub(super) fn is_group_review_stage(stage_label: Option<&str>) -> bool {
-    matches!(stage_label, Some("方案初稿" | "交叉评审" | "综合定稿"))
+    matches!(stage_label, Some("方案Draft" | "Cross-review" | "Final draft"))
   }
 
   pub(super) fn build_group_review_stage(
@@ -2754,7 +2754,7 @@ impl SessionManager {
         let clean_label = if is_hark {
           format!("草稿要点{}", index + 1)
         } else if speaker.contains('@') {
-          format!("阶段{}初稿", index + 1)
+          format!("阶段{}Draft", index + 1)
         } else {
           format!("前稿（{speaker}）")
         };
@@ -2762,12 +2762,12 @@ impl SessionManager {
       })
       .collect::<Vec<_>>()
       .join("\n\n");
-    let is_final = stage_label == Some("综合定稿");
+    let is_final = stage_label == Some("Final draft");
     let format_with_body = |body: &str| match (is_hark, is_final) {
-      (true, true) => format!("请结合以下待完善方案与修改建议，为我整理输出最终可直接落地的完整结论，请直接在回复正文完整输出内容，不要省略：\n{body}"),
-      (true, false) => format!("以下是一份待完善的方案要点，请直接为我指出其中的漏洞、边界风险与遗漏并给出具体修改建议，请直接在回复正文完整输出内容，不要省略：\n{body}"),
-      (false, true) => format!("请结合以下初稿与审阅意见，整合输出最终可直接落地的完整结论：\n{body}"),
-      (false, false) => format!("请检查以下初稿中的漏洞、边界风险与遗漏，并给出具体修正建议：\n{body}"),
+      (true, true) => format!("请结合以下待完善方案与修改建议，为Me整理输出最终可直接落地的完整结论，请直接在回复正文完整输出内容，不要省略：\n{body}"),
+      (true, false) => format!("以下是一份待完善的方案要点，请直接为Me指出其中的漏洞、边界风险与遗漏并给出具体修改建议，请直接在回复正文完整输出内容，不要省略：\n{body}"),
+      (false, true) => format!("请结合以下Draft与审阅意见，整合输出最终可直接落地的完整结论：\n{body}"),
+      (false, false) => format!("请检查以下Draft中的漏洞、边界风险与遗漏，并给出具体修正建议：\n{body}"),
     };
 
     let char_count = full_prev_summary.chars().count();
@@ -2777,10 +2777,10 @@ impl SessionManager {
 
     let filename = format!("review-stage-{}.md", completed.len());
     let attachment_note = match (is_hark, is_final) {
-      (true, true) => format!("请完整阅读我附带的 `{filename}` 文档（内含前期方案与修改建议），为我整理输出最终可直接落地的完整结论，请直接在回复正文完整输出内容，不要省略。"),
-      (true, false) => format!("请完整阅读我附带的 `{filename}` 文档（内含待完善的方案要点），直接为我指出其中的漏洞、边界风险与遗漏并给出具体修改建议，请直接在回复正文完整输出内容，不要省略。"),
-      (false, true) => format!("请完整阅读附件 `{filename}` 中的初稿与审阅意见，整合输出最终可直接落地的完整结论。"),
-      (false, false) => format!("请完整阅读附件 `{filename}` 中的前期方案内容，检查其中的漏洞、边界风险与遗漏，并给出具体修正建议。"),
+      (true, true) => format!("请完整阅读Me附带的 `{filename}` 文档（内含前期方案与修改建议），为Me整理输出最终可直接落地的完整结论，请直接在回复正文完整输出内容，不要省略。"),
+      (true, false) => format!("请完整阅读Me附带的 `{filename}` 文档（内含待完善的方案要点），直接为Me指出其中的漏洞、边界风险与遗漏并给出具体修改建议，请直接在回复正文完整输出内容，不要省略。"),
+      (false, true) => format!("请完整阅读Attachment `{filename}` 中的Draft与审阅意见，整合输出最终可直接落地的完整结论。"),
+      (false, false) => format!("请完整阅读Attachment `{filename}` 中的前期方案内容，检查其中的漏洞、边界风险与遗漏，并给出具体修正建议。"),
     };
     let mut fallback_body: String = full_prev_summary.chars().take(REVIEW_FALLBACK_CHAR_LIMIT).collect();
     if char_count > REVIEW_FALLBACK_CHAR_LIMIT {
@@ -2880,7 +2880,7 @@ impl SessionManager {
               rem_msg_id,
               GroupReplyStatus::Error,
               None,
-              Some(Some("前序评审阶段未完成，已中止后续流程".to_string())),
+              Some(Some("前序Review阶段未Done，已中止后续流程".to_string())),
               true,
             )
             .await;
@@ -2927,7 +2927,7 @@ impl SessionManager {
     let stage_hint = if let Some(instr) = task_instruction.filter(|s| !s.trim().is_empty()) {
       Some(instr)
     } else if hop_depth > 0 {
-      Some(format!("A2A 接力第 {hop_depth} 跳"))
+      Some(format!("A2A Relay第 {hop_depth} 跳"))
     } else {
       None
     };
@@ -2977,7 +2977,7 @@ impl SessionManager {
                 let err_reason = if msg_status == GroupReplyStatus::WaitingApproval {
                   "等待人工审批确认".to_string()
                 } else {
-                  msg_err.unwrap_or_else(|| "成员执行失败".to_string())
+                  msg_err.unwrap_or_else(|| "Members执行Failed".to_string())
                 };
                 if has_other_active_branch {
                   if g.task_cards[c_idx].last_error.is_none() {
@@ -3215,7 +3215,7 @@ impl SessionManager {
                 .find(|m| m.id == msg_id)
               {
                 pingpong_intercepted_msg = Some(cur_msg.stage_label.clone());
-                cur_msg.stage_label = Some("已拦截空转".to_string());
+                cur_msg.stage_label = Some("Loop Prevented".to_string());
               }
               blocked_reason = Some(reason);
             }
@@ -3245,7 +3245,7 @@ impl SessionManager {
               next_template_step = Some(Self::build_template_step_context(tpl, next_idx, false));
             } else {
               blocked_reason = Some(format!(
-                "接力模板第 {}/{} 步成员当前不可用或已离开群聊",
+                "Relay模板第 {}/{} 步Members当前不可用或已离开Group chat",
                 next_idx + 1,
                 tpl.steps.len()
               ));
@@ -3256,7 +3256,7 @@ impl SessionManager {
         if let (Some(tpl), Some((_, cur_step_idx))) = (active_tpl.as_ref(), card_template_info.as_ref()) {
           if (*cur_step_idx as usize) + 1 < tpl.steps.len() {
             blocked_reason = Some(format!(
-              "已达最大接力跳数上限（{effective_max_hops}），模板后续步骤未继续"
+              "已达最大Relay跳数上Limit（{effective_max_hops}），模板后续步骤未继续"
             ));
           }
         }
@@ -3297,13 +3297,13 @@ impl SessionManager {
             } else if has_other_unresolved_err {
               card.status = GroupTaskCardStatus::Blocked;
               if card.last_error.is_none() {
-                card.last_error = Some("并行分支存在失败或待审批消息".to_string());
+                card.last_error = Some("Parallel分支存在Failed或待审批Messages".to_string());
               }
             } else if is_nudge_turn {
-              let explicit_done = ["已完成", "已全部完成", "任务完成", "交付完成"]
+              let explicit_done = ["Done", "已AllDone", "任务Done", "交付Done"]
                 .iter()
                 .any(|kw| reply_text.contains(kw))
-                && !["处理中", "进行中", "还在", "稍等", "还未完成", "还没完成", "暂未完成"]
+                && !["处理中", "In Progress", "还在", "稍等", "还未Done", "还没Done", "暂未Done"]
                   .iter()
                   .any(|kw| reply_text.contains(kw));
               if !extracted_deliverables.is_empty() || explicit_done {
@@ -3378,7 +3378,7 @@ impl SessionManager {
         let stage_label = primary_template_step
           .as_ref()
           .map(|s| s.1.clone())
-          .unwrap_or_else(|| format!("A2A 接力 #{next_hop}"));
+          .unwrap_or_else(|| format!("A2A Relay #{next_hop}"));
 
         let relay_prompt = Self::build_a2a_relay_prompt(
           &speaker_alias,
@@ -3407,7 +3407,7 @@ impl SessionManager {
               if target_count == 1 {
                 stage_label.clone()
               } else {
-                format!("A2A 接力 #{next_hop}")
+                format!("A2A Relay #{next_hop}")
               }
             });
           let target_step_instr = target_step.as_ref().map(|s| s.2.clone());
@@ -3569,7 +3569,7 @@ impl SessionManager {
       };
       let max_rounds = locked.store.group_chats[group_index].max_relay_hops.clamp(1, 3);
       let commander_alias = Self::resolve_member_alias_locked(&locked, &commander_key)
-        .unwrap_or_else(|| "指挥官".to_string());
+        .unwrap_or_else(|| "Commander".to_string());
       let workers = Self::commander_workers(&locked, group_index, &commander_key);
       let Some(task) = locked.store.group_chats[group_index].messages.iter_mut()
         .find(|message| message.id == initial_cmd_msg_id)

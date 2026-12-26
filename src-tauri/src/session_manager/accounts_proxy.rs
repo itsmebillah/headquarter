@@ -13,7 +13,7 @@ impl SessionManager {
     let warm_restore = {
       let mut locked = self.inner.lock().await;
       let spec = resolve_provider(&provider_id)
-        .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+        .ok_or_else(|| "未找到对应的服务Configure".to_string())?;
       locked.active_group_id = None;
       locked.selected_provider_id = provider_id.clone();
       self.hide_foreground_slot(app, next_seq, &mut locked).await;
@@ -48,7 +48,7 @@ impl SessionManager {
     {
       let mut locked = self.inner.lock().await;
       let _ = resolve_provider(&provider_id)
-        .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+        .ok_or_else(|| "未找到对应的服务Configure".to_string())?;
       locked.active_group_id = None;
       locked.selected_provider_id = provider_id;
       self.hide_foreground_slot(app, next_seq, &mut locked).await;
@@ -106,9 +106,9 @@ impl SessionManager {
   ) -> Result<(Option<ManagerSnapshot>, AccountKey, String, bool), String> {
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
     let spec = resolve_provider(&provider_id)
-      .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+      .ok_or_else(|| "未找到对应的服务Configure".to_string())?;
     if !spec.info.enabled {
-      return Err(format!("{} 当前待接入，暂不支持添加内嵌账号", spec.info.name));
+      return Err(format!("{} 当前待接入，暂不支持添加内嵌Account", spec.info.name));
     }
     let trimmed = raw_alias.trim();
     let (alias, auto_alias) = if trimmed.is_empty() {
@@ -116,14 +116,14 @@ impl SessionManager {
         let fallback_name = spec.info.short_name.trim();
         (
           if fallback_name.is_empty() {
-            "自定义账号".to_string()
+            "CustomAccount".to_string()
           } else {
             fallback_name.to_string()
           },
           false,
         )
       } else {
-        ("待登录账号".to_string(), true)
+        ("待Sign InAccount".to_string(), true)
       }
     } else {
       (trimmed.to_string(), false)
@@ -180,7 +180,7 @@ impl SessionManager {
     let (created_key, profile_dir) = {
       let mut locked = self.inner.lock().await;
       if !locked.conflicts.is_empty() {
-        return Err("请先处理 UUID 归属冲突后再新增账号".to_string());
+        return Err("请先处理 UUID 归属冲突后再Add account".to_string());
       }
 
       let uuid = loop {
@@ -202,7 +202,7 @@ impl SessionManager {
 
       if let Some(ref pid) = clean_pool_id {
         if !locked.store.proxy_pools.iter().any(|p| &p.id == pid) {
-          return Err("所选代理池不存在".to_string());
+          return Err("所选Proxies不存在".to_string());
         }
       }
 
@@ -333,7 +333,7 @@ impl SessionManager {
           .iter()
           .find(|a| a.provider_id == created_key.provider_id && a.uuid == created_key.uuid)
           .map(|a| a.alias.clone())
-          .unwrap_or_else(|| "待登录账号".to_string())
+          .unwrap_or_else(|| "待Sign InAccount".to_string())
       };
 
       if switch_and_sync {
@@ -341,7 +341,7 @@ impl SessionManager {
         let _ = self.switch_account_internal(app, created_key.clone(), false).await?;
         let snap = {
           let mut locked = self.inner.lock().await;
-          locked.notice = Some("已通过 Cookie 添加一个账号".to_string());
+          locked.notice = Some("已通过 Cookie 添加一个Account".to_string());
           Self::snapshot_from_locked(&locked)
         };
         self.emit_snapshot(app, &snap);
@@ -359,7 +359,7 @@ impl SessionManager {
         .iter()
         .find(|a| a.provider_id == created_key.provider_id && a.uuid == created_key.uuid)
         .map(|a| a.alias.clone())
-        .unwrap_or_else(|| "待登录账号".to_string())
+        .unwrap_or_else(|| "待Sign InAccount".to_string())
     };
     if switch_and_sync {
       let snap = self.switch_account_internal(app, created_key.clone(), false).await?;
@@ -382,7 +382,7 @@ impl SessionManager {
   ) -> Result<ProxyTestResult, String> {
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
     let entry_url = resolve_provider(&provider_id)
-      .ok_or_else(|| "未找到对应的服务配置".to_string())?
+      .ok_or_else(|| "未找到对应的服务Configure".to_string())?
       .info
       .entry_url;
 
@@ -436,14 +436,14 @@ impl SessionManager {
             .proxy_pools
             .iter()
             .find(|p| p.id == pool_id)
-            .ok_or_else(|| "所选代理池不存在".to_string())?;
+            .ok_or_else(|| "所选Proxies不存在".to_string())?;
           if let Some(pref_id) = clean_pref_node_id {
             if let Some(reason) = crate::singbox_sidecar::get_skipped_pool_node_reason(pool_id, pref_id) {
               return Err(format!("所选节点未通过 sing-box 校验：{reason}"));
             }
             if let Some(sub_node) = pool.subscription_nodes.iter().find(|n| n.id == pref_id) {
               if !sub_node.enabled {
-                return Err("所选节点当前未启用，请先在代理池中勾选并保存".to_string());
+                return Err("所选节点当前Off，请先在Proxies中勾选并Save".to_string());
               }
               PoolProbeResolution::TempSubNode {
                 pool_name: pool.name.clone(),
@@ -452,12 +452,12 @@ impl SessionManager {
                 enable_ipv6: locked.store.settings.relay_proxy.enable_ipv6,
               }
             } else {
-              return Err("所选指定节点不在当前代理池中，请重新选择或保存代理池".to_string());
+              return Err("所选指定节点不在当前Proxies中，请重新选择或SaveProxies".to_string());
             }
           } else if pool.subscription_nodes.iter().any(|n| n.enabled) {
             PoolProbeResolution::NeedsRuntimeSync
           } else {
-            return Err("所选代理池内没有可用节点（如已勾选订阅节点请先保存代理池）".to_string());
+            return Err("所选Proxies内没有可用节点（如已勾选Subscription请先SaveProxies）".to_string());
           }
         }
       };
@@ -470,7 +470,7 @@ impl SessionManager {
           bypass_tun,
           enable_ipv6,
         } => {
-          let route_tag = format!("池「{}」· {} (固定)", pool_name, node.name);
+          let route_tag = format!("池「{}」· {} (Fixed)", pool_name, node.name);
           return crate::singbox_sidecar::probe_subscription_node_temp(
             app,
             &node,
@@ -485,7 +485,7 @@ impl SessionManager {
           self.sync_singbox_runtime(app).await?;
           let locked = self.inner.lock().await;
           let Some(item) = resolve_candidate(&locked.store)? else {
-            return Err("所选代理池内没有可用节点（如已勾选订阅节点请先保存代理池）".to_string());
+            return Err("所选Proxies内没有可用节点（如已勾选Subscription请先SaveProxies）".to_string());
           };
           Some(item)
         }
@@ -499,7 +499,7 @@ impl SessionManager {
         "池「{}」· {} ({})",
         pool_name,
         node_name,
-        if pinned { "固定" } else { "自动" }
+        if pinned { "Fixed" } else { "Auto" }
       );
       let proxy_str = candidate_url.to_string();
       let (res, exit_info) = tokio::join!(
@@ -559,7 +559,7 @@ impl SessionManager {
         )
       };
       let relay_spec =
-        relay_spec.ok_or_else(|| "请先在「代理池」中启用并配置全局前置线路代理".to_string())?;
+        relay_spec.ok_or_else(|| "请先在「Proxies」中Enable并Configure全局前置线路代理".to_string())?;
       return crate::singbox_sidecar::probe_chained_proxy_temp(
         app,
         &relay_spec,
@@ -601,27 +601,27 @@ impl SessionManager {
     proxy_via_relay: Option<bool>,
   ) -> Result<ManagerSnapshot, String> {
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的Account UUID".to_string())?;
     let alias = raw_alias.trim();
     if alias.is_empty()
       && raw_timezone.is_none()
       && raw_proxy_pool_id.is_none()
       && (raw_proxy_url.is_none() || !platform::SUPPORTS_ACCOUNT_PROXY)
     {
-      return Err("账号别名不能为空".to_string());
+      return Err("Account别名不能为空".to_string());
     }
     let proxy_update = raw_proxy_url.map(platform::parse_account_proxy).transpose()?;
     let timezone_update = raw_timezone.map(platform::parse_account_timezone).transpose()?;
 
     let mut locked = self.inner.lock().await;
     let spec = resolve_provider(&provider_id)
-      .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+      .ok_or_else(|| "未找到对应的服务Configure".to_string())?;
     let index = locked
       .store
       .accounts
       .iter()
       .position(|a| a.provider_id == provider_id && a.uuid == uuid)
-      .ok_or_else(|| "未找到匹配的账号记录".to_string())?;
+      .ok_or_else(|| "未找到匹配的Account记录".to_string())?;
     let mut updated = locked.store.accounts[index].clone();
     if !alias.is_empty() {
       updated.alias = alias.to_string();
@@ -638,7 +638,7 @@ impl SessionManager {
         }
       } else {
         if !locked.store.proxy_pools.iter().any(|p| p.id == clean_pid) {
-          return Err("所选代理池不存在".to_string());
+          return Err("所选Proxies不存在".to_string());
         }
         updated.proxy_pool_id = Some(clean_pid.to_string());
         updated.proxy_url = None;
@@ -770,7 +770,7 @@ impl SessionManager {
   ) -> Result<ManagerSnapshot, String> {
     let name = raw_name.trim();
     if name.is_empty() {
-      return Err("代理池名称不能为空".to_string());
+      return Err("Proxy pool name不能为空".to_string());
     }
     let has_nonempty_manual = raw_proxies
       .iter()
@@ -778,7 +778,7 @@ impl SessionManager {
     let sub_nodes = subscription_nodes.unwrap_or_default();
     let has_active_sub = sub_nodes.iter().any(|n| n.enabled);
     if !has_nonempty_manual && !has_active_sub {
-      return Err("请至少输入一条有效代理地址，或拉取并勾选至少 1 个订阅节点".to_string());
+      return Err("请至少输入一条有效代理地址，或拉取并勾选至少 1 个Subscription".to_string());
     }
     let proxies = if has_nonempty_manual {
       Self::expand_proxy_pool_entries(raw_proxies)?
@@ -1024,7 +1024,7 @@ impl SessionManager {
   ) -> Result<ManagerSnapshot, String> {
     let provider_id =
       ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的Account UUID".to_string())?;
     let next_nonce: String = Uuid::new_v4().simple().to_string().chars().take(10).collect();
 
     let mut locked = self.inner.lock().await;
@@ -1033,7 +1033,7 @@ impl SessionManager {
       .accounts
       .iter()
       .position(|a| a.provider_id == provider_id && a.uuid == uuid)
-      .ok_or_else(|| "未找到匹配的账号记录".to_string())?;
+      .ok_or_else(|| "未找到匹配的Account记录".to_string())?;
 
     let old_effective = Self::resolve_account_effective_proxy(&locked.store, &locked.store.accounts[index])
       .ok()
@@ -1053,7 +1053,7 @@ impl SessionManager {
       crate::protocol_client::evict_protocol_http_client(Some(&new_eff));
     }
 
-    let notice_text = format!("已为「{alias}」刷新代理会话 IP");
+    let notice_text = format!("已为「{alias}」Refresh代理Session IP");
     let key = AccountKey {
       provider_id: provider_id.clone(),
       uuid: uuid.clone(),
@@ -1174,14 +1174,14 @@ impl SessionManager {
     };
 
     if enabled && clean_pool_id.is_none() && clean_manual_url.is_none() {
-      return Err("启用前置线路中转时，请选择代理池节点或填写有效代理地址".to_string());
+      return Err("Enable前置线路中转时，请选择Proxies节点或填写有效代理地址".to_string());
     }
 
     let snap = {
       let mut locked = self.inner.lock().await;
       if let Some(ref pid) = clean_pool_id {
         if !locked.store.proxy_pools.iter().any(|p| &p.id == pid) {
-          return Err("所选前置代理池不存在".to_string());
+          return Err("所选前置Proxies不存在".to_string());
         }
       }
       let next_bypass = bypass_tun.unwrap_or(locked.store.settings.relay_proxy.bypass_tun);
@@ -1198,7 +1198,7 @@ impl SessionManager {
         && crate::singbox_sidecar::resolve_relay_outbound(&next_cfg, &locked.store.proxy_pools)
           .is_none()
       {
-        return Err("所选前置线路节点无效或当前代理池暂无可用节点".to_string());
+        return Err("所选前置线路节点无效或当前Proxies暂无可用节点".to_string());
       }
       let prev = locked.store.settings.relay_proxy.clone();
       locked.store.settings.relay_proxy = next_cfg;
@@ -1227,9 +1227,9 @@ impl SessionManager {
         }
       }
       locked.notice = Some(if enabled {
-        "已保存并启用全局前置线路中转代理".to_string()
+        "已Save并Enable全局前置线路中转代理".to_string()
       } else {
-        "已关闭全局前置线路中转代理".to_string()
+        "已Close全局前置线路中转代理".to_string()
       });
       Self::snapshot_from_locked(&locked)
     };
@@ -1255,7 +1255,7 @@ impl SessionManager {
     let sub_nodes = subscription_nodes.unwrap_or_default();
     let has_active_sub = sub_nodes.iter().any(|n| n.enabled);
     if !has_nonempty_manual && !has_active_sub {
-      return Err("请至少输入一条有效代理地址或勾选至少 1 个订阅节点".to_string());
+      return Err("请至少输入一条有效代理地址或勾选至少 1 个Subscription".to_string());
     }
     let effective_ipv6 = if let Some(v) = enable_ipv6 {
       v
@@ -1341,7 +1341,7 @@ impl SessionManager {
     let provider_id =
       ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
     let spec = resolve_provider(&provider_id)
-      .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+      .ok_or_else(|| "未找到对应的服务Configure".to_string())?;
     let entry_url = spec.info.entry_url;
 
     let (accounts, pools, relay_enabled) = {
@@ -1459,7 +1459,7 @@ impl SessionManager {
               .as_deref()
               .and_then(|k| result_map.get(k))
               .cloned()
-              .unwrap_or((false, None, "绑定的代理池或指定节点不可用".to_string()));
+              .unwrap_or((false, None, "绑定的Proxies或指定节点不可用".to_string()));
             out.push(AccountProxyHealthResult {
               provider_id: acc.provider_id,
               uuid: acc.uuid,
@@ -1467,7 +1467,7 @@ impl SessionManager {
               ok,
               latency_ms,
               message,
-              route_label: matched_name.map(|name| format!("{} · {} (固定)", pool.name, name)),
+              route_label: matched_name.map(|name| format!("{} · {} (Fixed)", pool.name, name)),
             });
             continue;
           }
@@ -1539,7 +1539,7 @@ impl SessionManager {
               "{} · {} ({})",
               pool.name,
               ordered_names[idx],
-              if pinned { "固定" } else { "自动" }
+              if pinned { "Fixed" } else { "Auto" }
             ))
           };
           let ok = ok_count > 0;
@@ -1549,7 +1549,7 @@ impl SessionManager {
             .unwrap_or_default();
           let message = if ok {
             format!(
-              "{route_prefix}代理池「{}」可用 ({}/{} 节点 · {}ms)",
+              "{route_prefix}Proxies「{}」可用 ({}/{} 节点 · {}ms)",
               pool.name,
               ok_count,
               total_nodes,
@@ -1557,9 +1557,9 @@ impl SessionManager {
             )
           } else {
             format!(
-              "{route_prefix}代理池「{}」全部节点不可用：{}",
+              "{route_prefix}Proxies「{}」All节点不可用：{}",
               pool.name,
-              first_err.unwrap_or_else(|| "连接失败".to_string())
+              first_err.unwrap_or_else(|| "Connection failed".to_string())
             )
           };
           out.push(AccountProxyHealthResult {
@@ -1579,7 +1579,7 @@ impl SessionManager {
           let (ok, latency_ms, message) = result_map
             .get(chained.as_str())
             .cloned()
-            .unwrap_or((false, None, "中转链式代理未检测到状态".to_string()));
+            .unwrap_or((false, None, "中转链式代理未检测到Status".to_string()));
           out.push(AccountProxyHealthResult {
             provider_id: acc.provider_id,
             uuid: acc.uuid,
@@ -1604,7 +1604,7 @@ impl SessionManager {
         let (ok, latency_ms, message) = result_map
           .get(&resolved_single)
           .cloned()
-          .unwrap_or((false, None, "未检测到代理状态".to_string()));
+          .unwrap_or((false, None, "未检测到代理Status".to_string()));
         out.push(AccountProxyHealthResult {
           provider_id: acc.provider_id,
           uuid: acc.uuid,
@@ -1621,7 +1621,7 @@ impl SessionManager {
           configured: false,
           ok: true,
           latency_ms: None,
-          message: "未配置独立代理（使用系统网络）".to_string(),
+          message: "No dedicated proxy. Using the system network.".to_string(),
           route_label: None,
         });
       }
@@ -1636,24 +1636,24 @@ impl SessionManager {
     raw_uuid: &str,
   ) -> Result<(), String> {
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的Account UUID".to_string())?;
     let key = AccountKey {
       provider_id: provider_id.clone(),
       uuid,
     };
     let locked = self.inner.lock().await;
     if !locked.conflicts.is_empty() {
-      return Err("存在 UUID 归属冲突，请先完成归属裁决".to_string());
+      return Err("存在 UUID 归属冲突，请先Done归属裁决".to_string());
     }
     if locked.store.pending_cleanup.contains(&key)
       || !locked.store.accounts.iter().any(|account| {
         account.provider_id == key.provider_id && account.uuid == key.uuid
       })
     {
-      return Err("账号归属核对失败，未找到可用的账号".to_string());
+      return Err("Account归属核对Failed，未找到可用的Account".to_string());
     }
     let spec = resolve_provider(&provider_id)
-      .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+      .ok_or_else(|| "未找到对应的服务Configure".to_string())?;
     if !spec.info.enabled {
       return Err("该服务尚未开放应用内嵌".to_string());
     }
@@ -1662,11 +1662,11 @@ impl SessionManager {
     #[cfg(target_os = "macos")]
     {
       drop(locked);
-      let uuid = Uuid::parse_str(&key.uuid).map_err(|_| "账号资料标识无效".to_string())?;
+      let uuid = Uuid::parse_str(&key.uuid).map_err(|_| "Account资料标识无效".to_string())?;
       let specs =
         platform::read_macos_cookie_specs_for_hosts(app, uuid, spec.cookie_hosts()).await?;
       if specs.is_empty() {
-        return Err("该账号暂无可复制的 Cookie，请先登录".to_string());
+        return Err("该Account暂无可Copy的 Cookie，请先Sign In".to_string());
       }
       if let Ok((_, summary)) = platform::read_macos_cookies_for_url(app, uuid, url).await {
         self.apply_cookie_expiry_summary(app, &key, summary).await;
@@ -1684,7 +1684,7 @@ impl SessionManager {
       let summary_res = self.read_windows_cookies_for_url(app, &key, url).await;
       let specs = specs_res?;
       if specs.is_empty() {
-        return Err("该账号暂无可复制的 Cookie，请先登录".to_string());
+        return Err("该Account暂无可Copy的 Cookie，请先Sign In".to_string());
       }
       if let Ok((_, summary)) = summary_res {
         self.apply_cookie_expiry_summary(app, &key, summary).await;
@@ -1707,7 +1707,7 @@ impl SessionManager {
       )
       .await?;
       if mobile_specs.is_empty() {
-        return Err("该账号暂无可复制的 Cookie，请先登录".to_string());
+        return Err("该Account暂无可Copy的 Cookie，请先Sign In".to_string());
       }
       let specs: Vec<platform::ImportedCookieSpec> = mobile_specs
         .into_iter()
@@ -1729,7 +1729,7 @@ impl SessionManager {
     {
       drop(locked);
       let _ = (app, url);
-      Err("当前平台不支持复制 Cookie".to_string())
+      Err("当前平台不支持Copy Cookie".to_string())
     }
   }
 
@@ -1748,7 +1748,7 @@ impl SessionManager {
       let current_ms = now_ms();
       let cookies = webview
         .cookies_for_url(url)
-        .map_err(|_| "读取账号 Cookie 失败".to_string())?;
+        .map_err(|_| "读取Account Cookie Failed".to_string())?;
       let mut pairs = Vec::with_capacity(cookies.len());
       let mut metas = Vec::with_capacity(cookies.len());
       for cookie in &cookies {
@@ -1774,8 +1774,8 @@ impl SessionManager {
     });
     tokio::time::timeout(std::time::Duration::from_secs(12), task)
       .await
-      .map_err(|_| "读取账号 Cookie 超时".to_string())?
-      .map_err(|_| "读取账号 Cookie 中断".to_string())?
+      .map_err(|_| "读取Account Cookie Timeout".to_string())?
+      .map_err(|_| "读取Account Cookie 中断".to_string())?
   }
 
   #[cfg(windows)]
@@ -1785,7 +1785,7 @@ impl SessionManager {
     key: &AccountKey,
     label_prefix: &str,
   ) -> Result<Option<(PathBuf, Uuid, tauri::Webview, Option<tokio::sync::OwnedSemaphorePermit>)>, String> {
-    let uuid = Uuid::parse_str(&key.uuid).map_err(|_| "账号资料标识无效".to_string())?;
+    let uuid = Uuid::parse_str(&key.uuid).map_err(|_| "Account资料标识无效".to_string())?;
     let (profile_dir, existing, proxy) = {
       let locked = self.inner.lock().await;
       let p_dir = locked.app_data_dir.join("profiles").join(&key.uuid);
@@ -1801,7 +1801,7 @@ impl SessionManager {
           .accounts
           .iter()
           .find(|account| account.provider_id == key.provider_id && account.uuid == key.uuid)
-          .ok_or_else(|| "未找到可用的账号".to_string())?;
+          .ok_or_else(|| "未找到可用的Account".to_string())?;
         Self::resolve_account_effective_proxy(&locked.store, account)?
       };
       (p_dir, existing_wv, proxy_opt)
@@ -1819,7 +1819,7 @@ impl SessionManager {
       Arc::clone(&self.windows_cookie_read_semaphore).acquire_owned(),
     )
     .await
-    .map_err(|_| "Cookie 读取超时，请稍后重试".to_string())?
+    .map_err(|_| "Cookie 读取Timeout，请稍后Retry".to_string())?
     .map_err(|_| "Cookie 读取队列不可用".to_string())?;
     {
       let locked = self.inner.lock().await;
@@ -1860,7 +1860,7 @@ impl SessionManager {
       .resolve_or_create_windows_cookie_webview(app, key, "cookie")
       .await?
     else {
-      return Err("该账号暂无可复制的 Cookie，请先登录".to_string());
+      return Err("该Account暂无可Copy的 Cookie，请先Sign In".to_string());
     };
 
     let result = async {
@@ -1915,7 +1915,7 @@ impl SessionManager {
     #[cfg(target_os = "macos")]
     {
       let _ = (url, proxy_raw, profile_dir);
-      let parsed_uuid = Uuid::parse_str(&key.uuid).map_err(|_| "账号资料标识无效".to_string())?;
+      let parsed_uuid = Uuid::parse_str(&key.uuid).map_err(|_| "Account资料标识无效".to_string())?;
       platform::write_macos_cookies_to_store(app, parsed_uuid, specs, clear_hosts).await?;
       let seeded_header = specs
         .iter()
@@ -1937,7 +1937,7 @@ impl SessionManager {
     #[cfg(all(desktop, not(target_os = "macos")))]
     {
       let _ = url;
-      let parsed_uuid = Uuid::parse_str(&key.uuid).map_err(|_| "账号资料标识无效".to_string())?;
+      let parsed_uuid = Uuid::parse_str(&key.uuid).map_err(|_| "Account资料标识无效".to_string())?;
       #[cfg(not(windows))]
       let tauri_cookies = specs
         .iter()
@@ -1973,7 +1973,7 @@ impl SessionManager {
           #[cfg(not(windows))]
           let temp_wv = window
             .add_child(build(), position, size)
-            .map_err(|_| "无法创建 Cookie 导入视图，请重试".to_string())?;
+            .map_err(|_| "无法创建 Import Cookie视图，请Retry".to_string())?;
           let _ = temp_wv.hide();
           (temp_wv, true)
         }
@@ -2003,7 +2003,7 @@ impl SessionManager {
           }
           for cookie in tauri_cookies {
             wv.set_cookie(cookie)
-              .map_err(|err| format!("写入 Cookie 失败: {err}"))?;
+              .map_err(|err| format!("写入 Cookie Failed: {err}"))?;
           }
         }
         tokio::time::sleep(std::time::Duration::from_millis(350)).await;
@@ -2091,7 +2091,7 @@ impl SessionManager {
     #[cfg(not(any(desktop, mobile)))]
     {
       let _ = (self, app, key, url, proxy_raw, profile_dir, specs);
-      Err("当前平台不支持导入 Cookie".to_string())
+      Err("当前平台不支持Import Cookie".to_string())
     }
   }
 
@@ -2103,7 +2103,7 @@ impl SessionManager {
     raw_cookies: &str,
   ) -> Result<ManagerSnapshot, String> {
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的Account UUID".to_string())?;
     let key = AccountKey {
       provider_id: provider_id.clone(),
       uuid: uuid.clone(),
@@ -2112,19 +2112,19 @@ impl SessionManager {
     let (spec, url, default_host, proxy_raw, profile_dir) = {
       let locked = self.inner.lock().await;
       if !locked.conflicts.is_empty() {
-        return Err("存在 UUID 归属冲突，请先完成归属裁决".to_string());
+        return Err("存在 UUID 归属冲突，请先Done归属裁决".to_string());
       }
       if locked.store.pending_cleanup.contains(&key) {
-        return Err("该账号正在清理缓存，请稍后再试".to_string());
+        return Err("该Account正在清理缓存，请稍后再试".to_string());
       }
       let account = locked
         .store
         .accounts
         .iter()
         .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
-        .ok_or_else(|| "未找到对应的账号记录".to_string())?;
+        .ok_or_else(|| "未找到对应的Account记录".to_string())?;
       let spec = resolve_provider(&provider_id)
-        .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+        .ok_or_else(|| "未找到对应的服务Configure".to_string())?;
       if !spec.info.enabled {
         return Err("该服务尚未开放应用内嵌".to_string());
       }
@@ -2241,7 +2241,7 @@ impl SessionManager {
         self.schedule_auth_cloud_push(app);
         let snap = {
           let mut locked = self.inner.lock().await;
-          locked.notice = Some("已通过 Cookie 更新账号登录态并刷新页面".to_string());
+          locked.notice = Some("已通过 Cookie UpdateAccount Sign-In态并Refresh页面".to_string());
           Self::snapshot_from_locked(&locked)
         };
         self.emit_snapshot(app, &snap);
@@ -2259,7 +2259,7 @@ impl SessionManager {
       self.schedule_auth_cloud_push(app);
       let snap = {
         let mut locked = self.inner.lock().await;
-        locked.notice = Some("已通过 Cookie 更新账号登录态，点击账号即可加载".to_string());
+        locked.notice = Some("已通过 Cookie UpdateAccount Sign-In态，点击Account即可加载".to_string());
         Self::snapshot_from_locked(&locked)
       };
       self.emit_snapshot(app, &snap);
@@ -2302,7 +2302,7 @@ impl SessionManager {
         }
         locked.persist_or_notify(MessageWrites::Unchanged);
         self.mark_store_dirty();
-        locked.notice = Some("已通过 Cookie 更新账号登录态，点击账号即可进入".to_string());
+        locked.notice = Some("已通过 Cookie UpdateAccount Sign-In态，点击Account即可进入".to_string());
         Self::snapshot_from_locked(&locked)
       };
       self.schedule_auth_cloud_push(app);
@@ -2313,7 +2313,7 @@ impl SessionManager {
     #[cfg(not(any(desktop, mobile)))]
     {
       let _ = (win_cold_summary, cookie_hint);
-      Err("当前平台不支持导入 Cookie".to_string())
+      Err("当前平台不支持Import Cookie".to_string())
     }
   }
 
@@ -2324,7 +2324,7 @@ impl SessionManager {
     raw_uuid: &str,
   ) -> Result<ManagerSnapshot, String> {
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的Account UUID".to_string())?;
     let key = AccountKey {
       provider_id: provider_id.clone(),
       uuid: uuid.clone(),
@@ -2346,14 +2346,14 @@ impl SessionManager {
     let (closed_desktop_view, removed_via_relay, profile_dir_for_dot) = {
       let mut locked = self.inner.lock().await;
       if !locked.conflicts.is_empty() {
-        return Err("存在 UUID 归属冲突，请先完成归属裁决".to_string());
+        return Err("存在 UUID 归属冲突，请先Done归属裁决".to_string());
       }
       let idx = locked
         .store
         .accounts
         .iter()
         .position(|a| a.provider_id == provider_id && a.uuid == uuid)
-        .ok_or_else(|| "账号归属核对失败，未找到该账号".to_string())?;
+        .ok_or_else(|| "Account归属核对Failed，未找到该Account".to_string())?;
 
       let previous = locked.store.clone();
       let removed_via_relay = locked.store.accounts.remove(idx).proxy_via_relay;
@@ -2471,7 +2471,7 @@ impl SessionManager {
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
     let mut locked = self.inner.lock().await;
     if !locked.conflicts.is_empty() {
-      return Err("存在 UUID 归属冲突，请先处理冲突后再调整顺序".to_string());
+      return Err("存在 UUID 归属冲突，请先处理冲突后再Manage顺序".to_string());
     }
 
     let slot_indices: Vec<usize> = locked
@@ -2483,7 +2483,7 @@ impl SessionManager {
       .collect();
 
     if ordered_uuids.len() != slot_indices.len() {
-      return Err("账号数量变化，请刷新后重试".to_string());
+      return Err("Account数量变化，请Refresh后Retry".to_string());
     }
 
     let existing_by_uuid: HashMap<String, usize> = slot_indices
@@ -2494,13 +2494,13 @@ impl SessionManager {
     let mut seen = HashSet::with_capacity(ordered_uuids.len());
     let mut reordered = Vec::with_capacity(ordered_uuids.len());
     for raw_uuid in ordered_uuids {
-      let uuid = normalize_uuid(&raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+      let uuid = normalize_uuid(&raw_uuid).ok_or_else(|| "无效的Account UUID".to_string())?;
       if !seen.insert(uuid.clone()) {
-        return Err("存在重复的账号排序项".to_string());
+        return Err("存在重复的Account排序项".to_string());
       }
       let &src_idx = existing_by_uuid
         .get(&uuid)
-        .ok_or_else(|| "账号列表已变更，请刷新后重试".to_string())?;
+        .ok_or_else(|| "AccountList已变更，请Refresh后Retry".to_string())?;
       reordered.push(locked.store.accounts[src_idx].clone());
     }
 
@@ -2530,7 +2530,7 @@ impl SessionManager {
     ordered_provider_ids: Vec<String>,
   ) -> Result<ManagerSnapshot, String> {
     if ordered_provider_ids.is_empty() {
-      return Err("服务排序列表不能为空".to_string());
+      return Err("Service order list cannot be empty.".to_string());
     }
     let valid_ids: Vec<String> = all_provider_infos()
       .into_iter()
@@ -2545,7 +2545,7 @@ impl SessionManager {
         return Err("无效的服务标识".to_string());
       }
       if !seen.insert(id.clone()) {
-        return Err("存在重复的服务排序项".to_string());
+        return Err("Duplicate service entry in reorder list.".to_string());
       }
       next_order.push(id);
     }
@@ -2581,7 +2581,7 @@ impl SessionManager {
     let mut locked = self.inner.lock().await;
     let total = locked.store.group_chats.len();
     if ordered_group_ids.len() != total {
-      return Err("群聊数量已变化，请刷新后重试".to_string());
+      return Err("Group chat count changed. Refresh and try again.".to_string());
     }
     let idx_by_id: HashMap<String, usize> = locked
       .store
@@ -2595,11 +2595,11 @@ impl SessionManager {
     for raw_id in ordered_group_ids {
       let id = raw_id.trim().to_string();
       if id.is_empty() || !seen.insert(id.clone()) {
-        return Err("存在无效或重复的群聊排序项".to_string());
+        return Err("Invalid or duplicate group chat entry in reorder list.".to_string());
       }
       let &src_idx = idx_by_id
         .get(&id)
-        .ok_or_else(|| "群聊列表已变更，请刷新后重试".to_string())?;
+        .ok_or_else(|| "Group chat list changed. Refresh and try again.".to_string())?;
       reordered.push(locked.store.group_chats[src_idx].clone());
     }
 

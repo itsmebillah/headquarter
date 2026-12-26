@@ -1050,7 +1050,7 @@ mod tests {
     )
     .unwrap();
 
-    // 仅远程生效：builtin < remote
+    // builtin < remote
     let after_remote = load_effective_adapters_with_key(&dir, &pk_b64);
     assert_eq!(
       after_remote.iter().find(|a| a.id == "muse").unwrap().name,
@@ -1058,7 +1058,7 @@ mod tests {
     );
     assert!(after_remote.iter().any(|a| a.id == "remote_only"));
 
-    // 本地覆盖远程：builtin < remote < local
+    // builtin < remote < local
     let local_json = r##"[{"id":"muse","name":"Muse Local","hostPatterns":["muse.ai"]}]"##;
     validate_and_save_overrides(&dir, local_json).unwrap();
     let after_local = load_effective_adapters_with_key(&dir, &pk_b64);

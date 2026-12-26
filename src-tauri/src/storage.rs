@@ -1993,13 +1993,13 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
     for item in arr {
       let item_obj = item
         .as_object()
-        .ok_or_else(|| "账号条目格式错误".to_string())?;
+        .ok_or_else(|| "Account条目格式错误".to_string())?;
       let raw_uuid = item_obj
         .get("uuid")
         .or_else(|| item_obj.get("id"))
         .and_then(|v| v.as_str())
-        .ok_or_else(|| "账号缺少 UUID".to_string())?;
-      let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "账号 UUID 非法".to_string())?;
+        .ok_or_else(|| "Account缺少 UUID".to_string())?;
+      let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "Account UUID 非法".to_string())?;
       let provider_id = match item_obj.get("providerId").or_else(|| item_obj.get("provider_id")) {
         Some(v) => {
           let s = v.as_str().ok_or_else(|| "providerId 非法".to_string())?;
@@ -2013,7 +2013,7 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
           }
         }
         None if is_legacy => ProviderId::muse(),
-        None => return Err("新版配置账号缺少 providerId".to_string()),
+        None => return Err("NewConfigureAccount缺少 providerId".to_string()),
       };
       if !provider_id.is_builtin() && !valid_custom_ids.contains(provider_id.as_str()) {
         dirty = true;
@@ -2025,7 +2025,7 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         .and_then(|v| v.as_str())
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| format!("账号 {}", &uuid[..8]));
+        .unwrap_or_else(|| format!("Account {}", &uuid[..8]));
       let created_at_ms = item_obj
         .get("createdAtMs")
         .or_else(|| item_obj.get("created_at_ms"))
@@ -3008,10 +3008,10 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
               dirty = true;
               if let Some(task) = task.as_mut() {
                 task.submission_unconfirmed |= raw_status == GroupReplyStatus::Streaming;
-                error.get_or_insert_with(|| "上次应用退出时未完成生成".to_string());
+                error.get_or_insert_with(|| "上次应用Sign out时未Done生成".to_string());
                 GroupReplyStatus::Error
               } else if content.trim().is_empty() {
-                error.get_or_insert_with(|| "上次应用退出时未完成生成".to_string());
+                error.get_or_insert_with(|| "上次应用Sign out时未Done生成".to_string());
                 GroupReplyStatus::Error
               } else {
                 GroupReplyStatus::Done
@@ -3093,7 +3093,7 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
             .filter(|s| !s.is_empty());
           let status = if status == GroupReplyStatus::WaitingApproval && pending_approval.is_none() {
             dirty = true;
-            error.get_or_insert_with(|| "上次授权请求状态不完整".to_string());
+            error.get_or_insert_with(|| "上次授权请求Status不完整".to_string());
             GroupReplyStatus::Error
           } else {
             status
@@ -3416,14 +3416,14 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
       ) {
         dirty = true;
         if msg.content.trim().is_empty() {
-          msg.error.get_or_insert_with(|| "上次应用退出时未完成生成".to_string());
+          msg.error.get_or_insert_with(|| "上次应用Sign out时未Done生成".to_string());
           msg.status = GroupReplyStatus::Error;
         } else {
           msg.status = GroupReplyStatus::Done;
         }
       } else if msg.status == GroupReplyStatus::WaitingApproval && msg.pending_approval.is_none() {
         dirty = true;
-        msg.error.get_or_insert_with(|| "上次授权请求状态不完整".to_string());
+        msg.error.get_or_insert_with(|| "上次授权请求Status不完整".to_string());
         msg.status = GroupReplyStatus::Error;
       }
     }
@@ -3435,7 +3435,7 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         ) {
           dirty = true;
           if msg.content.trim().is_empty() {
-            msg.error.get_or_insert_with(|| "上次应用退出时未完成生成".to_string());
+            msg.error.get_or_insert_with(|| "上次应用Sign out时未Done生成".to_string());
             msg.status = GroupReplyStatus::Error;
           } else {
             msg.status = GroupReplyStatus::Done;
@@ -3504,9 +3504,9 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
 
 pub fn save_store_atomic(path: &Path, store: &AccountsStoreFile) -> Result<(), String> {
   if let Some(parent) = path.parent() {
-    fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败: {e}"))?;
+    fs::create_dir_all(parent).map_err(|e| format!("创建Configure目录Failed: {e}"))?;
   }
-  let bytes = serde_json::to_vec_pretty(store).map_err(|e| format!("序列化配置失败: {e}"))?;
+  let bytes = serde_json::to_vec_pretty(store).map_err(|e| format!("序列化ConfigureFailed: {e}"))?;
   let tmp_name = format!(
     ".accounts.json.tmp.{}",
     Uuid::new_v4().simple()
@@ -3514,29 +3514,29 @@ pub fn save_store_atomic(path: &Path, store: &AccountsStoreFile) -> Result<(), S
   let tmp_path = path.with_file_name(tmp_name);
 
   {
-    let mut file = File::create(&tmp_path).map_err(|e| format!("创建临时配置文件失败: {e}"))?;
+    let mut file = File::create(&tmp_path).map_err(|e| format!("创建临时Configure文件Failed: {e}"))?;
     file
       .write_all(&bytes)
-      .map_err(|e| format!("写入临时配置文件失败: {e}"))?;
+      .map_err(|e| format!("写入临时Configure文件Failed: {e}"))?;
     file
       .sync_all()
-      .map_err(|e| format!("同步临时配置文件失败: {e}"))?;
+      .map_err(|e| format!("Sync临时Configure文件Failed: {e}"))?;
   }
 
   fs::rename(&tmp_path, path).map_err(|e| {
     let _ = fs::remove_file(&tmp_path);
-    format!("原子替换 accounts.json 失败: {e}")
+    format!("原子替换 accounts.json Failed: {e}")
   })
 }
 
 fn read_legacy(path: &Path) -> Result<AccountsStoreFile, String> {
-  let bytes = fs::read(path).map_err(|error| format!("读取旧账号文件失败：{error}"))?;
-  let raw: Value = serde_json::from_slice(&bytes).map_err(|error| format!("旧账号文件格式错误：{error}"))?;
+  let bytes = fs::read(path).map_err(|error| format!("读取旧Account文件Failed：{error}"))?;
+  let raw: Value = serde_json::from_slice(&bytes).map_err(|error| format!("旧Account文件格式错误：{error}"))?;
   drop(bytes);
   let version = raw.get("version").map_or(Some(1), Value::as_u64)
-    .ok_or_else(|| "旧账号文件版本无效".to_string())?;
+    .ok_or_else(|| "旧Account文件版本无效".to_string())?;
   if version > u64::from(STORE_VERSION) || !raw.get("accounts").is_some_and(Value::is_array) {
-    return Err("旧账号文件版本或账号列表无效".to_string());
+    return Err("旧Account文件版本或AccountList无效".to_string());
   }
   let uses_legacy_keys = |value: &Value| value.as_object().is_some_and(|obj| {
     obj.keys().any(|name| name.contains('_'))
@@ -3567,7 +3567,7 @@ fn validate_legacy_counts(raw: &Value, store: &AccountsStoreFile) -> Result<(), 
       return Ok(&[]);
     };
     records.as_array().filter(|items| items.len() == count).map(Vec::as_slice)
-      .ok_or_else(|| format!("旧数据 {field} 条数校验失败"))
+      .ok_or_else(|| format!("旧数据 {field} 条数校验Failed"))
   }
 
   for (field, alias, count) in [
@@ -3584,7 +3584,7 @@ fn validate_legacy_counts(raw: &Value, store: &AccountsStoreFile) -> Result<(), 
     let messages = checked(item, "messages", "messages", group.messages.len())?;
     for (entry, message) in messages.iter().zip(&group.messages) {
       if entry.get("task").is_some_and(|task| !task.is_null()) && message.task.is_none() {
-        return Err("旧数据群聊任务校验失败".to_string());
+        return Err("旧数据Group chat任务校验Failed".to_string());
       }
     }
   }
@@ -3608,7 +3608,7 @@ pub fn load_or_migrate_store(path: &Path) -> LoadedAccountsStore {
   let conflicts = detect_conflicts(&store.accounts);
   if !conflicts.is_empty() {
     store.last_committed = None;
-    startup_notice = Some("检测到账号 UUID 归属冲突，已停留在管理页等待处理".to_string());
+    startup_notice = Some("检测到Account UUID 归属冲突，已停留在Manage页等待处理".to_string());
   }
   LoadedAccountsStore { storage, store, conflicts, startup_notice }
 }
@@ -3841,7 +3841,7 @@ mod tests {
       "groupChats": [
         {
           "id": "g1",
-          "name": "研究群",
+          "name": "研究G",
           "members": [
             { "providerId": "muse", "uuid": "00000000-0000-4000-8000-000000000031" },
             { "providerId": "muse", "uuid": "00000000-0000-4000-8000-000000000031" },
@@ -3864,7 +3864,7 @@ mod tests {
             },
             {
               "member": { "providerId": "hark", "uuid": "00000000-0000-4000-8000-000000000099" },
-              "role": "已移除成员角色"
+              "role": "RemovedMembersRole"
             }
           ],
           "messages": [
@@ -3952,7 +3952,7 @@ mod tests {
       "groupChats": [
         {
           "id": "g_hybrid",
-          "name": "混合协同群",
+          "name": "混合协同G",
           "members": [
             { "providerId": "muse", "uuid": "00000000-0000-4000-8000-000000000041" },
             { "providerId": "api", "uuid": "00000000-0000-4000-8000-000000000051" },
@@ -3978,7 +3978,7 @@ mod tests {
               "sender": { "providerId": "api", "uuid": "00000000-0000-4000-8000-000000000051" },
               "senderName": "DeepSeek-R",
               "content": "review ok",
-              "stageLabel": "交叉评审",
+              "stageLabel": "Cross-review",
               "hopDepth": 1
             }
           ]
@@ -3998,7 +3998,7 @@ mod tests {
     assert_eq!(g.max_relay_hops, 15);
     assert_eq!(g.thread_bindings.len(), 1);
     assert_eq!(g.thread_bindings[0].thread_url, "https://muse.ai/c/thread-123");
-    assert_eq!(g.messages[0].stage_label.as_deref(), Some("交叉评审"));
+    assert_eq!(g.messages[0].stage_label.as_deref(), Some("Cross-review"));
     assert_eq!(g.messages[0].hop_depth, 1);
 
     let reserialized = serde_json::to_value(&store).expect("serialize store");
@@ -4143,7 +4143,7 @@ mod tests {
         },
         "imChannels": [{
           "id": "im_wx_1",
-          "name": "微信个人助手",
+          "name": "微信个人Assistant",
           "kind": "wechat_ilink",
           "enabled": true,
           "targetKind": "group",
@@ -4260,7 +4260,7 @@ mod tests {
         kind: "document".to_string(),
         url: String::new(),
         mime_type: Some("application/pdf".to_string()),
-        name: Some("测试文档.pdf".to_string()),
+        name: Some("Test文档.pdf".to_string()),
         local_path: Some("def.pdf".to_string()),
         text_preview: None,
         size_bytes: Some(134867),
@@ -4272,18 +4272,18 @@ mod tests {
       "accounts": [{
         "providerId": "cue",
         "uuid": base,
-        "alias": "Cue测试"
+        "alias": "CueTest"
       }],
       "groupChats": [{
         "id": "grp-media-1",
-        "name": "测试群",
+        "name": "TestG",
         "members": [{ "providerId": "cue", "uuid": base }],
         "createdAtMs": 100,
         "messages": [{
           "id": "msg-media-1",
           "role": "assistant",
           "sender": { "providerId": "cue", "uuid": base },
-          "senderName": "Cue测试",
+          "senderName": "CueTest",
           "content": "已生成",
           "createdAtMs": 200,
           "status": "done",
@@ -4450,16 +4450,16 @@ mod tests {
       "groupChats": [
         {
           "id": "g-1",
-          "name": "测试群",
+          "name": "TestG",
           "members": [{ "providerId": "muse", "uuid": uid }],
           "taskCards": [
-            { "id": "c-ok", "title": "正常任务卡", "status": "in_progress" },
+            { "id": "c-ok", "title": "NormalTasks", "status": "in_progress" },
             { "corrupt": true }
           ],
           "relayTemplates": [
             {
               "id": "t-ok",
-              "name": "正常模板",
+              "name": "Normal模板",
               "steps": [{ "member": { "providerId": "muse", "uuid": uid } }]
             },
             12345

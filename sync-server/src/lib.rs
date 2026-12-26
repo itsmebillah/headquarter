@@ -346,7 +346,7 @@ fn normalize_username(raw: &str) -> Result<String, Response> {
     return Err(json_error(
       StatusCode::BAD_REQUEST,
       "invalid_username",
-      "用户名需为 3~64 个字符",
+      "Username需为 3~64 个字符",
     ));
   }
   if !clean
@@ -356,7 +356,7 @@ fn normalize_username(raw: &str) -> Result<String, Response> {
     return Err(json_error(
       StatusCode::BAD_REQUEST,
       "invalid_username",
-      "用户名仅支持字母、数字及 . _ - @",
+      "Username仅支持字母、数字及 . _ - @",
     ));
   }
   Ok(clean)
@@ -367,7 +367,7 @@ fn validate_password(raw: &str) -> Result<&str, Response> {
     return Err(json_error(
       StatusCode::BAD_REQUEST,
       "invalid_password",
-      "密码长度需在 6~256 个字符之间",
+      "Password长度需在 6~256 个字符之间",
     ));
   }
   Ok(raw)
@@ -419,12 +419,12 @@ fn authenticate_request(state: &AppState, headers: &HeaderMap, query_token: Opti
       |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )
     .optional()
-    .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "数据库读取失败"))?;
+    .map_err(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "数据库读取Failed"))?;
   let Some((device_id, user_id, username)) = row else {
     return Err(json_error(
       StatusCode::UNAUTHORIZED,
       "invalid_token",
-      "登录令牌已失效或设备已被下线",
+      "Sign In令牌Expired或设备已被Sign out",
     ));
   };
   let _ = conn.execute(
@@ -603,20 +603,20 @@ async fn register_handler(
   };
   let tx = match conn.transaction() {
     Ok(t) => t,
-    Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_tx", "事务开启失败"),
+    Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_tx", "事务开启Failed"),
   };
   let user_count: i64 = tx
     .query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))
     .unwrap_or(0);
   match state.config.allow_register {
     RegisterMode::False => {
-      return json_error(StatusCode::FORBIDDEN, "register_disabled", "服务端已关闭注册");
+      return json_error(StatusCode::FORBIDDEN, "register_disabled", "服务端已Close注册");
     }
     RegisterMode::FirstOnly if user_count > 0 => {
       return json_error(
         StatusCode::FORBIDDEN,
         "register_locked",
-        "已存在管理员账号，服务端已自动关闭公开注册",
+        "已存在Manage员Account，服务端已AutoClose公开注册",
       );
     }
     _ => {}
@@ -630,7 +630,7 @@ async fn register_handler(
     )
     .unwrap_or(0);
   if exists > 0 {
-    return json_error(StatusCode::CONFLICT, "username_taken", "用户名已存在");
+    return json_error(StatusCode::CONFLICT, "username_taken", "Username已存在");
   }
 
   let user_id = Uuid::new_v4().to_string();
@@ -642,7 +642,7 @@ async fn register_handler(
     )
     .is_err()
   {
-    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_insert", "创建用户失败");
+    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_insert", "创建用户Failed");
   }
   let empty_active = HashSet::new();
   let Ok((device_id, token)) = upsert_device_session(
@@ -653,10 +653,10 @@ async fn register_handler(
     req.platform.as_deref(),
     req.device_id.as_deref(),
   ) else {
-    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_device", "签发设备令牌失败");
+    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_device", "签发设备令牌Failed");
   };
   if tx.commit().is_err() {
-    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_commit", "提交失败");
+    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_commit", "提交Failed");
   }
 
   Json(json!({
@@ -700,10 +700,10 @@ async fn login_handler(
     .ok()
     .flatten();
   let Some((user_id, pwd_hash)) = row else {
-    return json_error(StatusCode::UNAUTHORIZED, "invalid_credentials", "用户名或密码错误");
+    return json_error(StatusCode::UNAUTHORIZED, "invalid_credentials", "Username或Password错误");
   };
   if !verify_password(&req.password, &pwd_hash) {
-    return json_error(StatusCode::UNAUTHORIZED, "invalid_credentials", "用户名或密码错误");
+    return json_error(StatusCode::UNAUTHORIZED, "invalid_credentials", "Username或Password错误");
   }
   let active_ids = active_device_ids_for_user(&state, &user_id);
   let Ok((device_id, token)) = upsert_device_session(
@@ -714,7 +714,7 @@ async fn login_handler(
     req.platform.as_deref(),
     req.device_id.as_deref(),
   ) else {
-    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_device", "签发设备令牌失败");
+    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_device", "签发设备令牌Failed");
   };
   Json(json!({
     "userId": user_id,
@@ -738,7 +738,7 @@ async fn list_devices_handler(State(state): State<Arc<AppState>>, headers: Heade
     "SELECT id, name, platform, created_at_ms, last_seen_ms FROM devices WHERE user_id = ?1 ORDER BY last_seen_ms DESC",
   ) {
     Ok(s) => s,
-    Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_query", "查询失败"),
+    Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_query", "查询Failed"),
   };
   let rows = stmt.query_map(params![authed.user_id], |r| {
     let id: String = r.get(0)?;
@@ -756,7 +756,7 @@ async fn list_devices_handler(State(state): State<Arc<AppState>>, headers: Heade
     }))
   });
   let Ok(mapped) = rows else {
-    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_query", "查询设备失败");
+    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_query", "查询设备Failed");
   };
   let devices: Vec<Value> = mapped.flatten().collect();
   Json(json!({
@@ -872,7 +872,7 @@ async fn put_snapshot_handler(
     return json_error(
       StatusCode::PAYLOAD_TOO_LARGE,
       "payload_too_large",
-      "快照体积超出服务端限制",
+      "快照体积超出服务端Limit制",
     );
   }
 
@@ -883,7 +883,7 @@ async fn put_snapshot_handler(
     };
     let tx = match conn.transaction() {
       Ok(t) => t,
-      Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_tx", "事务开启失败"),
+      Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_tx", "事务开启Failed"),
     };
     let current_rev: i64 = tx
       .query_row(
@@ -901,7 +901,7 @@ async fn put_snapshot_handler(
           StatusCode::CONFLICT,
           Json(json!({
             "error": "revision_conflict",
-            "message": "云端快照已被其他设备更新，请先拉取合并后重试",
+            "message": "云端快照已被其他设备Update，请先拉取合并后Retry",
             "currentRevision": current_rev,
           })),
         )
@@ -924,10 +924,10 @@ async fn put_snapshot_handler(
       )
       .is_err()
     {
-      return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_write", "写入快照失败");
+      return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_write", "写入快照Failed");
     }
     if tx.commit().is_err() {
-      return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_commit", "提交失败");
+      return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_commit", "提交Failed");
     }
     (next_rev, ts)
   };
@@ -987,7 +987,7 @@ async fn post_events_handler(
     Err(resp) => return resp,
   };
   if req.events.is_empty() {
-    return json_error(StatusCode::BAD_REQUEST, "empty_events", "事件列表不能为空");
+    return json_error(StatusCode::BAD_REQUEST, "empty_events", "事件List不能为空");
   }
   if req.events.len() > MAX_EVENTS_BATCH {
     return json_error(
@@ -1001,7 +1001,7 @@ async fn post_events_handler(
       return json_error(
         StatusCode::FORBIDDEN,
         "remote_control_unsupported",
-        "自建同步服务仅支持同步账号、Cookie、代理池与聊天记录，不支持远程指令控制电脑",
+        "Self-Hosted Sync仅支持SyncAccount、Cookie、Proxies与聊天记录，不支持远程指令控制电脑",
       );
     }
     if ev.event_id.trim().is_empty()
@@ -1013,7 +1013,7 @@ async fn post_events_handler(
       || ev.ciphertext.trim().is_empty()
       || ev.ciphertext.len() > 2 * 1024 * 1024
     {
-      return json_error(StatusCode::BAD_REQUEST, "invalid_event", "事件字段无效或超出大小限制");
+      return json_error(StatusCode::BAD_REQUEST, "invalid_event", "事件字段无效或超出大小Limit制");
     }
   }
 
@@ -1024,7 +1024,7 @@ async fn post_events_handler(
     };
     let tx = match conn.transaction() {
       Ok(t) => t,
-      Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_tx", "事务开启失败"),
+      Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_tx", "事务开启Failed"),
     };
     let ts = now_ms() as i64;
     let mut inserted = Vec::new();
@@ -1060,7 +1060,7 @@ async fn post_events_handler(
       )
       .unwrap_or(0);
     if tx.commit().is_err() {
-      return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_commit", "提交事件失败");
+      return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_commit", "提交事件Failed");
     }
     (inserted, latest_seq)
   };
@@ -1116,7 +1116,7 @@ async fn get_events_handler(
     "SELECT seq, event_id, device_id, kind, entity_id, ciphertext, created_at_ms FROM events WHERE user_id = ?1 AND seq > ?2 AND LOWER(TRIM(kind)) NOT LIKE 'remote_%' ORDER BY seq ASC LIMIT ?3",
   ) {
     Ok(s) => s,
-    Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_query", "查询失败"),
+    Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_query", "查询Failed"),
   };
   let rows = stmt.query_map(
     params![authed.user_id, since, (limit + 1) as i64],
@@ -1133,7 +1133,7 @@ async fn get_events_handler(
     },
   );
   let Ok(mapped) = rows else {
-    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_query", "读取事件失败");
+    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "db_query", "读取事件Failed");
   };
   let mut events: Vec<StoredEventDto> = mapped.flatten().collect();
   let has_more = events.len() > limit;
@@ -1318,27 +1318,27 @@ async fn put_blob_handler(
     return json_error(StatusCode::BAD_REQUEST, "empty_blob", "Blob 内容不能为空");
   }
   if body.len() > state.config.max_blob_bytes {
-    return json_error(StatusCode::PAYLOAD_TOO_LARGE, "blob_too_large", "Blob 超出体积限制");
+    return json_error(StatusCode::PAYLOAD_TOO_LARGE, "blob_too_large", "Blob 超出体积Limit制");
   }
   let actual = sha256_hex(&body);
   if actual != hash {
-    return json_error(StatusCode::BAD_REQUEST, "sha256_mismatch", "内容 SHA-256 与路径不一致");
+    return json_error(StatusCode::BAD_REQUEST, "sha256_mismatch", "内容 SHA-256 与Path不一致");
   }
   let path = blob_path_for(&state.blobs_dir, &authed.user_id, &hash);
   if let Some(parent) = path.parent() {
     if tokio::fs::create_dir_all(parent).await.is_err() {
-      return json_error(StatusCode::INTERNAL_SERVER_ERROR, "fs_mkdir", "创建 Blob 目录失败");
+      return json_error(StatusCode::INTERNAL_SERVER_ERROR, "fs_mkdir", "创建 Blob 目录Failed");
     }
   }
   if !path.exists() {
     let tmp = path.with_extension(format!("tmp.{}", Uuid::new_v4().simple()));
     if tokio::fs::write(&tmp, &body).await.is_err() {
       let _ = tokio::fs::remove_file(&tmp).await;
-      return json_error(StatusCode::INTERNAL_SERVER_ERROR, "fs_write", "写入 Blob 失败");
+      return json_error(StatusCode::INTERNAL_SERVER_ERROR, "fs_write", "写入 Blob Failed");
     }
     if tokio::fs::rename(&tmp, &path).await.is_err() {
       let _ = tokio::fs::remove_file(&tmp).await;
-      return json_error(StatusCode::INTERNAL_SERVER_ERROR, "fs_rename", "保存 Blob 失败");
+      return json_error(StatusCode::INTERNAL_SERVER_ERROR, "fs_rename", "Save Blob Failed");
     }
   }
   if let Ok(conn) = state.db.lock() {

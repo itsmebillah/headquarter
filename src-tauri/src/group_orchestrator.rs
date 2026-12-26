@@ -86,7 +86,7 @@ pub fn build_commander_system_instruction(
       .join("\n");
 
     return format!(
-      "请帮我先把下面这个需求拆解成可并行推进的分工任务，分别交给我身边的同事去完成：\n\n需求：{goal_trim}\n\n可协助的同事：\n{roster}\n\n请按以下要求整理分工：\n1. 这一步只需要你拆解任务并分配给他们，不要代替他们直接把全部成品写出来。\n2. 请直接用以下格式逐行写出每个人的具体任务与产出要求：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实际需求时，才直接简短回复。"
+      "请帮Me先把下面这个需求拆解成可Parallel推进的分工任务，分别交给Me身边的同事去Done：\n\n需求：{goal_trim}\n\n可协助的同事：\n{roster}\n\n请按以下要求整理分工：\n1. 这一步只需要你拆解任务并分配给他们，不要代替他们直接把All成品写出来。\n2. 请直接用以下格式逐行写出每个人的具体任务与产出要求：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实际需求时，才直接简短回复。"
     );
   }
 
@@ -126,7 +126,7 @@ pub fn build_commander_system_instruction(
     .join("\n");
 
   format!(
-    "请担任本次协作的任务统筹（第 {round}/{max_rounds} 轮），根据下方目标为团队成员拆解并分配并行子任务。\n\n用户目标：\n{goal_trim}\n\n可分配的协作者：\n{roster}\n\n执行规则：\n1. 这一步请重点做好拆解与分工，不要代替协作者直接把最终成品全部写完。\n2. 请按下面格式为每位被分配任务的协作者单独写一行指令（请原样保留 @ 后的完整成员标识，不要改用 A/B 等字母代号）：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实质任务时，才直接简短回复。"
+    "请担任本次协作的任务统筹（第 {round}/{max_rounds} 轮），根据下方目标为团队Members拆解并分配Parallel子任务。\n\n用户目标：\n{goal_trim}\n\n可分配的协作者：\n{roster}\n\n执行规则：\n1. 这一步请重点做好拆解与分工，不要代替协作者直接把最终成品All写完。\n2. 请按下面格式为每位被分配任务的协作者单独写一行指令（请原样保留 @ 后的完整Members标识，不要改用 A/B 等字母代号）：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实质任务时，才直接简短回复。"
   )
 }
 
@@ -140,11 +140,11 @@ pub fn build_worker_task_instruction(
   let task_clip: String = subtask.trim().chars().take(3000).collect();
   if is_hark {
     format!(
-      "整体需求：\n{goal_clip}\n\n请你重点完成下面这一部分任务：\n{task_clip}\n\n请直接输出完整、清晰的结果。"
+      "整体需求：\n{goal_clip}\n\n请你重点Done下面这一部分任务：\n{task_clip}\n\n请直接输出完整、清晰的结果。"
     )
   } else {
     format!(
-      "整体目标：\n{goal_clip}\n\n你负责的专项子任务：\n{task_clip}\n\n请专注完成你的子任务并给出清晰、完整的结果。"
+      "整体目标：\n{goal_clip}\n\n你负责的专项子任务：\n{task_clip}\n\n请专注Done你的子任务并给出清晰、完整的结果。"
     )
   }
 }
@@ -175,7 +175,7 @@ pub fn build_commander_synthesis_instruction(
         parts.push(format!("{header}\n{body}"));
       }
       Err(err) => {
-        parts.push(format!("{header}\n[执行失败: {err}]"));
+        parts.push(format!("{header}\n[执行Failed: {err}]"));
       }
     }
   }
@@ -183,9 +183,9 @@ pub fn build_commander_synthesis_instruction(
 
   if is_hark {
     let round_hint = if round < max_rounds {
-      "如果以上内容已经足以回应需求，请直接为我整合成最终完整的成品答案（此时不要再写 `@A:` 分配行）；只有当某位同事执行失败或仍缺关键信息时，才用 `@A: 补充任务` 格式单独追补一句。"
+      "如果以上内容已经足以回应需求，请直接为Me整合成最终完整的成品答案（此时不要再写 `@A:` 分配行）；只有当某位同事执行Failed或仍缺关键信息时，才用 `@A: 补充任务` 格式单独追补一句。"
     } else {
-      "请直接综合以上各位同事提交的内容，为我整理输出最终完整的成品答案（不要再写 `@A:` 分配行）。"
+      "请直接综合以上各位同事提交的内容，为Me整理输出最终完整的成品答案（不要再写 `@A:` 分配行）。"
     };
     return format!(
       "原始需求：\n{goal_clip}\n\n各位协作者提交的内容如下：\n{joined}\n\n{round_hint}"
@@ -196,14 +196,14 @@ pub fn build_commander_synthesis_instruction(
     .first()
     .map(|(_, lbl, _)| lbl.trim().trim_start_matches('@'))
     .filter(|s| !s.is_empty())
-    .unwrap_or("成员名");
+    .unwrap_or("Members名");
   let round_hint = if round < max_rounds {
     format!(
-      "当前为第 {round}/{max_rounds} 轮结果验收：若结果已齐备，请直接整合输出最终完整答案（不要再写 `@{first_example}:` 分配行）；仅当某位协作者执行失败或仍缺关键信息时，才用 `@{first_example}: 补充任务` 格式继续追派。"
+      "当前为第 {round}/{max_rounds} 轮结果验收：若结果已齐备，请直接整合输出最终完整答案（不要再写 `@{first_example}:` 分配行）；仅当某位协作者执行Failed或仍缺关键信息时，才用 `@{first_example}: 补充任务` 格式继续追派。"
     )
   } else {
     format!(
-      "已达本轮协作上限（第 {round}/{max_rounds} 轮），请直接综合以上成员产出，向用户给出最终完整结论（不要再写 `@{first_example}:` 分配行）。"
+      "已达本轮协作上Limit（第 {round}/{max_rounds} 轮），请直接综合以上Members产出，向用户给出最终完整结论（不要再写 `@{first_example}:` 分配行）。"
     )
   };
   format!(
@@ -272,7 +272,7 @@ fn match_worker<'a>(
     None
   };
 
-  // 1. Unique slot match (e.g. @A, 协作者A, @协作者A, or bare A when allow_bare_slot=true)
+  // 1. Unique slot match (e.g. @A, A, @A, or bare A when allow_bare_slot=true)
   if let Some(slot_cand) = slot_candidate {
     if !slot_cand.is_empty() {
       if let Some(found) = workers
@@ -413,7 +413,7 @@ fn extract_dispatch_fenced_block(reply: &str) -> Option<(&str, &str)> {
 
 pub fn dot_dispatch_instruction(instruction: &str) -> String {
   format!(
-    "{instruction}\n\n请在末尾附上完整的 ```dispatch 代码块，正文为 JSON。JSON 必须包含 tasks 数组，数组元素包含 member 和 task。member 保留上述完整成员标识，task 写出具体任务。直接答复时，把完整答复放在代码块前，tasks 留空。"
+    "{instruction}\n\n请在末尾附上完整的 ```dispatch 代码块，正文为 JSON。JSON 必须包含 tasks 数组，数组元素包含 member 和 task。member 保留上述完整Members标识，task 写出具体任务。直接答复时，把完整答复放在代码块前，tasks 留空。"
   )
 }
 
@@ -685,17 +685,17 @@ mod tests {
     let w2 = mk(ProviderId::cue(), "3#role_code");
     let workers = vec![
       cw(w1.clone(), "A", "Hark调研", "Hark", None),
-      cw(w2.clone(), "B", "代码助手·Cue1", "Cue", None),
+      cw(w2.clone(), "B", "代码Assistant·Cue1", "Cue", None),
     ];
 
-    let reply = r#"我将把任务拆分为两块并行推进。
+    let reply = r#"Me将把任务拆分为两块Parallel推进。
 ```dispatch
 {
   "tasks": [
     {"member": "@Muse主帅", "task": "不该派给自己"},
     {"member": "Hark调研", "task": "调研竞品价格"},
-    {"member": "@代码助手·Cue1", "task": "编写解析脚本"},
-    {"member": "Hark调研", "task": "重复派单应被忽略"}
+    {"member": "@代码Assistant·Cue1", "task": "编写解析脚本"},
+    {"member": "Hark调研", "task": "重复派单应被Ignore"}
   ]
 }
 ```"#;
@@ -703,7 +703,7 @@ mod tests {
     let CommanderPlan::Dispatch { summary, tasks } = parse_commander_plan(reply, &workers, &cmd) else {
       panic!("expected dispatch");
     };
-    assert_eq!(summary, "我将把任务拆分为两块并行推进。");
+    assert_eq!(summary, "Me将把任务拆分为两块Parallel推进。");
     assert_eq!(tasks.len(), 2);
     assert_eq!(tasks[0].target_member, w1);
     assert_eq!(tasks[0].target_slot, "A");
@@ -750,7 +750,7 @@ mod tests {
 1. **@A（Muse）**：
 - 搭建 Rust CLI 骨架
 - 设计目录结构
-- **协作者B**：搜集主流 Rust 学习路径与踩坑点
+- **协作者B**：搜集主流 Rust 学习Path与踩坑点
 
 请按分工推进。"#;
 
@@ -763,7 +763,7 @@ mod tests {
     assert_eq!(tasks[0].instruction, "- 搭建 Rust CLI 骨架\n- 设计目录结构");
     assert_eq!(tasks[1].target_member, w_hark);
     assert_eq!(tasks[1].target_slot, "B");
-    assert_eq!(tasks[1].instruction, "搜集主流 Rust 学习路径与踩坑点");
+    assert_eq!(tasks[1].instruction, "搜集主流 Rust 学习Path与踩坑点");
     assert_eq!(summary, "拆解思路：先把框架搭出来，同时补充资料。\n请按分工推进。");
   }
 
@@ -776,9 +776,9 @@ mod tests {
       cw(w2, "B", "user@example.com", "Cue", None),
     ];
 
-    let prompt = build_commander_system_instruction(1, 2, "帮我做一份Rust学习计划", &workers, true);
-    assert!(!prompt.contains("群聊"));
-    assert!(!prompt.contains("指挥官"));
+    let prompt = build_commander_system_instruction(1, 2, "帮Me做一份Rust学习计划", &workers, true);
+    assert!(!prompt.contains("Group chat"));
+    assert!(!prompt.contains("Commander"));
     assert!(!prompt.contains("派单"));
     assert!(!prompt.contains("调度"));
     assert!(!prompt.contains("dispatch"));
@@ -788,7 +788,7 @@ mod tests {
     assert!(prompt.contains("协作者A（擅长：结构设计）"));
     assert!(prompt.contains("协作者B"));
     assert!(prompt.contains("@A:"));
-    assert!(prompt.contains("帮我做一份Rust学习计划"));
+    assert!(prompt.contains("帮Me做一份Rust学习计划"));
   }
 
   #[test]
@@ -849,10 +849,10 @@ mod tests {
         "brave.heart.jie@gmail.com(Muse#000000-2)",
         None,
       ),
-      cwd(w3.clone(), "C", "我的研究号", "Hark", "我的研究号(Hark)", None),
+      cwd(w3.clone(), "C", "Me的研究号", "Hark", "Me的研究号(Hark)", None),
     ];
 
-    let reply = "拆解如下：\n@brave.heart.jie@gmail.com(Muse#000000): 写主模块\n- **@我的研究号（Hark）**：查资料";
+    let reply = "拆解如下：\n@brave.heart.jie@gmail.com(Muse#000000): 写主模块\n- **@Me的研究号（Hark）**：查资料";
     let CommanderPlan::Dispatch { tasks, .. } = parse_commander_plan(reply, &workers, &cmd) else {
       panic!("expected dispatch");
     };
@@ -861,7 +861,7 @@ mod tests {
     assert_eq!(tasks[0].target_display_tag, "brave.heart.jie@gmail.com(Muse#000000)");
     assert_eq!(tasks[0].instruction, "写主模块");
     assert_eq!(tasks[1].target_member, w3);
-    assert_eq!(tasks[1].target_display_tag, "我的研究号(Hark)");
+    assert_eq!(tasks[1].target_display_tag, "Me的研究号(Hark)");
     assert_eq!(tasks[1].instruction, "查资料");
   }
 

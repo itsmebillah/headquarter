@@ -22,7 +22,7 @@ pub fn build_note_index_prompt(notes: &[NoteRecord]) -> String {
 
   let mut lines = Vec::new();
   if sorted.is_empty() {
-    lines.push("（当前笔记本为空）".to_string());
+    lines.push("（当前Notes为空）".to_string());
   } else {
     for note in sorted.into_iter().take(30) {
       let tags_str = if note.tags.is_empty() {
@@ -54,7 +54,7 @@ pub fn build_note_index_prompt(notes: &[NoteRecord]) -> String {
   }
 
   format!(
-    "[全局笔记本目录]\n{}\n\n[笔记本读写协议]\n当且仅当用户明确要求读取、记录、整理、修改或删除笔记，或需要把重要结论沉淀到笔记本时，可在回复中附带 ```note_action 代码块（普通问答不要随意修改笔记）：\n- 新建：{{\"action\":\"create\",\"title\":\"标题\",\"content\":\"Markdown正文\",\"tags\":[\"标签\"],\"pinned\":false}}\n- 追加：{{\"action\":\"append\",\"noteId\":\"笔记ID\",\"title\":\"或按标题匹配\",\"content\":\"追加内容\"}}\n- 改写（需用户确认）：{{\"action\":\"replace\",\"noteId\":\"笔记ID\",\"title\":\"可选新标题\",\"content\":\"完整新正文\",\"tags\":[\"可选\"]}}\n- 删除（需用户确认）：{{\"action\":\"delete\",\"noteId\":\"笔记ID\",\"title\":\"或按标题匹配\"}}\n- 读取全文（系统会自动把全文回喂给你继续作答）：{{\"action\":\"read\",\"noteId\":\"笔记ID\",\"title\":\"或按标题匹配\"}}\n支持单对象、JSON 数组或 {{\"actions\":[...]}}，单次回复最多执行 5 个动作。",
+    "[Global Notebook目录]\n{}\n\n[Notes读写协议]\n当且仅当用户明确要求读取、记录、整理、修改或Delete Note，或需要把重要结论沉淀到Notes时，可在Replying附带 ```note_action 代码块（普通问答不要随意修改Note）：\n- 新建：{{\"action\":\"create\",\"title\":\"标题\",\"content\":\"Markdown正文\",\"tags\":[\"标签\"],\"pinned\":false}}\n- 追加：{{\"action\":\"append\",\"noteId\":\"NoteID\",\"title\":\"或按标题匹配\",\"content\":\"追加内容\"}}\n- 改写（需用户确认）：{{\"action\":\"replace\",\"noteId\":\"NoteID\",\"title\":\"可选新标题\",\"content\":\"完整新正文\",\"tags\":[\"可选\"]}}\n- Delete（需用户确认）：{{\"action\":\"delete\",\"noteId\":\"NoteID\",\"title\":\"或按标题匹配\"}}\n- 读取全文（系统会Auto把全文回喂给你继续作答）：{{\"action\":\"read\",\"noteId\":\"NoteID\",\"title\":\"或按标题匹配\"}}\n支持单对象、JSON 数组或 {{\"actions\":[...]}}，单次回复最多执行 5 个动作。",
     lines.join("\n")
   )
 }
@@ -279,7 +279,7 @@ pub fn build_read_followup_prompt(
   };
 
   format!(
-    "[系统回传：已为你读取以下笔记全文]\n{}\n\n[用户原问题]\n{}\n\n请基于以上笔记全文直接给出最终答复；如用户要求修改或保存内容，可按协议输出 create/append/replace/delete，不要再重复 read 同一篇笔记。",
+    "[系统回传：已为你读取以下Note全文]\n{}\n\n[用户原问题]\n{}\n\n请基于以上Note全文直接给出最终答复；如用户要求修改或Save内容，可按协议输出 create/append/replace/delete，不要再重复 read 同一篇Note。",
     notes_sections.join("\n\n---\n\n"),
     q_part
   )
@@ -305,18 +305,18 @@ mod tests {
   #[test]
   fn build_index_empty_and_non_empty() {
     let empty = build_note_index_prompt(&[]);
-    assert!(empty.contains("（当前笔记本为空）"));
+    assert!(empty.contains("（当前Notes为空）"));
     assert!(empty.contains("```note_action"));
 
     let notes = vec![
-      sample_note("11111111-aaaa-bbbb-cccc-000000000001", "普通笔记", "普通正文", false, 300),
-      sample_note("22222222-aaaa-bbbb-cccc-000000000002", "置顶笔记", "置顶内容\n第二行", true, 200),
+      sample_note("11111111-aaaa-bbbb-cccc-000000000001", "普通Note", "普通正文", false, 300),
+      sample_note("22222222-aaaa-bbbb-cccc-000000000002", "PinNote", "Pin内容\n第二行", true, 200),
     ];
     let idx = build_note_index_prompt(&notes);
-    let pin_pos = idx.find("置顶笔记").unwrap();
-    let norm_pos = idx.find("普通笔记").unwrap();
+    let pin_pos = idx.find("PinNote").unwrap();
+    let norm_pos = idx.find("普通Note").unwrap();
     assert!(pin_pos < norm_pos);
-    assert!(idx.contains("[id:22222222-aaaa-bbbb-cccc-000000000002] ★ 置顶笔记 #架构"));
+    assert!(idx.contains("[id:22222222-aaaa-bbbb-cccc-000000000002] ★ PinNote #架构"));
   }
 
   #[test]
@@ -328,7 +328,7 @@ mod tests {
 {"action":"create","title":"会议纪要","content":"第一条\n第二条","tags":["会议"],"pinned":true}
 ```
 
-忽略普通 json：
+Ignore普通 json：
 ```json
 {"action":"delete","title":"不应该被解析"}
 ```
@@ -383,7 +383,7 @@ mod tests {
       resolve_target_note(&notes, Some("abcdef99"), None).map(|n| n.title.as_str()),
       Some("API Design")
     );
-    // 歧义前缀不匹配，继续走标题匹配
+    // 
     assert_eq!(
       resolve_target_note(&notes, Some("abcdef"), Some("rust 学习")).map(|n| n.title.as_str()),
       Some("Rust 学习")

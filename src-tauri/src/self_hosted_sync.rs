@@ -257,8 +257,8 @@ pub fn same_server_origin(a: &str, b: &str) -> bool {
 }
 
 pub fn normalize_self_hosted_url(raw_url: &str) -> Result<String, String> {
-  let clean = normalize_http_sync_url(raw_url, "自建同步服务")?;
-  let mut parsed = Url::parse(&clean).map_err(|_| "自建同步服务地址格式无效".to_string())?;
+  let clean = normalize_http_sync_url(raw_url, "Self-Hosted Sync")?;
+  let mut parsed = Url::parse(&clean).map_err(|_| "Self-Hosted Sync地址格式无效".to_string())?;
   parsed.set_query(None);
   parsed.set_fragment(None);
   Ok(parsed.as_str().trim_end_matches('/').to_string())
@@ -266,11 +266,11 @@ pub fn normalize_self_hosted_url(raw_url: &str) -> Result<String, String> {
 
 pub fn build_ws_url(base_http_url: &str) -> Result<String, String> {
   let clean_base = normalize_self_hosted_url(base_http_url)?;
-  let mut parsed = Url::parse(&clean_base).map_err(|_| "自建同步服务地址格式无效".to_string())?;
+  let mut parsed = Url::parse(&clean_base).map_err(|_| "Self-Hosted Sync地址格式无效".to_string())?;
   let ws_scheme = match parsed.scheme().to_ascii_lowercase().as_str() {
     "https" => "wss",
     "http" => "ws",
-    _ => return Err("自建同步服务协议无效".to_string()),
+    _ => return Err("Self-Hosted Sync协议无效".to_string()),
   };
   let _ = parsed.set_scheme(ws_scheme);
   let base_path = parsed.path().trim_end_matches('/');
@@ -281,7 +281,7 @@ pub fn build_ws_url(base_http_url: &str) -> Result<String, String> {
 fn bearer_headers(token: &str, json_body: bool) -> Result<HashMap<String, String>, String> {
   let tok = token.trim();
   if tok.is_empty() {
-    return Err("请先登录或注册自建同步账号".to_string());
+    return Err("请先Sign In或注册自建SyncAccount".to_string());
   }
   if tok.contains('\r') || tok.contains('\n') {
     return Err("访问令牌包含非法换行符".to_string());
@@ -540,10 +540,10 @@ pub async fn auth_register_or_login(
   let clean_base = normalize_self_hosted_url(base_url)?;
   let clean_user = username.trim();
   if clean_user.len() < 3 || clean_user.len() > 64 {
-    return Err("用户名需为 3~64 个字符".to_string());
+    return Err("Username需为 3~64 个字符".to_string());
   }
   if password.chars().count() < 6 || password.len() > 256 {
-    return Err("登录密码长度需为 6~256 个字符".to_string());
+    return Err("Sign InPassword长度需为 6~256 个字符".to_string());
   }
   let endpoint = if is_register {
     format!("{clean_base}/v1/auth/register")
@@ -583,13 +583,13 @@ pub async fn auth_register_or_login(
     return Err(parse_error_message(
       &resp_body,
       format!(
-        "{}失败（HTTP {status}）",
-        if is_register { "注册" } else { "登录" }
+        "{}Failed（HTTP {status}）",
+        if is_register { "注册" } else { "Sign In" }
       ),
     ));
   }
   let parsed: SelfHostedAuthResult = serde_json::from_str(&resp_body)
-    .map_err(|_| "解析自建同步登录响应失败".to_string())?;
+    .map_err(|_| "解析自建SyncSign In响应Failed".to_string())?;
   Ok((clean_base, parsed))
 }
 
@@ -603,16 +603,16 @@ pub async fn list_devices_with_profile(
   let url = format!("{clean_base}/v1/auth/devices");
   let (status, body) = cloud_http_request(app, "GET", &url, headers, None, false).await?;
   if status == 401 {
-    return Err("登录状态已失效，请重新登录".to_string());
+    return Err("Sign InStatusExpired，请重新Sign In".to_string());
   }
   if status == 403 {
-    return Err(parse_error_message(&body, "当前账号操作未获授权（HTTP 403）".to_string()));
+    return Err(parse_error_message(&body, "当前AccountActions未获授权（HTTP 403）".to_string()));
   }
   if !(200..300).contains(&status) {
-    return Err(parse_error_message(&body, format!("获取设备列表失败（HTTP {status}）")));
+    return Err(parse_error_message(&body, format!("获取设备ListFailed（HTTP {status}）")));
   }
   serde_json::from_str::<SelfHostedDevicesResponse>(&body)
-    .map_err(|_| "解析账号与设备列表响应失败".to_string())
+    .map_err(|_| "解析Account与设备List响应Failed".to_string())
 }
 
 pub async fn list_devices(
@@ -642,7 +642,7 @@ pub async fn revoke_device(
   let url = format!("{clean_base}/v1/auth/devices/{clean_id}");
   let (status, body) = cloud_http_request(app, "DELETE", &url, headers, None, false).await?;
   if !(200..300).contains(&status) {
-    return Err(parse_error_message(&body, format!("下线设备失败（HTTP {status}）")));
+    return Err(parse_error_message(&body, format!("Sign out设备Failed（HTTP {status}）")));
   }
   Ok(())
 }
@@ -665,7 +665,7 @@ pub async fn test_connection(
   let (h_status, h_body) =
     cloud_http_request(app, "GET", &health_url, HashMap::new(), None, false).await?;
   if !(200..300).contains(&h_status) {
-    return Err(format!("自建同步服务不可达（HTTP {h_status}）"));
+    return Err(format!("Self-Hosted Sync不可达（HTTP {h_status}）"));
   }
   let health_val = serde_json::from_str::<Value>(&h_body).ok();
   if token.trim().is_empty() {
@@ -674,9 +674,9 @@ pub async fn test_connection(
       .and_then(|v| v.get("registrationOpen").and_then(|b| b.as_bool()))
       .unwrap_or(false);
     let hint = if reg_open {
-      "自建同步服务连通，尚未登录（当前开放注册，请先注册或登录账号）"
+      "Self-Hosted Sync连通，尚Signed out（当前开放注册，请先注册或Sign InAccount）"
     } else {
-      "自建同步服务连通，尚未登录（请用已有账号密码登录）"
+      "Self-Hosted Sync连通，尚Signed out（请用已有AccountPasswordSign In）"
     };
     return Ok(CloudSyncTestResult {
       ok: true,
@@ -691,13 +691,13 @@ pub async fn test_connection(
   let snap_url = format!("{clean_base}/v1/snapshot");
   let (status, body) = cloud_http_request(app, "GET", &snap_url, headers, None, false).await?;
   if status == 401 {
-    return Err("自建同步登录已失效或被下线，请重新登录".to_string());
+    return Err("自建SyncSession expired或被Sign out，请重新Sign In".to_string());
   }
   if status == 403 {
-    return Err(parse_error_message(&body, "当前账号无权访问云端同步服务（HTTP 403）".to_string()));
+    return Err(parse_error_message(&body, "当前Account无权访问云端Sync服务（HTTP 403）".to_string()));
   }
   if !(200..300).contains(&status) {
-    return Err(parse_error_message(&body, format!("测试自建同步失败（HTTP {status}）")));
+    return Err(parse_error_message(&body, format!("Test自建SyncFailed（HTTP {status}）")));
   }
   let val = serde_json::from_str::<Value>(&body).ok();
   let exists = val
@@ -714,9 +714,9 @@ pub async fn test_connection(
     file_exists: exists,
     resolved_gist_id: None,
     message: if exists {
-      format!("自建同步连接成功，云端已有快照（版本 #{rev}）")
+      format!("自建Sync连接成功，云端已有快照（版本 #{rev}）")
     } else {
-      "自建同步账号已就绪（尚无快照，上传后将自动同步）".to_string()
+      "自建SyncAccountReady（尚无快照，上传后将AutoSync）".to_string()
     },
   })
 }
@@ -738,16 +738,16 @@ pub async fn push_snapshot(
   let (status, body) =
     cloud_http_request(app, "PUT", &url, headers, Some(req_body.to_string()), false).await?;
   if status == 401 {
-    return Err("自建同步登录已失效，请重新登录".to_string());
+    return Err("自建SyncSession expired，请重新Sign In".to_string());
   }
   if status == 403 {
-    return Err(parse_error_message(&body, "上传快照未获授权（HTTP 403）".to_string()));
+    return Err(parse_error_message(&body, "Push Snapshot未获授权（HTTP 403）".to_string()));
   }
   if status == 409 {
-    return Err("云端快照已被其他设备更新，请先拉取一次再上传".to_string());
+    return Err("云端快照已被其他设备Update，请先拉取一次再上传".to_string());
   }
   if !(200..300).contains(&status) {
-    return Err(parse_error_message(&body, format!("上传快照到自建服务失败（HTTP {status}）")));
+    return Err(parse_error_message(&body, format!("Push Snapshot到Self-HostedFailed（HTTP {status}）")));
   }
   Ok(clean_base)
 }
@@ -762,13 +762,13 @@ pub async fn pull_snapshot(
   let url = format!("{clean_base}/v1/snapshot");
   let (status, body) = cloud_http_request(app, "GET", &url, headers, None, false).await?;
   if status == 401 {
-    return Err("自建同步登录已失效，请重新登录".to_string());
+    return Err("自建SyncSession expired，请重新Sign In".to_string());
   }
   if status == 403 {
     return Err(parse_error_message(&body, "拉取快照未获授权（HTTP 403）".to_string()));
   }
   if !(200..300).contains(&status) {
-    return Err(parse_error_message(&body, format!("从自建服务拉取快照失败（HTTP {status}）")));
+    return Err(parse_error_message(&body, format!("从Self-Hosted拉取快照Failed（HTTP {status}）")));
   }
   #[derive(Deserialize)]
   #[serde(rename_all = "camelCase")]
@@ -779,13 +779,13 @@ pub async fn pull_snapshot(
     payload: String,
   }
   let parsed: SnapResp =
-    serde_json::from_str(&body).map_err(|_| "解析自建服务快照失败".to_string())?;
+    serde_json::from_str(&body).map_err(|_| "解析Self-Hosted快照Failed".to_string())?;
   let trimmed = parsed.payload.trim().to_string();
   if !parsed.exists || trimmed.is_empty() {
-    return Err("自建同步服务尚无云端快照".to_string());
+    return Err("Self-Hosted Sync尚无云端快照".to_string());
   }
   if trimmed.len() > MAX_SYNC_BODY_BYTES {
-    return Err("自建同步快照体积超出限制".to_string());
+    return Err("自建Sync快照体积超出Limit制".to_string());
   }
   Ok(trimmed)
 }
@@ -817,13 +817,13 @@ pub async fn push_single_event(
   let (status, resp_body) =
     cloud_http_request(app, "POST", &url, headers, Some(body), false).await?;
   if status == 401 {
-    return Err("自建同步登录已失效".to_string());
+    return Err("自建SyncSession expired".to_string());
   }
   if status == 403 {
     return Err(parse_error_message(&resp_body, "当前增量事件未获服务端授权（HTTP 403）".to_string()));
   }
   if !(200..300).contains(&status) {
-    return Err(parse_error_message(&resp_body, format!("推送增量事件失败（HTTP {status}）")));
+    return Err(parse_error_message(&resp_body, format!("推送增量事件Failed（HTTP {status}）")));
   }
   let latest_seq = serde_json::from_str::<Value>(&resp_body)
     .ok()
@@ -858,16 +858,16 @@ pub async fn pull_events(
   );
   let (status, body) = cloud_http_request(app, "GET", &url, headers, None, false).await?;
   if status == 401 {
-    return Err("自建同步登录已失效，请重新登录".to_string());
+    return Err("自建SyncSession expired，请重新Sign In".to_string());
   }
   if status == 403 {
     return Err(parse_error_message(&body, "拉取增量事件未获授权（HTTP 403）".to_string()));
   }
   if !(200..300).contains(&status) {
-    return Err(parse_error_message(&body, format!("拉取增量事件失败（HTTP {status}）")));
+    return Err(parse_error_message(&body, format!("拉取增量事件Failed（HTTP {status}）")));
   }
   serde_json::from_str::<PullEventsResult>(&body)
-    .map_err(|_| "解析自建服务增量事件失败".to_string())
+    .map_err(|_| "解析Self-Hosted增量事件Failed".to_string())
 }
 
 pub fn decrypt_event_payload(
@@ -880,7 +880,7 @@ pub fn decrypt_event_payload(
 fn validate_blob_sha256_hex(raw: &str) -> Result<String, String> {
   let clean = raw.trim().to_ascii_lowercase();
   if clean.len() != 64 || !clean.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
-    return Err("同步附件 SHA-256 标识无效".to_string());
+    return Err("SyncAttachment SHA-256 标识无效".to_string());
   }
   Ok(clean)
 }
@@ -910,13 +910,13 @@ pub async fn upload_encrypted_blob(
   let (status, resp_body) =
     cloud_http_request(app, "PUT", &url, put_headers, Some(envelope_json), false).await?;
   if status == 401 {
-    return Err("自建同步登录已失效，请重新登录".to_string());
+    return Err("自建SyncSession expired，请重新Sign In".to_string());
   }
   if status == 403 {
-    return Err(parse_error_message(&resp_body, "上传加密附件未获授权（HTTP 403）".to_string()));
+    return Err(parse_error_message(&resp_body, "上传加密Attachment未获授权（HTTP 403）".to_string()));
   }
   if !(200..300).contains(&status) {
-    return Err(parse_error_message(&resp_body, format!("上传加密附件失败（HTTP {status}）")));
+    return Err(parse_error_message(&resp_body, format!("上传加密AttachmentFailed（HTTP {status}）")));
   }
   Ok(sha256)
 }
@@ -935,20 +935,20 @@ pub async fn download_encrypted_blob(
   let (status, resp_body) =
     cloud_http_request(app, "GET", &url, headers, None, false).await?;
   if status == 401 {
-    return Err("自建同步登录已失效，请重新登录".to_string());
+    return Err("自建SyncSession expired，请重新Sign In".to_string());
   }
   if status == 403 {
-    return Err(parse_error_message(&resp_body, "下载加密附件未获授权（HTTP 403）".to_string()));
+    return Err(parse_error_message(&resp_body, "下载加密Attachment未获授权（HTTP 403）".to_string()));
   }
   if status == 404 {
-    return Err("云端暂未同步该附件（请先在原设备上传同步）".to_string());
+    return Err("云端暂未Sync该Attachment（请先在原设备上传Sync）".to_string());
   }
   if !(200..300).contains(&status) {
-    return Err(parse_error_message(&resp_body, format!("下载加密附件失败（HTTP {status}）")));
+    return Err(parse_error_message(&resp_body, format!("下载加密AttachmentFailed（HTTP {status}）")));
   }
   let actual = crate::sync_bundle::sha256_hex_bytes(resp_body.as_bytes());
   if actual != clean_hash {
-    return Err("同步附件哈希校验失败".to_string());
+    return Err("SyncAttachment哈希校验Failed".to_string());
   }
   crate::sync_bundle::decrypt_sync_blob_envelope(&resp_body, passphrase, EVENT_SCOPE_DEFAULT)
 }
@@ -1035,7 +1035,7 @@ impl SelfHostedRealtimeRuntime {
         connected: false,
         connecting: false,
         latest_seq: cfg.sync_events_cursor,
-        last_error: Some("自建同步地址格式无效".to_string()),
+        last_error: Some("自建Sync地址格式无效".to_string()),
       });
       return;
     };
@@ -1070,7 +1070,7 @@ impl SelfHostedRealtimeRuntime {
             rt.update_status(next_gen, |st| {
               st.connecting = false;
               st.connected = false;
-              st.last_error = Some(format!("构造 WS 请求失败: {err}"));
+              st.last_error = Some(format!("构造 WS 请求Failed: {err}"));
             });
             mgr.emit_current_snapshot(&app).await;
             break;
@@ -1094,7 +1094,7 @@ impl SelfHostedRealtimeRuntime {
                 if resp.status() == StatusCode::UNAUTHORIZED =>
               {
                 fatal_auth_or_policy = true;
-                "自建同步登录已失效，请重新登录".to_string()
+                "自建SyncSession expired，请重新Sign In".to_string()
               }
               tokio_tungstenite::tungstenite::Error::Http(resp)
                 if resp.status() == StatusCode::FORBIDDEN =>
@@ -1107,10 +1107,10 @@ impl SelfHostedRealtimeRuntime {
                   .unwrap_or_default();
                 parse_error_message(
                   &body_str,
-                  "当前同步服务未授权该账号或需要 Pro 会员".to_string(),
+                  "当前Sync服务Missing该Account或需要 Pro Plan".to_string(),
                 )
               }
-              _ => format!("连接实时同步通道失败: {err}"),
+              _ => format!("连接实时Sync通道Failed: {err}"),
             };
             rt.update_status(next_gen, |st| {
               st.connecting = false;
@@ -1351,7 +1351,7 @@ mod tests {
         account_uuid: "00000000-0000-4000-8000-000000000b01".to_string(),
         user_msg_id: "u-1".to_string(),
         assistant_msg_id: "a-1".to_string(),
-        content: "打开Safari查天气".to_string(),
+        content: "OpenSafari查天气".to_string(),
         attachments: vec![crate::protocol_client::DirectUploadAttachment {
           name: "a.png".to_string(),
           mime_type: "image/png".to_string(),

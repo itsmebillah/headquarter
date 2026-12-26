@@ -4769,7 +4769,7 @@ mod tests {
 
   #[test]
   fn confirmed_room_reply_handles_empty_dot_uids_missing_sent_id_and_baseline_fallback() {
-    // 1. dot_member_user_ids 为空时，无 role 的 Dot 消息不被误判为用户消息
+    // 1. dot_member_user_ids  role  Dot 
     let empty_uids: HashSet<String> = HashSet::new();
     let dot_reply_no_role = serde_json::json!({
       "id": "msg_dot_1",
@@ -4789,7 +4789,7 @@ mod tests {
     ];
     let baseline = HashSet::from(["msg_old".to_string()]);
 
-    // 2. sent_msg_id 为 None 且无 request_id 回显时，借助 baseline_msg_ids 提取本轮新回复
+    // 2. sent_msg_id  None  request_id  baseline_msg_ids 
     let meta_no_sent = DotFollowupMeta {
       room_id: "room_1".into(),
       sent_msg_id: None,
@@ -4803,7 +4803,7 @@ mod tests {
     assert_eq!(snap.messages.len(), 1);
     assert_eq!(snap.messages[0].id, "msg_dot_1");
 
-    // 3. after_query == false 且列表未包含 sent_msg_id 时，借助 baseline_msg_ids 正常提取
+    // 3. after_query == false  sent_msg_id  baseline_msg_ids 
     let meta_with_sent = DotFollowupMeta {
       room_id: "room_1".into(),
       sent_msg_id: Some("msg_sent_not_in_page".into()),

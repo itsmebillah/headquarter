@@ -2744,7 +2744,7 @@ mod tests {
       _ => panic!("expected Complete for attachment-only message"),
     }
 
-    // pre_poll_ok == false 时绝不能把历史旧消息当成新回复；只匹配 expected_response_id
+    // pre_poll_ok == false  expected_response_id
     let mut mixed = HashMap::new();
     mixed.insert(
       "old-msg".to_string(),
