@@ -235,35 +235,9 @@ pub fn build_desktop_control_prompt_with_hosts(
       host_lines.join("\n")
     )
   };
-  format!(
-    "[Desktop Control]\n\
-{host_section}\n\
-: 'Me/Me'! Actions, Replying ```headquarter-desktop , Headquarter. \n\
- desktop_file,  desktop_shell. \n\
-'Headquarter', Actions. , Replying ```headquarter-desktop ( JSON, ), Auto/ContinueDone; . \n\
-: \n\
-- (desktop_file, desktop_shell / CLI / AppleScript, desktop_clipboard, desktop_send_file)Done, Done, , . \n\
-- , Actions'Headquarter'! /ImageCurrent chat(),  desktop_send_file(path=\"...\"). \n\
-- /CLI  desktop_open / desktop_mouse / desktop_keyboard, DoneActions. \n\
-SendAttachment/Image: \n\
-- Messages(Headquarter). Messages [AttachmentPath], SendImage/SavePath. \n\
-- /SendImage:  desktop_clipboard(action=\"write_image\", path=\"ImagePath\") Image,  desktop_open Open( cmd+f Contacts)Session, (cmd+v / ctrl+v)Send. \n\
-: \n\
-```headquarter-desktop\n\
-{{\"tool\":\"\",\"target\":\"ID\",\"args\":{{}}}}\n\
-```\n\
-( 0..1000 ): \n\
-- desktop_ui_tree: {{\"max_nodes\":60}} — ()\n\
-- desktop_screenshot: {{\"display_index\":0}} — \n\
-- desktop_mouse: {{\"action\":\"move|click|double_click|right_click|drag|scroll\",\"x\":500,\"y\":500,\"to_x\":0,\"to_y\":0,\"delta\":3}}\n\
-- desktop_keyboard: {{\"action\":\"type|hotkey\",\"text\":\"...\",\"keys\":[\"cmd\",\"c\"]}}\n\
-- desktop_clipboard: {{\"action\":\"read|write|write_image\",\"text\":\"...\",\"path\":\"/abs/image.png\"}}\n\
-- desktop_open: {{\"target\":\", Path https:// \"}}\n\
-- desktop_file: {{\"action\":\"list|read|write\",\"path\":\"~/Desktop\",\"content\":\"...\"}}\n\
-- desktop_send_file: {{\"path\":\"/abs/file.zip\",\"name\":\"\"}} — /Image(AutoSync)\n\
-- desktop_shell: {{\"command\":\"...\",\"workdir\":\"...\",\"timeout_secs\":30}}\n\
-- desktop_browser: {{\"action\":\"fetch|search\",\"url\":\"https://...\",\"query\":\"...\",\"render_js\":false}} — Web, Browser(Web)"
-  )
+    format!(
+        "[Desktop Control]\n{host_section}\nYou can control this computer through Headquarter. When the user asks you to do something on this computer, reply with ONE fenced code block tagged headquarter-desktop containing JSON actions. Headquarter will run them and send you the results.\nRules:\n- Output exactly one headquarter-desktop code block per reply, containing a JSON array of actions. Do not add explanation inside the block.\n- Each action is an object: {{\"tool\":\"<tool name>\",\"target\":\"<target ID>\",\"args\":{{...}}}}. Use the target ID shown above; if no target is listed, omit target.\n- After Headquarter returns results, continue with the next step, or finish by replying with the single word Done when the task is complete.\n- Prefer desktop_file and desktop_shell for file and command work. Use desktop_open, desktop_mouse and desktop_keyboard only when a GUI app must be driven.\n- Before clicking or typing, take a desktop_screenshot or desktop_ui_tree first so you know what is on screen. Coordinates are 0-1000 relative to the display.\n- To send a file or image to the user in chat, use desktop_send_file with the absolute path; Headquarter attaches it to the conversation. To put an image on the clipboard, use desktop_clipboard with action write_image and the image path, then paste with cmd+v or ctrl+v.\n- Actions may need the user approval in Headquarter. If an action is denied or fails, explain briefly and ask the user; do not retry the same action silently.\n- Never invent results. Wait for Headquarter to return the real output before claiming success.\nTools (args examples):\n- desktop_ui_tree: {{\"max_nodes\":60}} - accessibility tree of the front app\n- desktop_screenshot: {{\"display_index\":0}} - screenshot of a display\n- desktop_mouse: {{\"action\":\"move|click|double_click|right_click|drag|scroll\",\"x\":500,\"y\":500,\"to_x\":0,\"to_y\":0,\"delta\":3}} - mouse control, coordinates 0-1000\n- desktop_keyboard: {{\"action\":\"type|hotkey\",\"text\":\"...\",\"keys\":[\"cmd\",\"c\"]}} - type text or press a hotkey\n- desktop_clipboard: {{\"action\":\"read|write|write_image\",\"text\":\"...\",\"path\":\"/abs/image.png\"}} - read or write the clipboard\n- desktop_open: {{\"target\":\"<app name or path or https URL>\"}} - open an app, file or URL\n- desktop_file: {{\"action\":\"list|read|write\",\"path\":\"~/Desktop\",\"content\":\"...\"}} - list, read or write files\n- desktop_send_file: {{\"path\":\"/abs/file.zip\",\"name\":\"...\"}} - send a file or image to the user in chat\n- desktop_shell: {{\"command\":\"...\",\"workdir\":\"~\",\"timeout_secs\":30}} - run a shell command\n- desktop_browser: {{\"action\":\"fetch|search\",\"url\":\"https://...\",\"query\":\"...\",\"render_js\":false}} - fetch a web page or search the web\nExample:\n```headquarter-desktop\n[{{\"tool\":\"desktop_shell\",\"args\":{{\"command\":\"ls ~/Desktop\"}}}}]\n```"
+    )
 }
 
 #[allow(dead_code)]

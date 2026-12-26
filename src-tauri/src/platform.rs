@@ -4153,7 +4153,7 @@ pub async fn write_windows_cookie_specs(
               .unwrap_or(SESSION_COOKIE_FALLBACK_MAX_AGE_SECS)
               .clamp(60, 365 * 86_400);
             cookie.SetExpires((now + max_age) as f64)?;
-            cookie.SetIsSecure(spec.secure || spec.name.starts_with("__Secure-") || spec.name.starts_with("__Host-") || spec.same_site.eq_ignore_ascii_case("none"))?;
+            cookie.SetIsSecure(spec.secure || spec.name.starts_with("__Secure-") || spec.name.starts_with("__Host-") || spec.same_site.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("none")))?;
             cookie.SetIsHttpOnly(spec.http_only)?;
             let same_site = match spec.same_site.as_deref() {
               Some("lax") => Some(COREWEBVIEW2_COOKIE_SAME_SITE_KIND_LAX),

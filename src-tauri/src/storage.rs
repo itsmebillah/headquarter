@@ -477,7 +477,7 @@ impl Default for ComputerUseSettings {
   fn default() -> Self {
     Self {
       enabled: false,
-      approval_mode: ComputerUseApprovalMode::AutoGuiAskShell,
+      approval_mode: ComputerUseApprovalMode::AlwaysAsk,
       max_steps: default_computer_use_max_steps(),
       app_blocklist: default_computer_use_blocklist(),
       app_allowlist: Vec::new(),

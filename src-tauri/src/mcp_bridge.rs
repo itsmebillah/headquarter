@@ -1108,14 +1108,14 @@ async fn handle_local_mcp_http(
           "jsonrpc": "2.0",
           "id": id,
           "result": {
-            "content": [{ "type": "text", "text": "HeadquarterOff'Allow AI Assistant'. " }],
+            "content": [{ "type": "text", "text": "Computer Use is OFF in Headquarter. Open Headquarter, go to Settings, turn Computer Use ON, then try again." }],
             "isError": true
           }
         })
       } else if let Some(policy_err) = match (classify_tool_risk(tool_name, &tool_args), cu_settings.approval_mode) {
         (DesktopToolRisk::ReadOnly, _) => None,
         (_, ComputerUseApprovalMode::AlwaysAsk) => Some(" MCP ''Mode, Allow, HeadquarterSettingsManageLimit. "),
-        (DesktopToolRisk::HighRisk, ComputerUseApprovalMode::AutoGuiAskShell) => Some(" MCP AllowGeneralActions, Actions(Shell/)'Auto'Mode. "),
+        (DesktopToolRisk::HighRisk, ComputerUseApprovalMode::AutoGuiAskShell) => Some("Approval required: shell and file actions need user approval. Set Computer Use approval to Auto mode in Headquarter Settings only if you trust this client."),
         _ => None,
       } {
         json!({
