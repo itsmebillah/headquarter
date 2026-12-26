@@ -6,21 +6,21 @@ use tauri::AppHandle;
 use tauri::Emitter;
 use url::Url;
 
-// Update endpoints are configurable at build time and empty by default:
-// set APP_UPDATE_MANIFEST_URL / APP_UPDATE_GITHUB_API_URL / APP_RELEASES_PAGE_URL
-// to your own release locations. With none set (and no APP_SERVER_URL),
-// update checks report "not configured" and contact no server.
+// Auto-update endpoints default to this repo's GitHub Releases (the Android
+// workflow publishes latest.json on every release). Override at build time via
+// APP_UPDATE_MANIFEST_URL / APP_UPDATE_GITHUB_API_URL / APP_RELEASES_PAGE_URL.
+// Set them empty to disable update checks.
 const LATEST_MANIFEST_URL: &str = match option_env!("APP_UPDATE_MANIFEST_URL") {
   Some(v) => v,
-  None => "",
+  None => "https://github.com/itsmebillah/headquarter/releases/latest/download/latest.json",
 };
 const GITHUB_LATEST_API_URL: &str = match option_env!("APP_UPDATE_GITHUB_API_URL") {
   Some(v) => v,
-  None => "",
+  None => "https://api.github.com/repos/itsmebillah/headquarter/releases/latest",
 };
 const RELEASES_PAGE_URL: &str = match option_env!("APP_RELEASES_PAGE_URL") {
   Some(v) => v,
-  None => "",
+  None => "https://github.com/itsmebillah/headquarter/releases",
 };
 const RAW_SERVER_URL: &str = match option_env!("APP_SERVER_URL") {
   Some(v) => v,
@@ -388,7 +388,7 @@ fn manifest_to_update_result(
     return None;
   }
   let asset = manifest.platforms.get(platform_key);
-  let has_update = is_newer_version(current_version, &latest_version);
+  let has_update = is_newer_version(current_version, &latest_version); if has_update && asset.is_none() { return None; } // No asset for this platform in the manifest (e.g. Android-only latest.json on Windows): fall through to the GitHub API check.
   Some(UpdateCheckResult {
     current_version: current_version.to_string(),
     latest_version,
