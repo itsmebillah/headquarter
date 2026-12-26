@@ -4,41 +4,19 @@ import { bangla } from "./locales/bn";
 export type AppLanguage = "en" | "bn";
 
 const LANGUAGE_STORAGE_KEY = "maam_language";
-// UI languages: English (default) and Bangla only. Any legacy saved
-// value (e.g. zh-CN) migrates to English.
-function loadLanguage(): AppLanguage {
-  try {
-    const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    if (saved === "bn") return "bn";
-    if (saved && saved !== "en") {
-      try { localStorage.setItem(LANGUAGE_STORAGE_KEY, "en"); } catch { /* ignore */ }
-    }
-  } catch {
-  }
-  return "en";
-}
+const translations: Readonly<Record<string, string>> = english;
 
-function activeTranslations(): Readonly<Record<string, string>> {
-  return language === "bn" ? { ...english, ...bangla } : english;
-}
+function loadLanguage(): AppLanguage { try { const s=localStorage.getItem(LANGUAGE_STORAGE_KEY); if(s==="bn"||s==="en") return s; localStorage.setItem(LANGUAGE_STORAGE_KEY,"en"); } catch {} return "en"; }
 
 let language = loadLanguage();
 document.documentElement.lang = language;
-document.title = "Headquarter · AI Account Manager";
+document.title = "Headquarter by B-Tech";
 
 export function getLanguage(): AppLanguage {
   return language;
 }
 
-export function setLanguage(next: AppLanguage): void {
-  language = next === "bn" ? "bn" : "en";
-  document.documentElement.lang = language;
-  document.title = "Headquarter · AI Account Manager";
-  try {
-    localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
-  } catch {
-  }
-}
+export function setLanguage(next: AppLanguage): void { language = next==="bn"?"bn":"en"; document.documentElement.lang=language; document.title="Headquarter by B-Tech"; try{localStorage.setItem(LANGUAGE_STORAGE_KEY,language);}catch{} }
 
 export function escapeHtml(value: string): string {
   return value
@@ -59,14 +37,12 @@ function interpolate(message: string, values: MessageValue[]): string {
 }
 
 export function t(source: string, ...values: MessageValue[]): string {
-  const dict = activeTranslations();
-  const message = Object.hasOwn(dict, source) ? dict[source] : stripChinese(source) || source;
+  const message = language==="bn" ? (bangla[source] ?? translations[source] ?? stripChinese(source)) : (translations[source] ?? stripChinese(source));
   return interpolate(message, values);
 }
 
 export function tHtml(source: string, ...values: MessageValue[]): string {
-  const dict = activeTranslations();
-  const message = Object.hasOwn(dict, source) ? escapeHtml(dict[source]) : escapeHtml(stripChinese(source) || source);
+  const raw = language==="bn" ? (bangla[source] ?? translations[source] ?? stripChinese(source)) : (translations[source] ?? stripChinese(source)); const message = escapeHtml(raw);
   return interpolate(message, values);
 }
 
@@ -526,16 +502,13 @@ const BACKEND_PATTERN_RULES: ReadonlyArray<readonly [RegExp, (...args: string[])
 ];
 
 export function tBackend(source: string): string {
-  if (!source || !CJK_RE.test(source)) {
-    return source;
-  }
+  if (!source) return source; if(!CJK_RE.test(source)) return language==="bn" ? (bangla[source.trim()] ?? source) : source;
   const trimmed = source.trim();
-  const dict = activeTranslations();
-  if (Object.hasOwn(dict, trimmed)) {
-    return dict[trimmed];
+  if (Object.hasOwn(translations, trimmed)) {
+    const en=translations[trimmed]; return language==="bn"?(bangla[trimmed]??bangla[en]??en):en;
   }
   if (Object.hasOwn(BACKEND_EXACT_EN, trimmed)) {
-    return BACKEND_EXACT_EN[trimmed];
+    const en=BACKEND_EXACT_EN[trimmed]; return language==="bn"?(bangla[trimmed]??bangla[en]??en):en;
   }
   for (const [re, formatter] of BACKEND_PATTERN_RULES) {
     const match = trimmed.match(re);
@@ -543,10 +516,7 @@ export function tBackend(source: string): string {
       return formatter(...match);
     }
   }
-  // Unknown backend text: never show Chinese in the UI/notification.
-  const cleaned = stripChinese(trimmed).trim();
-  if (cleaned) return cleaned;
-  return language === "bn" ? "কিছু একটা সমস্যা হয়েছে" : "Something went wrong";
+  const en = stripChinese(trimmed) || "Something went wrong. Please try again."; return language==="bn" ? (bangla[en] ?? en) : en;
 }
 
 export function tError(err: unknown): string {

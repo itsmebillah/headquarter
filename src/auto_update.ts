@@ -76,9 +76,8 @@ function showBanner(result: UpdateCheckResult): void {
   title.style.cssText = "font-weight:700;font-size:15px";
 
   const body = document.createElement("div");
-  body.textContent =
-    result.releaseNotes.trim().slice(0, 240) ||
-    `You are on ${result.currentVersion}. Update now to get the latest fixes.`;
+  body.textContent = (localStorage.getItem("maam_language")==="bn" ? "নতুন কী আছে:\n" : "What's new:\n") + (result.releaseNotes.trim().slice(0, 240) ||
+    `You are on ${result.currentVersion}. Update now to get the latest fixes.`);
   body.style.cssText = "margin-top:4px;color:#d1d5db;white-space:pre-wrap;word-break:break-word";
 
   const status = document.createElement("div");

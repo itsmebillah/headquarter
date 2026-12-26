@@ -1339,22 +1339,15 @@ async fn set_app_language(
   if webview.label() != "manager" {
     return Err("Only the account manager can change the app language".to_string());
   }
-  // UI languages: English (default) and Bangla only. Legacy zh-CN
-  // clients migrate to English instead of erroring.
-  let bangla = match language.as_str() {
-    "bn" => true,
-    "en" | "zh-CN" | "zh" => false,
-    _ => return Err("Unsupported app language".to_string()),
-  };
-  let english = !bangla;
-  app.state::<Arc<SessionManager>>().set_ui_language(bangla);
+  let english = match language.as_str() { "en" => true, "bn" => false, _ => return Err("Unsupported app language: use English or Bangla".to_string()) };
+  app.state::<Arc<SessionManager>>().set_ui_language_code(&language);
 
   #[cfg(desktop)]
   {
-    let (toggle, quit, tooltip) = if bangla {
-      ("উইন্ডো দেখান / লুকান", "Headquarter বন্ধ করুন", "Headquarter · AI অ্যাকাউন্ট ম্যানেজার")
+    let (toggle, quit, tooltip) = if english {
+      ("Show / Hide Window", "Quit Headquarter", "Headquarter by B-Tech · Billah Group")
     } else {
-      ("Show / Hide Window", "Quit Headquarter", "Headquarter · AI Account Manager")
+      ("উইন্ডো দেখান / লুকান", "Headquarter বন্ধ করুন", "Headquarter by B-Tech · Billah Group")
     };
     let items = app.state::<TrayItems>();
     items.toggle.set_text(toggle).map_err(|err| err.to_string())?;
@@ -3569,9 +3562,9 @@ pub fn run() {
         use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
         use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-        let toggle_item = MenuItem::with_id(app, "tray_toggle", "Show / Hide Window", true, None::<&str>)?;
+        let toggle_item = MenuItem::with_id(app, "tray_toggle", "显示 / 隐藏窗口", true, None::<&str>)?;
         let sep_item = PredefinedMenuItem::separator(app)?;
-        let quit_item = MenuItem::with_id(app, "tray_quit", "Quit Headquarter", true, None::<&str>)?;
+        let quit_item = MenuItem::with_id(app, "tray_quit", "退出 Headquarter", true, None::<&str>)?;
         let tray_menu = Menu::with_items(app, &[&toggle_item, &sep_item, &quit_item])?;
         let tray_icon = match app.default_window_icon().cloned() {
           Some(icon) => icon,
@@ -3580,7 +3573,7 @@ pub fn run() {
         let _tray = TrayIconBuilder::with_id("main-tray")
           .icon(tray_icon)
           .menu(&tray_menu)
-          .tooltip("Headquarter · AI Account Manager")
+          .tooltip("Headquarter · AI 助手账号切换器")
           .show_menu_on_left_click(false)
           .on_menu_event(|app_handle, event| match event.id().as_ref() {
             "tray_toggle" => SessionManager::toggle_main_window(app_handle),

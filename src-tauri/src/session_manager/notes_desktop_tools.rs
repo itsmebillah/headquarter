@@ -1289,29 +1289,29 @@ impl SessionManager {
           approval_id: approval_id.clone(),
           conversation_id: None,
           dispatch_id: None,
-          display_hint: Some("电脑控制授权".to_string()),
+          display_hint: Some("Computer Control approval / কম্পিউটার কন্ট্রোল অনুমতি".to_string()),
           message_revision: None,
           allow_always_scope: None,
           input_mode: None,
           input_placeholder: None,
           summary: if max_steps == 0 {
-            format!("步骤 {step}（{target_name}）：{summary}")
+            format!("Step {step} ({target_name}) / ধাপ {step}: {summary}")
           } else {
-            format!("步骤 {step}/{max_steps}（{target_name}）：{summary}")
+            format!("Step {step}/{max_steps} ({target_name}) / ধাপ {step}/{max_steps}: {summary}")
           },
           options: vec![
             DirectApprovalOption {
-              label: "允许本次".to_string(),
+              label: "Allow once / একবার অনুমতি".to_string(),
               decision: "allow_once".to_string(),
               destructive: false,
             },
             DirectApprovalOption {
-              label: "本轮允许同类".to_string(),
+              label: "Allow this session / এই সেশনে অনুমতি".to_string(),
               decision: "allow_session".to_string(),
               destructive: false,
             },
             DirectApprovalOption {
-              label: "拒绝".to_string(),
+              label: "Deny / না".to_string(),
               decision: "deny".to_string(),
               destructive: true,
             },
@@ -1913,14 +1913,14 @@ impl SessionManager {
           app
             .dialog()
             .message(format!(
-              "Allow desktop control?\n\n{}",
+              "Allow desktop control? / কম্পিউটার কন্ট্রোলের অনুমতি দেবেন?\n\nCommand / কমান্ড:\n{}",
               need_confirm_labels.join("\n")
             ))
             .title("Headquarter Desktop Control")
             .kind(MessageDialogKind::Warning)
             .buttons(MessageDialogButtons::OkCancelCustom(
-              "Allow".to_string(),
-              "Deny".to_string(),
+              "Allow / অনুমতি".to_string(),
+              "Deny / না".to_string(),
             ))
             .show(move |approved| {
               let _ = tx.send(approved);

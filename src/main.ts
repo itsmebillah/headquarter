@@ -1901,21 +1901,9 @@ function isUnsupportedProviderId(
 }
 
 const GROUP_SKILL_PRESETS: Array<Omit<GroupSharedSkill, "id" | "enabled">> = [
-  {
-    name: "极致简洁中文",
-    description: "约束各成员直接给结论和关键点，禁止寒暄和铺垫。",
-    content: "统一使用简体中文回复；直接给结论、关键依据和可执行方案，禁止客套和冗余铺垫。",
-  },
-  {
-    name: "架构与风险评审",
-    description: "从稳定性、边界情况、安全性和性能四个维度输出意见。",
-    content: "分析技术方案时优先检查边界情况、并发竞争、权限安全与资源占用，明确指出取舍与潜在风险。",
-  },
-  {
-    name: "交叉事实核查",
-    description: "要求先指出前序发言或前提中的漏洞，再补充新结论。",
-    content: "若共享上下文或前序成员发言存在矛盾、假设漏洞或遗漏，请先指出修正，再给出补充判断。",
-  },
+  { name: "Concise English/Bangla", description: "Direct conclusions, key points, no filler.", content: "Reply in English or Bangla only; give the conclusion, key evidence and next action directly." },
+  { name: "Architecture & risk review", description: "Stability, edge cases, security, performance.", content: "Check edge cases, concurrency, permissions/security and resource use; state trade-offs and risks clearly." },
+  { name: "Cross-check facts", description: "Flag contradictions before concluding.", content: "If context or earlier messages conflict, point it out first, then give the corrected conclusion." },
 ];
 
 const BUILTIN_BRAIN_AGENT_ID = "00000000-0000-4000-8000-000000000b01";
@@ -2620,6 +2608,7 @@ function clearHoverPrewarmTimer(): void {
 let modal: ModalMode = { kind: "none" };
 let modalReturnStack: ModalMode[] = [];
 let optimisticSwitching: AccountKey | null = null;
+let switchTimedOut: AccountKey | null = null;
 let busy = false;
 let viewMode: "provider" | "groups" = "provider";
 let mobileGroupListOpen = false;
@@ -7913,8 +7902,7 @@ async function callCommand(
       restoreScrollPosition();
       window.setTimeout(() => {
         if (myGen === navSwitchGen && optimisticSwitching === optimisticTarget) {
-          optimisticSwitching = null;
-          render();
+          optimisticSwitching = null; switchTimedOut = optimisticTarget; render();
         }
       }, 20000);
     }
@@ -8043,7 +8031,7 @@ function renderUpdateModal(): string {
   } else if (res) {
     const noteText = res.releaseNotes.trim();
     if (hasUpdate) {
-      bodyHtml += `<div class="update-notes">${escapeHtml(noteText || t("包含稳定性改进与问题修复。"))}</div>`;
+      bodyHtml += `<div class="update-notes"><strong>${getLanguage()==="bn"?"নতুন কী আছে (Changelog)":"What's new (Changelog)"}</strong>\n${escapeHtml(noteText || t("包含稳定性改进与问题修复。"))}</div>`;
       if (!res.downloadUrl) {
         bodyHtml += `<div class="modal-desc">${tHtml("当前发布尚未包含本平台自动安装包，请点击「发布页」手动下载。")}</div>`;
       }
@@ -8166,8 +8154,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     return `
       <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
         <div class="modal-card">
-          <div class="modal-title">Community</div>
-          <div class="modal-desc">Scan the Billah Traders Bangla QR to donate, or connect on GitHub and Facebook.</div><div class="sponsor-qr-grid"><img class="sponsor-qr-img" src="/billah-traders-bangla-qr.png" alt="Billah Traders Bangla QR" /></div><div class="modal-desc"></div>
+          <div class="modal-title">Billah Group · B-Tech Community</div><div class="modal-desc">Headquarter by B-Tech, a Billah Group product. Connect on Facebook and GitHub.</div>
           <div class="modal-footer">
             <button id="community-open-github-btn" class="btn" type="button" data-external-url="https://github.com/itsmebillah">GitHub</button><button id="community-open-facebook-btn" class="btn" type="button" data-external-url="https://www.facebook.com/profile.php?id=100078295025889">Facebook</button><button id="modal-cancel-btn" class="btn primary" type="button">Close</button>
           </div>
@@ -8180,7 +8167,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
         <div class="modal-card sponsor-modal-card">
           <div class="modal-title">Support Headquarter</div>
-          <div class="modal-desc">Donate by scanning the Billah Traders Bangla QR.</div><div class="sponsor-qr-grid"><img class="sponsor-qr-img" src="/billah-traders-bangla-qr.png" alt="Billah Traders Bangla QR" /></div><div class="modal-desc"><!-- To enable: set DONATION_ENABLED / DONATION_RECIPIENT in src/main.ts to your own recipient details. --></div>
+          <div class="modal-desc">Billah Group · B-Tech — Sponsor: scan the Billah Traders Bangla QR to donate.</div><div class="sponsor-qr-grid"><img class="sponsor-qr-img" src="/billah-traders-bangla-qr.png" alt="Billah Traders Bangla QR" /></div><div class="modal-desc"><!-- To enable: set DONATION_ENABLED / DONATION_RECIPIENT in src/main.ts to your own recipient details. --></div>
           <div class="modal-footer">
             <button id="community-open-github-btn" class="btn" type="button" data-external-url="https://github.com/itsmebillah">GitHub</button><button id="community-open-facebook-btn" class="btn" type="button" data-external-url="https://www.facebook.com/profile.php?id=100078295025889">Facebook</button><button id="modal-cancel-btn" class="btn primary" type="button">Close</button>
           </div>
@@ -8894,16 +8881,14 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         <label class="setting-row" for="modal-translation-lang">
           <span class="setting-label">${tHtml("接收消息默认译为")}</span>
           <select id="modal-translation-lang" class="modal-input setting-select" ${saving ? "disabled" : ""}>
-            <option value="bn" ${modal.translationTargetLang === "bn" ? "selected" : ""}>বাংলা (bn)</option>
-            <option value="en" ${modal.translationTargetLang === "en" ? "selected" : ""}>English (en)</option>
-          </select>
+            <option value="en" ${modal.translationTargetLang === "en" ? "selected" : ""}>English (en)</option><option value="bn" ${modal.translationTargetLang === "bn" ? "selected" : ""}>বাংলা (bn)</option>
+            </select>
         </label>
         <label class="setting-row" for="modal-translation-secondary-lang">
           <span class="setting-label">${tHtml("已是默认语言时互译为（含输入框）")}</span>
           <select id="modal-translation-secondary-lang" class="modal-input setting-select" ${saving ? "disabled" : ""}>
-            <option value="en" ${modal.translationSecondaryLang === "en" ? "selected" : ""}>English (en)</option>
-            <option value="bn" ${modal.translationSecondaryLang === "bn" ? "selected" : ""}>বাংলা (bn)</option>
-          </select>
+            <option value="en" ${modal.translationSecondaryLang === "en" ? "selected" : ""}>English (en)</option><option value="bn" ${modal.translationSecondaryLang === "bn" ? "selected" : ""}>বাংলা (bn)</option>
+            </select>
         </label>
         ${(() => {
           if (modal.translationEngine !== "muse_side_chat") return "";
@@ -14141,7 +14126,7 @@ function renderNativeDirectStageCard(
             <textarea id="gemini-cookie-input" class="modal-textarea compact-cookie-textarea" rows="3" placeholder="${tHtml("粘贴 Cookie 请求头（__Secure-1PSID=...; __Secure-1PSIDTS=...）、Netscape cookies.txt 或 JSON 数组...")}" ${cueStageBusy ? "disabled" : ""}>${escapeHtml(geminiCookieDraft)}</textarea>
             <div class="cue-stage-actions">
               <button id="gemini-import-cookie-btn" class="btn primary" type="button" ${cueStageBusy ? "disabled" : ""}>${cueStageBusy ? t("验证中...") : t("导入 Cookie 并验证")}</button>
-              ${isMobile ? `<button id="gemini-open-browser-btn" class="btn" type="button" ${cueStageBusy ? "disabled" : ""}>${tHtml("在外部浏览器打开 Gemini")}</button>` : ""}
+              ${isMobile ? `<button id="gemini-start-browser-login-btn" class="btn" type="button" ${cueStageBusy ? "disabled" : ""}>Sign in to Gemini in app</button>` : ""}
             </div>
           </div>
         `
@@ -14382,6 +14367,10 @@ function renderRightStage(state: ManagerSnapshot, provider: ProviderInfo): strin
       )
     : undefined;
 
+  if (!switchingKey && switchTimedOut) {
+    const retryKey = switchTimedOut;
+    return `<main class="right-placeholder"><div class="stage-card"><div class="placeholder-title">${getLanguage()==="bn"?"লোড হতে দেরি হচ্ছে":"Loading timed out"}</div><div class="placeholder-desc">${getLanguage()==="bn"?"আবার চেষ্টা করুন, অ্যাকাউন্ট তালিকা বামদিকে আছে।":"Please retry. The account switcher stays on the left."}</div><button class="btn primary" type="button" data-retry-switch-provider="${escapeHtml(retryKey.providerId)}" data-retry-switch-uuid="${escapeHtml(retryKey.uuid)}">${getLanguage()==="bn"?"আবার চেষ্টা করুন":"Retry"}</button></div></main>`;
+  }
   if (switchingKey) {
     const targetName = switchingAcc
       ? localizeAccountAlias(switchingAcc.alias)
@@ -14561,7 +14550,7 @@ function renderRightStage(state: ManagerSnapshot, provider: ProviderInfo): strin
       <div class="stage-card">
         <div class="stage-logo-tile">${renderProviderLogo(provider)}</div>
         <div class="placeholder-title">${escapeHtml(localizeProviderName(provider))}</div>
-        <div class="placeholder-desc">${tHtml("从左侧选择一个账号进入对话，或新建账号开启独立隔离登录。")}</div>
+        <div class="placeholder-desc">${tHtml("Select an account on the left, or add a new account. If a session expired, open that account and sign in again.")}</div>
         <button id="stage-add-btn" class="btn primary" type="button">${tHtml("+ 新增 {0} 账号", escapeHtml(localizeProviderShortName(provider)))}</button>
       </div>
     </main>
@@ -18335,14 +18324,15 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     }
   };
 
+  document.querySelectorAll<HTMLButtonElement>("[data-retry-switch-uuid]").forEach((btn)=>{btn.addEventListener("click",()=>{const k={providerId:btn.dataset.retrySwitchProvider||"",uuid:btn.dataset.retrySwitchUuid||""}; switchTimedOut=null; void callCommand("switch_account",{providerId:k.providerId,uuid:k.uuid},k as AccountKey);});});
   document.querySelectorAll<HTMLButtonElement>("[data-toggle-desktop-pane]").forEach((btn) => {
     btn.addEventListener("click", (ev) => {
       ev.stopPropagation();
       const pane = btn.dataset.toggleDesktopPane;
       if (pane === "rail") {
-        desktopSidebarLayout.railVisible = !desktopSidebarLayout.railVisible;
+        desktopSidebarLayout.railVisible = true;
       } else if (pane === "list") {
-        desktopSidebarLayout.listVisible = !desktopSidebarLayout.listVisible;
+        desktopSidebarLayout.listVisible = true;
       } else {
         return;
       }
@@ -18415,7 +18405,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     (dx, startRail) => {
       const raw = startRail + dx;
       if (raw < DESKTOP_RAIL_COLLAPSE_THRESHOLD) {
-        desktopSidebarLayout.railVisible = false;
+        desktopSidebarLayout.railVisible = true;
       } else {
         desktopSidebarLayout.railVisible = true;
         desktopSidebarLayout.railWidth = Math.max(
@@ -18435,7 +18425,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     (dx, _startRail, startList) => {
       const raw = startList + dx;
       if (raw < DESKTOP_LIST_COLLAPSE_THRESHOLD) {
-        desktopSidebarLayout.listVisible = false;
+        desktopSidebarLayout.listVisible = true;
       } else {
         desktopSidebarLayout.listVisible = true;
         desktopSidebarLayout.listWidth = Math.max(
@@ -19957,7 +19947,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           {
             label: t("全体成员"),
             sub: t("向全部有效成员转发"),
-            insert: getLanguage() === "bn" ? "সবাই" : "all",
+            insert: getLanguage() === "en" ? "all" : "全体成员",
           },
           ...groupByMemberCategory(
             state,
@@ -20321,8 +20311,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       imWechatQrStatus: null,
       imWechatQrPolling: false,
       translationEngine: state.settings.translationEngine || "free",
-      translationTargetLang: state.settings.translationTargetLang === "en" ? "en" : "bn",
-      translationSecondaryLang: state.settings.translationSecondaryLang === "bn" ? "bn" : "en",
+      translationTargetLang: ["en","bn"].includes(state.settings.translationTargetLang) ? state.settings.translationTargetLang : "bn",
+      translationSecondaryLang: ["en","bn"].includes(state.settings.translationSecondaryLang) ? state.settings.translationSecondaryLang : "en",
       translationMuseUuids: [...(state.settings.translationMuseUuids ?? [])],
     };
     await setModal(openingModal);
@@ -20459,7 +20449,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         }
       } catch (err) {
         if (opSeq !== accountAuthOpSeq) return;
-        if (modal === cur) cur.error = String(err);
+        if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
       } finally {
         if (opSeq === accountAuthOpSeq && modal === cur) {
           cur.devicesBusy = false;
@@ -20523,7 +20513,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       } catch (err) {
         if (modal === cur) {
           cur.busy = false;
-          cur.error = String(err);
+          cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
           render();
         }
       }
@@ -20637,7 +20627,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           await refreshAccountDevicesInModal(cur);
         }
       } catch (err) {
-        if (modal === cur) cur.error = String(err);
+        if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
       } finally {
         if (modal === cur) {
           cur.proBusy = false;
@@ -20659,7 +20649,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           cur.hint = t("已解除本机授权绑定");
         }
       } catch (err) {
-        if (modal === cur) cur.error = String(err);
+        if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
       } finally {
         if (modal === cur) {
           cur.proBusy = false;
@@ -20692,7 +20682,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
             cur.hint = t("已下线指定设备");
           }
         } catch (err) {
-          if (modal === cur) cur.error = String(err);
+          if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
         } finally {
           if (modal === cur) {
             cur.revokingDeviceId = null;
@@ -20723,7 +20713,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           cur.hint = t("已退出当前账号");
         }
       } catch (err) {
-        if (modal === cur) cur.error = String(err);
+        if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
       } finally {
         if (modal === cur) {
           cur.busy = false;
@@ -21186,7 +21176,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
             : t("自建同步账号登录成功");
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.selfHostedAuthBusy = false;
@@ -21209,7 +21199,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.webdavHint = snapshot.settings.webdav?.lastSyncStatus || t("实时消息同步完成");
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.selfHostedPullEventsBusy = false;
@@ -21236,7 +21226,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.selfHostedDevicesOpen = true;
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.selfHostedDevicesBusy = false;
@@ -21269,7 +21259,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           cur.webdavHint = t("已踢出指定设备");
         }
       } catch (err) {
-        if (modal === cur) cur.error = String(err);
+        if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
       } finally {
         if (modal === cur) {
           cur.selfHostedRevokingId = null;
@@ -21295,7 +21285,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.webdavHint = t("已退出自建同步账号");
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.selfHostedLogoutBusy = false;
@@ -21322,7 +21312,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.webdavHint = res.message;
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.webdavTestBusy = false;
@@ -21366,7 +21356,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           gistNote;
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.webdavPushBusy = false;
@@ -21396,7 +21386,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.importSummary = res.summary;
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.webdavPullBusy = false;
@@ -21481,7 +21471,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.webdavHint = t("同步设置已保存");
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.webdavAutoSaving = false;
@@ -21511,7 +21501,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.cloudConfigQr = qr;
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.cloudConfigQrBusy = false;
@@ -21565,7 +21555,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.webdavHint = t("已导入云端同步配置并完成首轮同步");
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.cloudConfigImportBusy = false;
@@ -21596,7 +21586,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       }
       await applyCloudConfigUri(cur, raw);
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.cloudConfigImportBusy = false;
@@ -21708,7 +21698,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.lanShareInfo = info;
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.lanShareBusy = false;
@@ -21796,7 +21786,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.importSummary = res.summary;
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.lanScanBusy = false;
@@ -21830,7 +21820,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.importSummary = res.summary;
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.lanPullBusy = false;
@@ -21862,7 +21852,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.fileExportResult = res;
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.fileExportBusy = false;
@@ -21924,7 +21914,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.importSummary = res.summary;
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.fileImportBusy = false;
@@ -22419,7 +22409,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           if (targetTab === "sub") {
             cur.subError = String(err);
           } else {
-            cur.error = String(err);
+            cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
           }
         }
       } finally {
@@ -24481,7 +24471,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       }
     } catch (err) {
       if (modal === cur) {
-        cur.error = String(err);
+        cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
       }
     } finally {
       if (modal === cur) {
@@ -24545,7 +24535,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       }
     } catch (err) {
       if (modal === cur) {
-        cur.error = String(err);
+        cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
         render();
       }
     }
@@ -25457,7 +25447,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         }
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       cur.fetchingModels = false;
       if (modal === cur) rerenderPreservingScroll();
@@ -25569,7 +25559,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         showInlineNotice(t("内置大脑配置已保存"));
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       cur.saving = false;
       if (modal === cur) rerenderPreservingScroll();
@@ -25614,7 +25604,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         }
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       cur.fetchingModels = false;
       if (modal === cur) rerenderPreservingScroll();
@@ -25700,7 +25690,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       }
     } catch (err) {
       if (modal === cur) {
-        cur.error = String(err);
+        cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
         rerenderPreservingScroll();
       }
     }
@@ -25746,7 +25736,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         showInlineNotice(regenerateToken ? t("本地 MCP 密钥已重置") : t("本地 MCP 服务配置已保存"));
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       cur.saving = false;
       if (modal === cur) rerenderPreservingScroll();
@@ -25849,7 +25839,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.mcpTokenDraft = "";
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       cur.saving = false;
       if (modal === cur) rerenderPreservingScroll();
@@ -25870,7 +25860,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         if (modal === cur) rerenderPreservingScroll();
       } catch (err) {
         if (modal === cur) {
-          cur.error = String(err);
+          cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
           rerenderPreservingScroll();
         }
       }
@@ -25914,7 +25904,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         if (modal === cur) rerenderPreservingScroll();
       } catch (err) {
         if (modal === cur) {
-          cur.error = String(err);
+          cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
           rerenderPreservingScroll();
         }
       }
@@ -25954,7 +25944,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       }
       return true;
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
       return false;
     } finally {
       cur.saving = false;
@@ -26974,7 +26964,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const res = await invoke<{ savedPath: string | null }>("export_note_markdown", { noteId: cur.noteId });
       if (res.savedPath) showInlineNotice(t("已导出至：{0}", res.savedPath));
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.saving = false;
@@ -27103,7 +27093,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       snapshot.notice = t("已写入当前群共享上下文");
       await setModal({ kind: "none" });
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.saving = false;
@@ -27121,7 +27111,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       snapshot = await invoke<ManagerSnapshot>("delete_note", { noteId: cur.noteId });
       await setModal({ kind: "none" });
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.saving = false;
@@ -27150,7 +27140,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       });
       await setModal({ kind: "none" });
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.saving = false;
@@ -27237,7 +27227,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.allowedHostsDraft = "";
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.saving = false;
@@ -27295,7 +27285,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           cur.contentDraft = "";
         }
       } catch (err) {
-        if (modal === cur) cur.error = String(err);
+        if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
       } finally {
         if (modal === cur) {
           cur.saving = false;
@@ -27324,7 +27314,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         cur.contentDraft = "";
       }
     } catch (err) {
-      if (modal === cur) cur.error = String(err);
+      if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     } finally {
       if (modal === cur) {
         cur.saving = false;
@@ -28948,7 +28938,7 @@ async function saveImChannelFromSettings(
     }
   } catch (err) {
     if (modal === cur) {
-      cur.error = String(err);
+      cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
     }
   } finally {
     if (modal === cur) {
@@ -29032,7 +29022,7 @@ function bindImChannelEvents(): void {
           cur.imMessage = t("已删除通道");
         }
       } catch (err) {
-        if (modal === cur) cur.error = String(err);
+        if (modal === cur) cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
       } finally {
         if (modal === cur) {
           cur.imSaving = false;
@@ -29194,7 +29184,7 @@ function bindImChannelEvents(): void {
     } catch (err) {
       if (modal === cur && imQrPollSeq === seq) {
         cur.imWechatQrPolling = false;
-        cur.error = String(err);
+        cur.error = (getLanguage()==="bn"?"সিঙ্ক ব্যর্থ: ":"Sync failed: ") + tBackend(String(err));
         render();
       }
     }
