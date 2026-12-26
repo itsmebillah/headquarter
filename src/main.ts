@@ -12162,7 +12162,7 @@ function renderAccountRowHtml(
       : acc.autoAlias
         ? t("尚未登录，点击前往登录")
         : t("登录已失效，点击重新登录");
-    compactSubHtml = `<div class="account-sub auth-logged-out"><span class="auth-dot-inline"></span><span class="quota-label-text">${loginHint}</span></div>`;
+    compactSubHtml = `<div class="account-sub auth-logged-out"><span class="auth-dot-inline"></span><span class="quota-label-text">${loginHint}</span><button class="inline-relogin-btn" data-provider-id="${escapeHtml(acc.providerId)}" data-open-relogin-uuid="${escapeHtml(acc.uuid)}" type="button">${tHtml("Sign in again")}</button></div>`;
   } else if (hasPageError) {
     compactSubHtml = `<div class="account-sub auth-page-error"><span class="auth-dot-inline error"></span><span class="quota-label-text">${escapeHtml(tBackend(pageError!))}</span><button class="inline-relogin-btn" data-provider-id="${escapeHtml(acc.providerId)}" data-relogin-uuid="${escapeHtml(acc.uuid)}" type="button">${tHtml("清理重登")}</button></div>`;
   } else if (!hasDetail) {
@@ -23542,6 +23542,20 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const targetPid = resolveElementProviderId(btn, provider.id);
       await callCommand(
         "clear_account_data",
+        { providerId: targetPid, uuid },
+        { providerId: targetPid, uuid }
+      );
+    });
+  });
+
+  document.querySelectorAll<HTMLElement>("[data-open-relogin-uuid]").forEach((btn) => {
+    btn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      const uuid = btn.dataset.openReloginUuid;
+      if (!uuid) return;
+      const targetPid = resolveElementProviderId(btn, provider.id);
+      await callCommand(
+        "switch_account",
         { providerId: targetPid, uuid },
         { providerId: targetPid, uuid }
       );
