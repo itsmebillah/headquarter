@@ -2289,6 +2289,7 @@ pub mod desktop_browser_login {
 
   pub struct SystemBrowserLoginMonitor {
     profiles: Vec<MonitoredProfile>,
+    poll_count: u32,
     cdp_baseline_tabs: HashSet<String>,
     cdp_available: bool,
     #[cfg(target_os = "macos")]
@@ -2359,6 +2360,7 @@ pub mod desktop_browser_login {
 
       Self {
         profiles,
+        poll_count: 0,
         cdp_baseline_tabs,
         cdp_available,
         #[cfg(target_os = "macos")]
@@ -2642,7 +2644,7 @@ pub mod desktop_browser_login {
 
           if saw_v20_app_bound && list.iter().all(|c| c.name != "__Secure-1PSID") {
             return Err(format!(
-              "{} 启用了系统应用绑定加密 (v20)，无法直接从磁盘解密 Cookie，请点击下方「手动粘贴 Cookie」导入",
+              "{} protects cookies with app-bound encryption (v20), so Headquarter cannot read them from disk. Use the Headquarter browser companion extension, or tap 'Paste Cookie manually' below.",
               browser.display_name
             ));
           }
@@ -2660,6 +2662,7 @@ pub mod desktop_browser_login {
     }
 
     pub async fn poll(&mut self) -> Result<Option<CapturedGeminiBrowserCookies>, String> {
+      self.poll_count = self.poll_count.saturating_add(1);
       if let Ok(Some(captured)) = self.poll_local_cdp().await {
         return Ok(Some(captured));
       }
@@ -2707,8 +2710,27 @@ pub mod desktop_browser_login {
             Ok(Some(captured)) => return Ok(Some(captured)),
             Ok(None) => {}
             Err(err) => {
+              // Keep matched: a locked/flushing database must be retried
+              // on the next poll, not forgotten until a new visit appears.
               last_fatal_err = Some(err);
-              self.profiles[idx].matched = false;
+            }
+          }
+        }
+      }
+
+      // Fallback: picking an already signed-in account may create no new
+      // Gemini visit or cookie timestamp, so nothing ever "matches".
+      // After ~30s of waiting, try reading profiles directly (default
+      // browser first) and take the first valid Gemini session.
+      if self.poll_count >= 25 {
+        for idx in 0..count {
+          match self.read_profile_cookies(idx) {
+            Ok(Some(captured)) => return Ok(Some(captured)),
+            Ok(None) => {}
+            Err(err) => {
+              if last_fatal_err.is_none() {
+                last_fatal_err = Some(err);
+              }
             }
           }
         }
