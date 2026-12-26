@@ -1,5 +1,17 @@
 use super::*;
 
+// A Gemini member may be the built-in "gemini" provider or a custom site
+// pointing at gemini.google.com (added before Gemini was registered as a
+// built-in). Both must use the native Gemini protocol in group chats,
+// otherwise mobile falls through to the unsupported background-web error.
+fn member_is_gemini(member_key: &AccountKey) -> bool {
+  member_key.provider_id.is_gemini()
+    || resolve_provider(&member_key.provider_id).is_some_and(|spec| {
+      Url::parse(&spec.info.entry_url)
+        .is_ok_and(|url| url.host_str() == Some("gemini.google.com"))
+    })
+}
+
 impl SessionManager {
   #[allow(clippy::too_many_arguments)]
   pub(super) async fn try_protocol_member_turn(
@@ -34,7 +46,7 @@ impl SessionManager {
             && !member_key.provider_id.is_cue()
             && !member_key.provider_id.is_xiaodou()
             && !member_key.provider_id.is_muse()
-            && !member_key.provider_id.is_gemini()
+            && !member_is_gemini(member_key)
           {
             Err(if cfg!(not(desktop)) {
               SetupAbort::MobileError(
@@ -234,7 +246,7 @@ impl SessionManager {
           || member_key.provider_id.is_cue()
           || member_key.provider_id.is_xiaodou()
           || member_key.provider_id.is_dot()
-          || member_key.provider_id.is_gemini()
+          || member_is_gemini(member_key)
           || member_key.provider_id.is_muse()
         {
           self
@@ -263,7 +275,7 @@ impl SessionManager {
       cookie_header.trim().is_empty()
         || (member_key.provider_id.is_xiaodou()
           && crate::protocol_xiaodou::extract_xiaodou_session(&cookie_header).is_none())
-        || (member_key.provider_id.is_gemini()
+        || (member_is_gemini(member_key)
           && !crate::protocol_gemini::has_gemini_auth_cookie(&cookie_header))
     };
     if missing_member_auth {
@@ -271,14 +283,14 @@ impl SessionManager {
         || member_key.provider_id.is_cue()
         || member_key.provider_id.is_xiaodou()
         || member_key.provider_id.is_dot()
-        || member_key.provider_id.is_gemini()
+        || member_is_gemini(member_key)
         || member_key.provider_id.is_muse()
       {
         let msg = if member_key.provider_id.is_cue() {
           "未读取到 Cue 登录凭据，请重新授权"
         } else if member_key.provider_id.is_dot() {
           "请先在 Dot 账号页完成系统浏览器 OpenAI 授权"
-        } else if member_key.provider_id.is_gemini() {
+        } else if member_is_gemini(member_key) {
           "缺少 Gemini 登录 Cookie（需包含 __Secure-1PSID），请在账号页导入 Cookie"
         } else if member_key.provider_id.is_xiaodou() {
           "未读取到小豆登录 Cookie，请重新登录或导入 Cookie"
@@ -412,7 +424,7 @@ impl SessionManager {
           Some(&checkpoint),
         ))
         .await
-      } else if member_key.provider_id.is_gemini() {
+      } else if member_is_gemini(member_key) {
         Box::pin(crate::protocol_gemini::send_and_stream_reply(
           &dot_profile_dir,
           &base_key.uuid,
@@ -750,7 +762,7 @@ impl SessionManager {
           || member_key.provider_id.is_cue()
           || member_key.provider_id.is_xiaodou()
           || member_key.provider_id.is_dot()
-          || member_key.provider_id.is_gemini()
+          || member_is_gemini(member_key)
           || (member_key.provider_id.is_muse() && !reason.contains("CVM"))
         {
           self
@@ -1070,7 +1082,7 @@ impl SessionManager {
           || member_key.provider_id.is_cue()
           || member_key.provider_id.is_xiaodou()
           || member_key.provider_id.is_dot()
-          || member_key.provider_id.is_gemini()
+          || member_is_gemini(member_key)
         {
           proto_done = Box::pin(self.try_protocol_member_turn(
             app,
@@ -1088,11 +1100,11 @@ impl SessionManager {
           if proto_done.is_none()
             && (member_key.provider_id.is_cue()
               || member_key.provider_id.is_xiaodou()
-              || member_key.provider_id.is_gemini())
+              || member_is_gemini(member_key))
           {
             let msg = if member_key.provider_id.is_cue() {
               "Cue 原生协议调用未能启动，请检查账号凭据后重试"
-            } else if member_key.provider_id.is_gemini() {
+            } else if member_is_gemini(member_key) {
               "Gemini 原生协议调用未能启动，请检查 Cookie 后重试"
             } else {
               "小豆原生协议调用未能启动，请检查账号 Cookie 后重试"
@@ -1168,7 +1180,7 @@ impl SessionManager {
                 msg_id,
                 GroupReplyStatus::Error,
                 None,
-                Some(Some("移动端群聊仅支持协议直连成员（Muse / Hark / Cue / 小豆 / Dot）或 OpenAI API 成员，当前账号暂不支持移动端后台网页发送".to_string())),
+                Some(Some("移动端群聊仅支持协议直连成员（Muse / Gemini / Hark / Cue / 小豆 / Dot）或 OpenAI API 成员，当前账号暂不支持移动端后台网页发送".to_string())),
                 true,
               )
               .await;

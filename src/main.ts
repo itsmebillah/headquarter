@@ -1885,7 +1885,7 @@ const PROVIDER_LOGOS: Record<string, ProviderLogoSpec> = {
   gemini: { src: "/logos/gemini.svg", fullBleed: true },
 };
 
-const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set(["grok", "instinct", "gemini"]);
+const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set(["grok", "instinct"]);
 
 function isUnsupportedProvider(provider?: ProviderInfo | null): boolean {
   if (!provider) return false;
@@ -2121,7 +2121,6 @@ const ICON_NOTEBOOK_SM = `<svg width="13" height="13" viewBox="0 0 24 24" fill="
 const CUSTOM_SITE_PRESETS: Array<{ name: string; shortName: string; entryUrl: string; allowedHosts: string }> = [
   { name: "ChatGPT", shortName: "GPT", entryUrl: "https://chatgpt.com/", allowedHosts: "auth.openai.com, openai.com" },
   { name: "Claude", shortName: "Claude", entryUrl: "https://claude.ai/", allowedHosts: "accounts.google.com" },
-  { name: "Gemini", shortName: "Gemini", entryUrl: "https://gemini.google.com/", allowedHosts: "accounts.google.com" },
   { name: "DeepSeek", shortName: "DS", entryUrl: "https://chat.deepseek.com/", allowedHosts: "" },
   { name: "Manus", shortName: "Manus", entryUrl: "https://manus.im/", allowedHosts: "manus.im, accounts.google.com" },
   { name: "Perplexity", shortName: "Pplx", entryUrl: "https://www.perplexity.ai/", allowedHosts: "perplexity.ai, accounts.google.com" },
@@ -2772,6 +2771,17 @@ function playReplyNotificationSound(
     customDataUrl && customDataUrl.startsWith("data:audio/") ? customDataUrl : preset.src;
 
   void (async () => {
+    // WebView audio plays on the media stream, which ignores the phone's
+    // silent/vibrate switch. Ask Android (ringer mode + DND + notification
+    // volume) before playing a reply sound; explicit previews still play.
+    if (!force && isMobilePlatform(snapshot?.platform)) {
+      try {
+        const allowed = await invoke<boolean>("should_play_reply_sound");
+        if (!allowed) return;
+      } catch {
+        return;
+      }
+    }
     try {
       if (sharedNotifyAudioStopTimer !== null) {
         clearTimeout(sharedNotifyAudioStopTimer);

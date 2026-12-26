@@ -165,10 +165,11 @@ fn builtin_web_provider(id: &str, name: &str, entry: &str, allowed_hosts: &[&str
   }
 }
 
-// Headquarter fork: only Muse is registered. Other upstream providers
-// (Hark, Cue/Manus, Xiaodou, Dot, Gemini, Instinct, Grok) were removed at
+// Headquarter fork: Muse and Gemini are registered. Other upstream
+// providers (Hark, Cue/Manus, Xiaodou, Dot, Instinct, Grok) were removed at
 // registration level; their protocol modules remain in-tree but unreachable
-// via the provider registry.
+// via the provider registry. Gemini uses its native protocol module, so it
+// can take part in mobile group chats like Muse.
 pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
   vec![
     ProviderSpec {
@@ -213,6 +214,16 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
         "appleid.apple.com".to_string(),
         "idmsa.apple.com".to_string(),
       ],
+    },
+    {
+      let mut spec = builtin_web_provider(
+        "gemini",
+        "Gemini",
+        "https://gemini.google.com/",
+        &["gemini.google.com", "accounts.google.com", "google.com"],
+      );
+      spec.info.status_text = "Enabled".to_string();
+      spec
     },
   ]
 }

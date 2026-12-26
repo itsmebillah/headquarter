@@ -188,6 +188,28 @@ pub async fn set_ui_language(app: &AppHandle, english: bool) -> Result<(), Strin
     .map_err(|err| err.to_string())
 }
 
+#[cfg(target_os = "android")]
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationSoundState {
+  pub should_play: bool,
+  pub ringer_mode: i32,
+  pub notification_volume: i32,
+  pub interruption_filter: i32,
+}
+
+#[cfg(target_os = "android")]
+pub async fn notification_sound_state(
+  app: &AppHandle,
+) -> Result<NotificationSoundState, String> {
+  let bridge = app.state::<MobileSessionBridge<tauri::Wry>>();
+  bridge
+    .0
+    .run_mobile_plugin_async("getNotificationSoundState", serde_json::json!({}))
+    .await
+    .map_err(|e| e.to_string())
+}
+
 #[cfg(mobile)]
 pub async fn check_capabilities(app: &AppHandle) -> Result<MobileCapabilitiesResponse, String> {
   let bridge = app.state::<MobileSessionBridge<tauri::Wry>>();

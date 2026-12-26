@@ -1355,7 +1355,7 @@ export const english = {
   "未读取到 Muse 登录 Cookie，请重新登录或同步登录态": "Muse sign-in cookies not found. Sign in again or sync your session.",
   "未读取到 Hark 登录 Cookie，请重新登录或同步登录态": "Hark sign-in cookies not found. Sign in again or sync your session.",
   "未读取到账号登录 Cookie，请重新登录或同步登录态": "Account sign-in cookies not found. Sign in again or sync your session.",
-  "移动端群聊仅支持协议直连成员（Muse / Hark / Cue / 小豆 / Dot）或 OpenAI API 成员，当前账号暂不支持移动端后台网页发送": "Mobile group chat only supports direct-protocol members (Muse / Hark / Cue / Xiaodou / Dot) or OpenAI API members. Background web sending is not supported for this account on mobile.",
+  "移动端群聊仅支持协议直连成员（Muse / Gemini / Hark / Cue / 小豆 / Dot）或 OpenAI API 成员，当前账号暂不支持移动端后台网页发送": "Mobile group chat only supports direct-protocol members (Muse / Gemini / Hark / Cue / Xiaodou / Dot) or OpenAI API members. Background web sending is not supported for this account on mobile.",
   "仅账号管理页可以调整服务顺序": "Only the account manager view can reorder services.",
   "仅账号管理页可以调整群聊顺序": "Only the account manager view can reorder group chats.",
   "服务排序列表不能为空": "Service order list cannot be empty.",

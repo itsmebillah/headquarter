@@ -1,12 +1,14 @@
 package com.ldjx.accountmanager
 
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
@@ -263,6 +265,32 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(SubscribeEventsArgs::class.java)
         AccountSessionCoordinator.setEventChannel(activity.applicationContext, args.channel)
         invoke.resolve(JSObject())
+    }
+
+    @Command
+    fun getNotificationSoundState(invoke: Invoke) {
+        try {
+            val audio = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val notifications =
+                activity.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val ringerMode = audio.ringerMode
+            val notificationVolume = audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION)
+            val interruptionFilter = notifications.currentInterruptionFilter
+            // Silent/vibrate, DND, or a muted notification stream must keep
+            // reply sounds quiet even though WebView audio uses media volume.
+            val shouldPlay = ringerMode == AudioManager.RINGER_MODE_NORMAL &&
+                notificationVolume > 0 &&
+                interruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
+            val ret = JSObject().apply {
+                put("shouldPlay", shouldPlay)
+                put("ringerMode", ringerMode)
+                put("notificationVolume", notificationVolume)
+                put("interruptionFilter", interruptionFilter)
+            }
+            invoke.resolve(ret)
+        } catch (t: Throwable) {
+            invoke.reject(t.message ?: "Failed to read notification sound state")
+        }
     }
 
     @Command
