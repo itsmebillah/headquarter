@@ -53,8 +53,6 @@ if (typeof window !== "undefined") {
 }
 import "./styles.css";
 import "./prime_hub.css";
-import "./office.css";
-import { bindOfficeEvents, renderOfficeView } from "./office";
 import {
   ICON_PH_ACCOUNTS,
   ICON_PH_BROADCAST,
@@ -4710,7 +4708,6 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
         <span class="glass-topbar-title">${"Headquarter"}</span>
         <div class="lg-topbar-nav-chips">
           <button class="lg-topbar-chip ${desktopTab === "hub" ? "active" : ""}" data-desktop-tab="hub" type="button">Hub</button>
-          <button class="lg-topbar-chip ${desktopTab === "office" ? "active" : ""}" data-desktop-tab="office" type="button">🏢 Office</button>
           <button class="lg-topbar-chip ${desktopTab === "chats" ? "active" : ""}" data-desktop-tab="chats" type="button">Chats</button>
           <button class="lg-topbar-chip ${desktopTab === "broadcast" ? "active" : ""}" data-desktop-tab="broadcast" type="button">Broadcast</button>
           <button class="lg-topbar-chip ${desktopTab === "compare" ? "active" : ""}" data-desktop-tab="compare" type="button">Compare</button>
@@ -6022,7 +6019,7 @@ function renderDesktopStageArea(
   ) {
     const viewHtml =
       desktopTab === "office"
-        ? renderOfficeView()
+        ? renderPrimeHomeView(snapshot!, "mobile", (a) => usesNativeDirectStage(a))
         : desktopTab === "hub"
           ? renderPrimeHomeView(state, "desktop", (a) => usesNativeDirectStage(a))
           : desktopTab === "broadcast"
@@ -16382,9 +16379,9 @@ function render(): void {
     } else {
       const mobileBodyHtml =
         mobileTab === "office"
-          ? renderOfficeView()
+          ? renderPrimeHomeView(snapshot!, "mobile", (a) => usesNativeDirectStage(a))
           : mobileTab === "home"
-            ? renderPrimeHomeView(snapshot, "mobile", (a) => usesNativeDirectStage(a))
+            ? renderPrimeHomeView(snapshot!, "mobile", (a) => usesNativeDirectStage(a))
           : mobileTab === "messages"
             ? renderMobileMessagesTab(snapshot)
             : mobileTab === "broadcast"
@@ -16418,9 +16415,6 @@ function render(): void {
             <button class="mobile-nav-item ${mobileTab === "compare" ? "active" : ""}" data-mobile-tab="compare" type="button">
               <span class="mobile-nav-icon">${ICON_PH_COMPARE}</span>
               <span class="mobile-nav-label">Compare</span>
-            </button>
-            <button class="mobile-nav-item ${mobileTab === "office" ? "active" : ""}" data-mobile-tab="office" type="button">
-              <span class="mobile-nav-icon">🏢</span>
               <span class="mobile-nav-label">Office</span>
             </button>
             <button class="mobile-nav-item ${mobileTab === "me" ? "active" : ""}" data-mobile-tab="me" type="button">
@@ -17142,8 +17136,7 @@ function bindGroupMessageRegionEvents(
 }
 
 function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
-  bindOfficeEvents(() => rerenderPreservingScroll());
-  bindPrimeHubEvents(state, {
+    bindPrimeHubEvents(state, {
     rerender: () => rerenderPreservingScroll(),
     showToast: (text: string) => {
       if (snapshot) {
