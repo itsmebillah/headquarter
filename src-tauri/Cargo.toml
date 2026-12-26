@@ -79,4 +79,4 @@ wry = { version = "=0.57.2", default-features = false }
 codegen-units = 1
 lto = "thin"
 opt-level = "s"
-strip = "symbols"
+strip = false
