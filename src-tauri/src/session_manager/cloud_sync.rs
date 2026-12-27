@@ -58,6 +58,7 @@ impl SessionManager {
       proxy_pools,
       provider_order,
       app_config,
+      account_tombstones,
     ) = {
       let locked = self.inner.lock().await;
       if !locked.conflicts.is_empty() {
@@ -108,6 +109,7 @@ impl SessionManager {
           cloned
         })
         .collect::<Vec<_>>();
+      let account_tombstones = locked.store.pending_cleanup.clone();
       if selected_set.is_some() && total_count > 0 && accounts.is_empty() {
         return Err("Select at least one account to sync".to_string());
       }
@@ -230,6 +232,7 @@ impl SessionManager {
         proxy_pools,
         locked.store.settings.provider_order.clone(),
         app_config,
+        account_tombstones,
       )
     };
 
@@ -357,6 +360,7 @@ impl SessionManager {
       exported_at_ms: now_ms(),
       source_platform: platform::current_platform_name().to_string(),
       accounts,
+      account_tombstones,
       account_cookies,
       dot_oauth_credentials,
       group_chats,
@@ -434,6 +438,17 @@ impl SessionManager {
         return Err(" UUID , ".to_string());
       }
       let previous = locked.store.clone();
+      for tombstone in &payload.account_tombstones {
+        locked.store.accounts.retain(|a| {
+          a.provider_id != tombstone.provider_id || a.uuid != tombstone.uuid
+        });
+        if !locked.store.pending_cleanup.contains(tombstone) {
+          locked.store.pending_cleanup.push(tombstone.clone());
+        }
+        if locked.store.last_committed.as_ref() == Some(tombstone) {
+          locked.store.last_committed = None;
+        }
+      }
 
       if !payload.custom_providers.is_empty() {
         for cp in payload.custom_providers {
@@ -861,6 +876,21 @@ impl SessionManager {
             locked.store.accounts[slot_idx] = acc;
           }
         }
+      }
+
+      // Synced copies and platform-seeded Gemini accounts can arrive with
+      // different IDs or custom-provider IDs. Collapse them once the payload
+      // has been merged, preserving the active/account-authenticated keeper.
+      let mut dedupe_accounts = std::mem::take(&mut locked.store.accounts);
+      let mut dedupe_last = locked.store.last_committed.take();
+      let deduped = crate::storage::dedupe_duplicate_accounts(
+        &mut dedupe_accounts,
+        &mut dedupe_last,
+      );
+      locked.store.accounts = dedupe_accounts;
+      locked.store.last_committed = dedupe_last;
+      if deduped > 0 {
+        updated_accounts = updated_accounts.saturating_add(deduped);
       }
 
       if !payload.provider_order.is_empty() {
@@ -2639,16 +2669,9 @@ impl SessionManager {
     };
     let remote_ts = payload.exported_at_ms;
     if remote_ts <= cfg.last_remote_exported_at_ms {
-      self
-        .update_webdav_sync_meta(
-          app,
-          Some(now_ms()),
-          None,
-          format!("{prefix} check: local copy is already up to date"),
-          None,
-        )
-        .await;
-      return true;
+      // Do not skip the merge itself: union-merging is required even if the
+      // exported timestamp is already known, since another device may have
+      // added accounts or cookies to the same payload.
     }
     match self
       .apply_sync_bundle(
@@ -2676,6 +2699,9 @@ impl SessionManager {
             ),
             None,
           )
+          .await;
+        let _ = self
+          .run_cloud_auto_push(app, CloudAutoPushTrigger::Immediate)
           .await;
         true
       }
@@ -2799,6 +2825,7 @@ impl SessionManager {
     };
 
     let mut remote_ts_seen = cfg.last_remote_exported_at_ms;
+    let mut remote_account_count = 0usize;
     let mut remote_cookies_fallback: std::collections::BTreeMap<
       String,
       Vec<platform::ImportedCookieSpec>,
@@ -2811,6 +2838,7 @@ impl SessionManager {
           if !encrypted_remote.trim().is_empty() {
             match Self::decrypt_sync_bundle_async(encrypted_remote, cfg.sync_passphrase.clone()).await {
               Ok(remote_payload) => {
+                remote_account_count = remote_payload.accounts.len();
                 remote_cookies_fallback = remote_payload.account_cookies.clone();
                 if remote_payload.exported_at_ms > remote_ts_seen {
                   remote_ts_seen = remote_payload.exported_at_ms;
@@ -2908,6 +2936,23 @@ impl SessionManager {
         return outcome;
       }
     };
+    if payload.accounts.is_empty()
+      && payload.account_tombstones.is_empty()
+      && remote_account_count > 0
+    {
+      let outcome = CloudAutoPushOutcome::Skipped;
+      record_outcome(&outcome);
+      self
+        .update_webdav_sync_meta(
+          app,
+          Some(now_ms()),
+          Some(remote_ts_seen),
+          "Skipped stale empty push: remote accounts would be erased without deletion tombstones".to_string(),
+          None,
+        )
+        .await;
+      return outcome;
+    }
 
     #[cfg(windows)]
     let mut cold_fill_budget: usize = 1;

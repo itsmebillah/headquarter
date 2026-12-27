@@ -23,7 +23,10 @@ use url::Url;
 
 /// Only our own repo's release manifest may describe a hot bundle.
 const HOT_MANIFEST_URL: &str =
-    "https://github.com/itsmebillah/headquarter/releases/latest/download/latest.json";
+    match option_env!("APP_FRONTEND_HOT_MANIFEST_URL") {
+        Some(v) => v,
+        None => "https://github.com/itsmebillah/headquarter/releases/download/headquarter-hot-update/latest.json",
+    };
 const UPDATE_REPO_RELEASE_DOWNLOAD_PREFIX: &str = "/itsmebillah/headquarter/releases/download/";
 const MAX_PENDING_BOOTS: u32 = 2;
 const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024;

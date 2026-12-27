@@ -1915,9 +1915,19 @@ fn parse_key_or_legacy_muse(val: &Value) -> Option<AccountKey> {
 }
 
 fn account_identity_key(a:&AccountRecord)->Option<String>{
-let provider=a.provider_id.as_str().trim().to_ascii_lowercase();
-let mut alias=a.alias.trim().to_ascii_lowercase(); if a.auto_alias { while alias.chars().last().map(|c|c.is_ascii_digit()).unwrap_or(false){alias.pop();} alias=alias.trim_end().to_string(); }
+let mut provider=a.provider_id.as_str().trim().to_ascii_lowercase();
+if let Some(spec)=crate::providers::resolve_provider(&a.provider_id) {
+  if spec.info.entry_url.trim().to_ascii_lowercase().contains("gemini.google.com") {
+    provider="gemini".to_string();
+  }
+}
+let mut alias=a.alias.trim().to_ascii_lowercase();
+if a.auto_alias {
+  while alias.chars().last().is_some_and(|c| c.is_ascii_digit()) { alias.pop(); }
+  alias=alias.trim_end_matches(|c: char| c.is_ascii_whitespace() || c=='-' || c.is_ascii_digit()).trim().to_string();
+}
 if alias.contains('@'){return Some(format!("email:{provider}:{alias}"));}
+if provider=="gemini" && !alias.is_empty() && !matches!(alias.as_str(),"gemini"){return Some(format!("gemini:{alias}")); }
 if !alias.is_empty(){return Some(format!("alias:{provider}:{alias}"));}None}
 pub(crate) fn dedupe_duplicate_accounts(accounts:&mut Vec<AccountRecord>,last_committed:&mut Option<AccountKey>)->usize{
 let mut removed=0usize;let mut i=0usize;
@@ -1925,7 +1935,19 @@ while i<accounts.len(){let Some(key)=account_identity_key(&accounts[i]) else{i+=
 let mut j=i+1;while j<accounts.len(){
 if account_identity_key(&accounts[j]).as_deref()!=Some(key.as_str()){j+=1;continue;}
 let lc=last_committed.as_ref().map(|l|l.uuid.clone());
-let keep_j=match &lc{Some(u) if *u==accounts[j].uuid=>true,Some(u) if *u==accounts[i].uuid=>false,_=>accounts[j].auth_updated_at_ms>accounts[i].auth_updated_at_ms};
+let keep_j=match &lc{
+  Some(u) if u==&accounts[j].uuid=>true,
+  Some(u) if u==&accounts[i].uuid=>false,
+  _=> {
+    let ai=&accounts[i]; let aj=&accounts[j];
+    let rank_i=if ai.auth_state==AuthState::Authenticated {2}else if ai.auth_state==AuthState::Unknown{1}else{0};
+    let rank_j=if aj.auth_state==AuthState::Authenticated {2}else if aj.auth_state==AuthState::Unknown{1}else{0};
+    rank_j>rank_i || (rank_j==rank_i && (
+      aj.auth_updated_at_ms>ai.auth_updated_at_ms ||
+      (aj.auth_updated_at_ms==ai.auth_updated_at_ms && aj.avatar_url.is_some() && ai.avatar_url.is_none())
+    ))
+  }
+};
 let (keep,drop)=if keep_j{(j,i)}else{(i,j)};
 let dropped=accounts.remove(drop);removed+=1;
 let ki=if drop<keep{keep-1}else{keep};let k=&mut accounts[ki];
@@ -3677,12 +3699,27 @@ pub fn load_or_migrate_store(path: &Path) -> LoadedAccountsStore {
 mod tests {
 use super::*;
 #[test] fn dedupe_merges_duplicate_gemini_accounts_keeping_active(){
-let mk=|uuid:&str,alias:&str,cookie:&str|->AccountRecord{serde_json::from_value(serde_json::json!({"providerId":"gemini","uuid":uuid,"alias":alias,"authState":"authenticated","autoAlias":true})).unwrap()};
+let mk=|uuid:&str,alias:&str,cookie:&str|->AccountRecord{serde_json::from_value(serde_json::json!({"providerId":"gemini","uuid":uuid,"alias":alias,"createdAtMs":0,"authState":"authenticated","autoAlias":true})).unwrap()};
 let mut accounts=vec![mk("00000000-0000-4000-8000-000000000001","Gemini","SAPISID=testvalue; SID=x"),mk("00000000-0000-4000-8000-000000000002","Gemini 2","SAPISID=testvalue; SID=y; extra=longer")];
 let mut lc=Some(AccountKey{provider_id:ProviderId::gemini(),uuid:"00000000-0000-4000-8000-000000000002".into()});
 assert_eq!(dedupe_duplicate_accounts(&mut accounts,&mut lc),1);
 assert_eq!(accounts.len(),1);assert_eq!(accounts[0].uuid,"00000000-0000-4000-8000-000000000002");
 assert_eq!(lc.unwrap().uuid,accounts[0].uuid);}
+
+#[test]
+fn dedupe_merges_case_insensitive_gemini_email_aliases() {
+  let mk=|uuid:&str,alias:&str|->AccountRecord{
+    serde_json::from_value(serde_json::json!({
+      "providerId":"gemini","uuid":uuid,"alias":alias,"createdAtMs":0,"authState":"authenticated","autoAlias":false,
+      "authUpdatedAtMs":100
+    })).unwrap()
+  };
+  let mut accounts=vec![mk("00000000-0000-4000-8000-000000000011","User@Example.com"),mk("00000000-0000-4000-8000-000000000012","user@example.com")];
+  let mut lc=None;
+  assert_eq!(dedupe_duplicate_accounts(&mut accounts,&mut lc),1);
+  assert_eq!(accounts.len(),1);
+  assert_eq!(accounts[0].uuid,"00000000-0000-4000-8000-000000000011");
+}
 
   use super::{
     format_cue_role_uuid, migrate_from_value, parse_cue_role_uuid, GroupWorkflowMode, STORE_VERSION,

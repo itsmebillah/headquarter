@@ -114,6 +114,8 @@ pub struct SyncBundlePayload {
   pub exported_at_ms: u64,
   pub source_platform: String,
   pub accounts: Vec<AccountRecord>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub account_tombstones: Vec<crate::storage::AccountKey>,
   #[serde(default)]
   pub account_cookies: BTreeMap<String, Vec<ImportedCookieSpec>>,
   #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -2484,6 +2486,7 @@ mod tests {
       schema_version: 1,
       exported_at_ms: 1700000000000,
       source_platform: "macos".to_string(),
+      account_tombstones: Vec::new(),
       accounts: vec![AccountRecord {
         provider_id: ProviderId::muse(),
         uuid: "11111111-1111-4111-8111-111111111111".to_string(),

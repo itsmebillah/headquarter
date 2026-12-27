@@ -117,3 +117,4 @@ reference video. Static CSS/DOM edits only (`src/office.ts`,
 - Caveat unchanged: not build-tested — verify the Office view on desktop
   and mobile layouts before release. Reduced-motion preferences disable
   the scene animations.
+# Headquarter release hot-update migration\n+\n+Frontend hot-update assets are published in the separate `headquarter-hot-update` prerelease instead of the main installers release. Apps continue to use the existing update check; hot-update checks now read `latest.json` from that prerelease. Main releases contain only installer/APK assets plus `latest.json`.\n*** End Patch

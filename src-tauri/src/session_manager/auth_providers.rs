@@ -3147,6 +3147,115 @@ impl SessionManager {
 
       self.cancel_pending_gemini_browser_login();
 
+      let label = format!("gemini-login-{uuid}");
+      if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        let locked = self.inner.lock().await;
+        return Ok(Self::snapshot_from_locked(&locked));
+      }
+
+      let _ = std::fs::create_dir_all(&profile_dir);
+      let login_url = crate::protocol_gemini::desktop_browser_login::GEMINI_BROWSER_LOGIN_URL;
+      let proxy_url = {
+        let locked = self.inner.lock().await;
+        locked
+          .store
+          .accounts
+          .iter()
+          .find(|a| a.provider_id.is_gemini() && a.uuid == uuid)
+          .and_then(|acc| Self::resolve_account_effective_proxy(&locked.store, acc).ok().flatten())
+      };
+      let mut popup_builder = tauri::WebviewWindowBuilder::new(
+        app,
+        &label,
+        tauri::WebviewUrl::External(login_url.parse().map_err(|e| format!("Gemini login URL: {e}"))?),
+      )
+      .title("Gemini - Sign in")
+      .inner_size(900.0, 720.0)
+      .min_inner_size(520.0, 460.0)
+      .resizable(true)
+      .center()
+      .disable_drag_drop_handler()
+      .data_directory(profile_dir.clone())
+      .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+
+      #[cfg(windows)]
+      if let Some(ref upstream) = proxy_url {
+        let effective = crate::proxy_bridge::resolve_local_http_proxy(upstream)?;
+        popup_builder = if effective.port().is_some() {
+          popup_builder.proxy_url(effective)
+        } else {
+          popup_builder.additional_browser_args(&platform::windows_proxy_browser_args(&effective))
+        };
+      }
+
+      match popup_builder.build() {
+        Ok(popup) => {
+          let _ = popup.show();
+          let _ = popup.set_focus();
+
+          let mgr_task = Arc::clone(self);
+          let app_task = app.clone();
+          let profile_dir_task = profile_dir.clone();
+          let uuid_task = uuid.clone();
+          let label_task = label.clone();
+          tauri::async_runtime::spawn(async move {
+            let key = AccountKey { provider_id: ProviderId::gemini(), uuid: uuid_task.clone() };
+            let mut last_header = String::new();
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(600);
+            while tokio::time::Instant::now() < deadline {
+              tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+              if app_task.get_webview_window(&label_task).is_none() {
+                break;
+              }
+              let header = mgr_task
+                .read_multi_host_cookie_header(&app_task, &key, Vec::new())
+                .await
+                .unwrap_or_default();
+              if header.is_empty() || header == last_header {
+                continue;
+              }
+              last_header = header.clone();
+              if !crate::protocol_gemini::has_gemini_auth_cookie(&header) {
+                continue;
+              }
+              match mgr_task.import_account_cookies(&app_task, "gemini", &uuid_task, &header).await {
+                Ok(imported) => {
+                  let is_authed = imported.accounts.iter().any(|a| {
+                    a.provider_id.is_gemini() && a.uuid == uuid_task && a.auth_state == AuthState::Authenticated
+                  });
+                  if is_authed {
+                    crate::protocol_gemini::save_persisted_auth_user_for_psid(
+                      &profile_dir_task,
+                      &crate::protocol_gemini::extract_cookie_value(&header, "__Secure-1PSID").unwrap_or_default(),
+                      None,
+                    );
+                    if let Some(popup) = app_task.get_webview_window(&label_task) {
+                      let _ = popup.close();
+                    }
+                    mgr_task.schedule_auth_cloud_push(&app_task);
+                    let snap = mgr_task.get_snapshot().await;
+                    mgr_task.emit_snapshot(&app_task, &snap);
+                    return;
+                  }
+                }
+                Err(err) => {
+                  let mut locked = mgr_task.inner.lock().await;
+                  locked.notice = Some(format!("Gemini sign-in cookie import failed: {err}"));
+                }
+              }
+            }
+          });
+          let snap = self.get_snapshot().await;
+          return Ok(snap);
+        }
+        Err(_inapp_err) => {
+          // External browser is the explicit fallback when an in-app window cannot be created.
+        }
+      }
+
       let mut monitor =
         crate::protocol_gemini::desktop_browser_login::SystemBrowserLoginMonitor::capture_baseline()
           .await;
@@ -3559,6 +3668,10 @@ impl SessionManager {
   ) -> Result<ManagerSnapshot, String> {
     let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "Account UUID".to_string())?;
     self.cancel_pending_gemini_browser_login_for_uuid(&uuid);
+      #[cfg(desktop)]
+      if let Some(popup) = app.get_webview_window(&format!("gemini-login-{uuid}")) {
+        let _ = popup.close();
+      }
     let snap = {
       let mut locked = self.inner.lock().await;
       if locked.gemini_browser_waiting_uuid.as_deref() == Some(uuid.as_str()) {

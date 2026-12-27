@@ -302,23 +302,7 @@ jobs:
           exe_name = f"Headquarter_{ver}_x64-setup.exe"
           apk_name = f"Headquarter_{ver}_android.apk"
           import hashlib, shutil
-          frontend_hot = None
-          fdist = pathlib.Path("frontend-dist")
-          if fdist.is_dir():
-              files = []
-              # Take the entry files from the built index.html. The app requires a
-              # leading "/", and guessing by file name can pick the wrong chunk.
-              html = (fdist / "index.html").read_text(encoding="utf-8")
-              entry_js = json.loads(re.search(r"var builtinJs = (\"[^\"]*\");", html).group(1))
-              entry_css = json.loads(re.search(r"var builtinCss = (\[[^\]]*\]);", html).group(1))
-              for fp in sorted(fdist.rglob("*")):
-                  if not fp.is_file(): continue
-                  rel = fp.relative_to(fdist).as_posix()
-                  asset = "frontend-" + rel.replace("/", "__")
-                  shutil.copy2(fp, dist / asset)
-                  data = fp.read_bytes()
-                  files.append({"path": rel, "url": f"https://github.com/{repo}/releases/download/{tag}/{asset}", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
-              frontend_hot = {"bundleVersion": ver, "minCoreVersion": os.environ.get("HOT_MIN_CORE_VERSION") or ver, "maxCoreVersion": ver, "entryJs": entry_js, "entryCss": entry_css, "notes": notes, "pubDate": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "files": files}
+          import hashlib
           min_version = os.environ.get("MIN_SUPPORTED_VERSION") or "0.0.0"
           manifest = {
               "version": ver,
@@ -326,7 +310,7 @@ jobs:
               "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "release_page_url": f"https://github.com/{repo}/releases/tag/{tag}",
               "platforms": {"windows": asset_info(exe_name), "android": asset_info(apk_name)},
-              "frontendHot": frontend_hot,
+              "frontendHot": None,
               "minSupportedVersion": min_version,
               "minVersion": min_version,
               "minVersionEnforceAtMs": None,
@@ -335,6 +319,58 @@ jobs:
           (dist / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           print((dist / "latest.json").read_text(encoding="utf-8"))
           PY
+      - name: Publish frontend hot-update prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ needs.version.outputs.version }}
+          REPO: ${{ github.repository }}
+          HOT_MIN_CORE_VERSION: ${{ vars.HOT_MIN_CORE_VERSION }}
+        run: |
+          mkdir -p hot-dist
+          python3 - <<'PY'
+          import datetime, hashlib, json, os, pathlib, re, shutil
+          ver = os.environ["VER"]
+          repo = os.environ["REPO"]
+          hot_tag = "headquarter-hot-update"
+          fdist = pathlib.Path("frontend-dist")
+          out = pathlib.Path("hot-dist")
+          notes = pathlib.Path("release_notes.txt").read_text(encoding="utf-8").strip()
+          html = (fdist / "index.html").read_text(encoding="utf-8")
+          entry_js = json.loads(re.search(r"var builtinJs = (\"[^\"]*\");", html).group(1))
+          entry_css = json.loads(re.search(r"var builtinCss = (\[[^\]]*\]);", html).group(1))
+          files = []
+          base = f"https://github.com/{repo}/releases/download/{hot_tag}"
+          for fp in sorted(fdist.rglob("*")):
+              if not fp.is_file():
+                  continue
+              rel = fp.relative_to(fdist).as_posix()
+              asset = "frontend-" + rel.replace("/", "__")
+              data = fp.read_bytes()
+              shutil.copy2(fp, out / asset)
+              files.append({
+                  "path": rel,
+                  "url": f"{base}/{asset}",
+                  "sha256": hashlib.sha256(data).hexdigest(),
+                  "size": len(data),
+              })
+          manifest = {
+              "bundleVersion": ver,
+              "minCoreVersion": os.environ.get("HOT_MIN_CORE_VERSION") or ver,
+              "maxCoreVersion": ver,
+              "entryJs": entry_js,
+              "entryCss": entry_css,
+              "notes": notes,
+              "pubDate": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "files": files,
+          }
+          (out / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          PY
+          if gh release view "headquarter-hot-update" >/dev/null 2>&1; then
+            gh release upload "headquarter-hot-update" hot-dist/* --clobber
+            gh release edit "headquarter-hot-update" --prerelease --title "Headquarter frontend hot updates" --notes "Automatically published frontend hot-update bundles."
+          else
+            gh release create "headquarter-hot-update" hot-dist/* --prerelease --target "$GITHUB_SHA" --title "Headquarter frontend hot updates" --notes "Automatically published frontend hot-update bundles."
+          fi
       - name: Publish Latest Release
         env:
           GH_TOKEN: ${{ github.token }}
