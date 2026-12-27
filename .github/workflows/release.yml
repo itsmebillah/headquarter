@@ -18,6 +18,11 @@ permissions:
   contents: write
   actions: read
 
+# One release at a time, so an older build can never finish last and become "latest".
+concurrency:
+  group: headquarter-release
+  cancel-in-progress: false
+
 jobs:
   version:
     name: Resolve Release Version
