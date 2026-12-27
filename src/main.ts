@@ -3999,7 +3999,7 @@ function showInlineNotice(text: string): void {
 
 function scheduleDesktopNoticeDismiss(text: string): void {
   clearDesktopNoticeTimer();
-  const isErr = /Failed||Error|Deny|||Timeout|failed|error|denied|invalid|expired|timeout|forbidden/i.test(text);
+  const isErr = /Failed|Error|Deny|Timeout|failed|error|denied|invalid|expired|timeout|forbidden/i.test(text);
   const delayMs = isErr ? 5000 : 2800;
   desktopNoticeTimer = window.setTimeout(() => {
     desktopNoticeTimer = undefined;
@@ -4029,7 +4029,7 @@ function renderDesktopNoticeToast(state: ManagerSnapshot): string {
   const rawText = state.notice?.trim();
   if (!rawText) return "";
   const text = tBackend(rawText);
-  const isErr = /Failed||Error|Deny|||Timeout|failed|error|denied|invalid|expired|timeout|forbidden/i.test(rawText);
+  const isErr = /Failed|Error|Deny|Timeout|failed|error|denied|invalid|expired|timeout|forbidden/i.test(rawText);
   return `
     <div id="wx-top-toast" class="wx-top-toast ${isErr ? "is-error" : "is-info"}" role="status" aria-live="polite">
       <span class="wx-top-toast-dot" aria-hidden="true"></span>
@@ -4196,7 +4196,7 @@ interface SidebarQuotaSummary {
 function formatCompactSidebarReset(raw: string | null): string {
   const short = formatShortResetText(raw);
   if (!short) return "";
-  if (!/(Reset|||||||reset|expire|valid|\d)/i.test(short)) {
+  if (!/(Reset|reset|expire|valid|\d)/i.test(short)) {
     return "";
   }
   return short.replace(/^\s*/, "").trim();
@@ -7285,9 +7285,8 @@ function resolveQuotaState(acc: AccountRecord): {
       hasExtra &&
       ((extraUsed !== null && extraUsed >= 100) ||
         extraVal.includes("Used up") ||
-        extraVal.includes("") ||
         extraVal.includes("DEPLETED") ||
-        /\s*0(\s|||$)/.test(extraVal));
+        /(^|\s)0(\s|$)/.test(extraVal));
     const extraLow =
       hasExtra &&
       !extraDepleted &&
@@ -11257,7 +11256,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         const cls = result.latencyMs < 300 ? "fast" : result.latencyMs <= 1000 ? "medium" : "slow";
         return `<span class="pool-sub-latency ${cls}" title="${escapeHtml(result.message || `${result.latencyMs}ms`)}">${result.latencyMs}ms</span>`;
       }
-      const shortErr = /403|451|Restricted||/.test(result.message)
+      const shortErr = /403|451|Restricted/.test(result.message)
         ? t("Restricted")
         : /429|Rate limited/.test(result.message)
           ? t("Rate limited")

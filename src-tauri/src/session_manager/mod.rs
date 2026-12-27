@@ -741,23 +741,12 @@ fn is_dangerous_protocol_approval(approval: &DirectApprovalRequest) -> bool {
   let cjk_terms = [
     "Delete",
     "Remove",
-    "",
     "Clear",
     "Sign Out",
     "Sign out",
     "Sign out",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
     "Password",
-    "",
     "Disable",
-    "",
-    "",
-    "",
   ];
   if cjk_terms.iter().any(|t| combined.contains(t)) {
     return true;
@@ -805,10 +794,11 @@ pub(super) fn is_negative_approval_decision(raw: &str) -> bool {
     || low.contains("decline")
     || low.contains("block")
     || low.contains("refuse")
-    || clean.contains("Deny")
-    || clean.contains("Cancel")
-    || clean.contains("Allow")
-    || clean.contains("")
+    || low.contains("don't allow")
+    || low.contains("do not allow")
+    || low.contains("not allow")
+    || low.contains("disallow")
+    || low.contains("never")
 }
 
 fn pick_protocol_auto_approve_decision(
@@ -847,21 +837,17 @@ fn pick_protocol_auto_approve_decision(
       || low.contains("decline")
       || low.contains("cancel")
       || low.contains("never")
-      || raw.contains("Deny")
-      || raw.contains("Allow")
-      || raw.contains("")
-      || raw.contains("")
-      || raw.contains("Cancel")
+      || low.contains("don't allow")
+      || low.contains("do not allow")
+      || low.contains("not allow")
+      || low.contains("disallow")
   };
   if let Some(opt) = approval.options.iter().find(|o| {
     if o.destructive || is_negative_text(&o.label) || is_negative_text(&o.decision) {
       return false;
     }
     let lbl = o.label.to_ascii_lowercase();
-    o.label.contains("")
-      || o.label.contains("")
-      || o.label.contains("")
-      || lbl.contains("always")
+    lbl.contains("always")
       || lbl.contains("forever")
       || lbl.contains("permanent")
   }) {
@@ -898,10 +884,7 @@ fn pick_protocol_auto_approve_decision(
       || dec_low.starts_with("approve")
       || matches!(dec_low.as_str(), "yes" | "ok" | "continue" | "confirm" | "accept")
       || o.label.contains("Allow")
-      || o.label.contains("")
-      || o.label.contains("")
       || o.label.contains("Continue")
-      || o.label.contains("")
       || lbl_low == "yes"
       || lbl_low == "ok"
       || lbl_low == "continue"

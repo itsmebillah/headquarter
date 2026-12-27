@@ -1862,8 +1862,6 @@ async fn send_and_receive_via_messaging_room(
       let low = err.to_ascii_lowercase();
       let definite_unsubmitted = err.contains("HTTP 4")
         || err.contains("HTTP 5")
-        || err.contains("")
-        || err.contains("")
         || low.contains("connect")
         || low.contains("dns")
         || low.contains("tls")

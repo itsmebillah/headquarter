@@ -1187,20 +1187,11 @@ fn is_subscription_info_placeholder_node(node: &SubscriptionNode) -> bool {
     return true;
   }
   let name = node.name.trim();
-  const INFO_PATTERNS: [&str; 12] = [
-    "",
-    "",
+  const INFO_PATTERNS: [&str; 4] = [
     "Reset",
-    "",
-    "",
-    "",
     "Update",
-    "",
     "Reset",
-    "",
-    "",
-    "expire:",
-  ];
+    "expire:"];
   let name_low = name.to_ascii_lowercase();
   INFO_PATTERNS.iter().any(|p| name.contains(p) || name_low.contains(p))
 }

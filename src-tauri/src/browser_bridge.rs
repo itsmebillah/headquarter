@@ -475,19 +475,8 @@ pub fn assess_action_risk(action: &BrowserAction, snapshot: &PageSnapshot) -> Ri
           "delete",
           "remove account",
           "deactivate",
-          "",
-          "",
-          "",
-          "",
-          "",
-          "",
-          "Delete",
-          "",
-          "",
-          "",
-          "",
-          "Send",
-        ];
+          "send",
+          "confirm order"];
         if el.is_sensitive || SENSITIVE_KEYWORDS.iter().any(|kw| combined.contains(kw)) {
           return RiskAssessment {
             requires_approval: true,
@@ -522,7 +511,7 @@ pub fn assess_action_risk(action: &BrowserAction, snapshot: &PageSnapshot) -> Ri
         }
         if *press_enter {
           let combined = format!("{} {} {} {}", el.text, el.aria_label, el.placeholder, el.r#type).to_ascii_lowercase();
-          if combined.contains("submit") || combined.contains("pay") || combined.contains("delete") || combined.contains("") || combined.contains("") {
+          if combined.contains("submit") || combined.contains("pay") || combined.contains("delete") || combined.contains("send") || combined.contains("confirm") || combined.contains("checkout") || combined.contains("purchase") || combined.contains("transfer") {
             return RiskAssessment {
               requires_approval: true,
               action_label: label,

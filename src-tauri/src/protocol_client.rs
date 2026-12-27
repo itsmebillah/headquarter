@@ -172,7 +172,6 @@ pub fn is_transient_pre_send_error_message(msg: &str) -> bool {
     "broken pipe",
     "connection reset",
     "unexpected eof",
-    "",
     "Proxies",
     "proxy connect",
     "tunnel",
@@ -188,8 +187,7 @@ pub fn is_transient_pre_send_error_message(msg: &str) -> bool {
     "connection closed",
     "channel closed",
     "connection refused",
-    "dns error",
-  ]
+    "dns error"]
   .iter()
   .any(|kw| low.contains(kw))
 }

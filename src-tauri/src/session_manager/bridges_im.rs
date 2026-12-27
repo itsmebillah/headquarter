@@ -841,7 +841,7 @@ impl SessionManager {
           if let Some((speaker, _, text)) = finished_replies.iter().rev().find(|(_, stg, _)| {
             stg
               .as_deref()
-              .is_some_and(|s| s.starts_with("") || s == "Final draft")
+              .is_some_and(|s| s == "Final draft")
           }) {
             return Ok(format!("[{speaker} · ]\n{text}"));
           }

@@ -2326,7 +2326,7 @@ impl SessionManager {
         .await
       {
         Ok(res) => return Ok(res.snapshot),
-        Err(err) if err.contains("404") || err.contains("") => return Ok(snap),
+        Err(err) if err.contains("404") => return Ok(snap),
         Err(err) => return Err(err),
       }
     }

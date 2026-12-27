@@ -793,8 +793,6 @@ impl SessionManager {
           && !dot_receipt_has_id
           && (reason.contains("HTTP 4")
             || reason.contains("HTTP 5")
-            || reason.contains("")
-            || reason.contains("")
             || reason.contains("Failed"));
         if definite_dot_unsubmitted {
           let _ = self.store_group_submission(group_id, msg_id, None, false, None).await;
@@ -2716,20 +2714,14 @@ impl SessionManager {
     }
     let low = body.to_ascii_lowercase();
     let has_ack = [
-      "", "", "", "", "", "", "", "",
-      "", "", "", "", "",
-      "ok", "noted", "roger", "ack", "got it", "received", "confirmed",
-    ]
+      "ok", "noted", "roger", "ack", "got it", "received", "confirmed"]
     .iter()
     .any(|kw| low.contains(kw));
     if !has_ack {
       return false;
     }
     let has_work_action = [
-      "Done", "", "", "", "", "", "",
-      "", "", "", "", "", "Manage", "", "",
-      "", "", "", "", "",
-    ]
+      "Done", "Manage"]
     .iter()
     .any(|kw| low.contains(kw));
     !has_work_action
@@ -3340,7 +3332,7 @@ impl SessionManager {
               let explicit_done = ["Done", "AllDone", "Done", "Done"]
                 .iter()
                 .any(|kw| reply_text.contains(kw))
-                && !["", "In Progress", "", "", "Done", "Done", "Done"]
+                && !["In Progress", "Done", "Done", "Done"]
                   .iter()
                   .any(|kw| reply_text.contains(kw));
               if !extracted_deliverables.is_empty() || explicit_done {

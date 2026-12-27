@@ -4909,29 +4909,9 @@ fn muse_text_promises_async_media(text: &str) -> bool {
   }
   const KEYWORDS: &[&str] = &[
     "Me",
-    "",
     "Done",
-    "",
-    "",
-    "",
-    "",
     "Session",
-    "",
     "Regenerate",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
     "generating",
     "rendering",
     "will send",
@@ -4939,8 +4919,7 @@ fn muse_text_promises_async_media(text: &str) -> bool {
     "once ready",
     "when it's ready",
     "as soon as",
-    "queued",
-  ];
+    "queued"];
   KEYWORDS.iter().any(|kw| lower.contains(kw))
 }
 
@@ -4950,25 +4929,16 @@ fn muse_text_looks_like_refusal_or_error(text: &str) -> bool {
     return false;
   }
   const KEYWORDS: &[&str] = &[
-    "",
-    "",
-    "",
     "Limit",
     "Deny",
-    "",
-    "",
     "Failed",
-    "",
-    "",
-    "",
     "sorry",
     "cannot",
     "can't",
     "unable",
     "refuse",
     "failed",
-    "error",
-  ];
+    "error"];
   KEYWORDS.iter().any(|kw| lower.contains(kw))
 }
 

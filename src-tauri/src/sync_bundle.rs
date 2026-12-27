@@ -668,8 +668,6 @@ fn score_lan_candidate(iface_name: &str, ip: Ipv4Addr) -> i32 {
     || lower.contains("wi-fi")
     || lower.contains("wifi")
     || lower.contains("ethernet")
-    || iface_name.contains("")
-    || iface_name.contains("")
   {
     100
   } else {
@@ -1284,7 +1282,7 @@ pub async fn fetch_relay_drop(
   let (status, body) = relay_http_request(app, "GET", &url, headers, None).await?;
   match status {
     200..=299 => Ok(body),
-    404 => Err("Sync, ".to_string()),
+    404 => Err("No sync data found (404). It may have expired.".to_string()),
     403 => Err("Limit".to_string()),
     _ => Err(format!("Error(HTTP {status})")),
   }
@@ -2455,7 +2453,7 @@ pub async fn download_webdav_bundle(
       Ok(trimmed)
     }
     401 | 403 => Err("WebDAV Failed, AccountApp password".to_string()),
-    404 => Err(", 'Encrypt and upload to WebDAV'".to_string()),
+    404 => Err("No backup found yet (404). Use 'Encrypt and upload to WebDAV' first.".to_string()),
     _ => Err(format!(" WebDAV Failed(HTTP {status})")),
   }
 }

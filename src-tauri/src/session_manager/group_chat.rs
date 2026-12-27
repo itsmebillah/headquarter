@@ -276,8 +276,6 @@ impl SessionManager {
         }
       }
       if after.starts_with("All members")
-        || after.starts_with("")
-        || after.starts_with("")
       {
         return (true, Vec::new());
       }
@@ -371,7 +369,7 @@ impl SessionManager {
         }
       }
       if matched_len.is_none() {
-        for kw in ["All members", "", ""] {
+        for kw in ["All members"] {
           if after.starts_with(kw) {
             matched_len = Some(kw.len());
             break;
@@ -3806,9 +3804,6 @@ impl SessionManager {
     if s.contains("Group chatCommander") || s.contains("Group chatCommanderModel") {
       return None;
     }
-    if s.contains("2") && s.contains("") {
-      return None;
-    }
     let lines: Vec<&str> = s.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     if lines.is_empty() {
       return None;
@@ -3885,7 +3880,7 @@ impl SessionManager {
   #[cfg_attr(not(desktop), allow(dead_code))]
   pub(super) fn clean_extracted_reply_text(raw: &str) -> String {
     const SPEAKERS: [&str; 6] = ["Gemini", "ChatGPT", "Claude", "DeepSeek", "Grok", "Kimi"];
-    const VERBS: [&str; 3] = ["", "said", "says"];
+    const VERBS: [&str; 3] = ["said", "says", ""];
 
     let mut s = raw.trim();
     loop {
@@ -3945,9 +3940,7 @@ impl SessionManager {
     }
 
     for action in [
-      "", "", "", "", "", "", "Me", "", "", "", "", "",
-      "", "", "", "", "", "", "", "", "", "", "",
-    ] {
+      "Me"] {
       s = s.replace(&format!("{action}"), &format!("{action}"));
       s = s.replace(&format!("{action}"), &format!("{action}"));
     }

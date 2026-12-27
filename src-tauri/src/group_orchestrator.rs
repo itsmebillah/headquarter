@@ -264,9 +264,7 @@ fn match_worker<'a>(
   }
 
   let base_candidate = strip_trailing_parens(clean);
-  let slot_candidate = if let Some(rest) = base_candidate.strip_prefix("") {
-    Some(rest.trim())
-  } else if has_at || allow_bare_slot {
+  let slot_candidate = if has_at || allow_bare_slot {
     Some(base_candidate)
   } else {
     None
@@ -350,7 +348,7 @@ fn parse_directive_line<'a>(
 ) -> Option<(&'a CommanderWorker, String)> {
   let after_list = strip_list_prefix(raw_line);
   let s = after_list.trim_start_matches(['*','_','`']).trim_start();
-  if !(s.starts_with('@') || s.starts_with("")) {
+  if !s.starts_with('@') {
     return None;
   }
 
@@ -602,23 +600,6 @@ pub fn replace_slot_mentions_for_display(reply: &str, workers: &[CommanderWorker
             }
           }
           if matched {
-            break;
-          }
-        }
-      }
-    } else if let Some(after_prefix) = rest.strip_prefix("") {
-      for (slot, rep) in &ordered {
-        if after_prefix.starts_with(slot) {
-          let after_slot = &after_prefix[slot.len()..];
-          let next_ok = after_slot
-            .chars()
-            .next()
-            .map(|c| !is_word_boundary_char(c))
-            .unwrap_or(true);
-          if next_ok {
-            out.push_str(rep);
-            idx += "".len() + slot.len();
-            matched = true;
             break;
           }
         }

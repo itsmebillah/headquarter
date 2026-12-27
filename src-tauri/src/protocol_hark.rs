@@ -523,11 +523,10 @@ fn extract_hark_pending_approval_inner(
                     || low.contains("block")
                     || low.contains("cancel")
                     || low.contains("never")
-                    || s.contains("Deny")
-                    || s.contains("Allow")
-                    || s.contains("")
-                    || s.contains("")
-                    || s.contains("Cancel");
+                    || low.contains("don't allow")
+                    || low.contains("do not allow")
+                    || low.contains("not allow")
+                    || low.contains("disallow");
                   options.push(DirectApprovalOption {
                     label: s.to_string(),
                     decision: s.to_string(),
