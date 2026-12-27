@@ -279,11 +279,13 @@ jobs:
           MIN_SUPPORTED_VERSION: ${{ vars.MIN_SUPPORTED_VERSION }}
           TAG: ${{ needs.version.outputs.tag }}
           REPO: ${{ github.repository }}
+          # Set only if this frontend also works with older installed apps.
+          HOT_MIN_CORE_VERSION: ${{ vars.HOT_MIN_CORE_VERSION }}
         run: |
           ls -lh dist
           git log -n 6 --pretty=format:"- %s" > release_notes.txt
           python3 - <<'PY'
-          import datetime, hashlib, json, os, pathlib
+          import datetime, hashlib, json, os, pathlib, re
           ver = os.environ["VER"]
           tag = os.environ["TAG"]
           repo = os.environ["REPO"]
@@ -304,7 +306,11 @@ jobs:
           fdist = pathlib.Path("frontend-dist")
           if fdist.is_dir():
               files = []
-              entry_js = entry_css = None
+              # Take the entry files from the built index.html. The app requires a
+              # leading "/", and guessing by file name can pick the wrong chunk.
+              html = (fdist / "index.html").read_text(encoding="utf-8")
+              entry_js = json.loads(re.search(r"var builtinJs = (\"[^\"]*\");", html).group(1))
+              entry_css = json.loads(re.search(r"var builtinCss = (\[[^\]]*\]);", html).group(1))
               for fp in sorted(fdist.rglob("*")):
                   if not fp.is_file(): continue
                   rel = fp.relative_to(fdist).as_posix()
@@ -312,9 +318,7 @@ jobs:
                   shutil.copy2(fp, dist / asset)
                   data = fp.read_bytes()
                   files.append({"path": rel, "url": f"https://github.com/{repo}/releases/download/{tag}/{asset}", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
-                  if rel.startswith("assets/index-") and rel.endswith(".js") and entry_js is None: entry_js = rel
-                  if rel.startswith("assets/") and rel.endswith(".css"): entry_css = rel
-              frontend_hot = {"bundleVersion": ver, "minCoreVersion": ver, "maxCoreVersion": ver, "entryJs": entry_js, "entryCss": [entry_css] if entry_css else [], "notes": notes, "pubDate": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "files": files}
+              frontend_hot = {"bundleVersion": ver, "minCoreVersion": os.environ.get("HOT_MIN_CORE_VERSION") or ver, "maxCoreVersion": ver, "entryJs": entry_js, "entryCss": entry_css, "notes": notes, "pubDate": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "files": files}
           min_version = os.environ.get("MIN_SUPPORTED_VERSION") or "0.0.0"
           manifest = {
               "version": ver,
