@@ -134,9 +134,7 @@
   function show(state = {}) {
     const root = ensureMounted();
     const takeover = state.mode === "takeover";
-    const isEn = state.lang
-      ? state.lang === "en"
-      : !(navigator.language || "").toLowerCase().startsWith("zh");
+    const isEn = true; // English/Bangla only; no Chinese fallback.
     const frame = root.getElementById("dh-frame");
     const bar = root.getElementById("dh-bar");
     const label = root.getElementById("dh-label");
