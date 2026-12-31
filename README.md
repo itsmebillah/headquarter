@@ -1,15 +1,23 @@
 <div align="center">
 
-<img src="assets/headquarter-logo.png" alt="Headquarter" width="320" />
+<img src="assets/headquarter-logo.png" alt="Headquarter by B-Tech" width="320" />
 
-# Headquarter
+# Headquarter by B-Tech
 
-### One app. Every Muse account. Zero tab chaos.
+### Manage Muse, ChatGPT, Gemini, Claude and more AI accounts in one app.
 
-A free, local-first multi-account client for **Muse** on **Windows** and **Android** —
-no browser tab clutter, no ads, no extra sign-up.
+[![Latest release](https://img.shields.io/github/v/release/itsmebillah/headquarter)](https://github.com/itsmebillah/headquarter/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/itsmebillah/headquarter/total)](https://github.com/itsmebillah/headquarter/releases)
+[![License](https://img.shields.io/github/license/itsmebillah/headquarter)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/itsmebillah/headquarter?style=social)](https://github.com/itsmebillah/headquarter/stargazers)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Android-blue)
+![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust-orange)
 
-<sub>Free & open source · Built with <strong>Tauri 2</strong>, <strong>Rust</strong>, and <strong>React</strong></sub>
+**One app for all your AI accounts — group chat, a manager AI, PC control, and sync across devices, with no browser-tab chaos.**
+
+[**⬇️ Download the latest release**](https://github.com/itsmebillah/headquarter/releases/latest) · [All releases](https://github.com/itsmebillah/headquarter/releases) · [Report an issue](https://github.com/itsmebillah/headquarter/issues)
+
+<sub>Free & open source · Built with <strong>Tauri 2</strong>, <strong>Rust</strong>, and <strong>React</strong> · Made in Bangladesh 🇧🇩</sub>
 
 </div>
 
@@ -18,11 +26,49 @@ no browser tab clutter, no ads, no extra sign-up.
 ## ✨ Features
 
 - **∞ Unlimited Multi-AI Hub** — run accounts across Muse, ChatGPT, Gemini, Claude, DeepSeek, Grok, Manus & Perplexity in one workspace.
+- **💬 Group Chat** — bring multiple AI accounts together in one conversation.
+- **🧭 Manager AI** — let a manager AI help coordinate your other AI accounts and tasks.
+- **🖥️ PC Control** — control your PC from the app as part of your AI workflow.
+- **🔄 Sync Across Devices** — keep your setup in sync between desktop and Android with encrypted LAN/WebDAV/self-hosted sync.
 - **🗂️ Isolated Containers** — every account gets its own isolated session storage with category tags.
 - **📡 Broadcast & Compare** — send one prompt across multiple AI accounts and compare answers side by side.
 - **🔒 Privacy PIN Lock** — protect logged-in AI sessions with a local PIN lock and encrypted local backups.
 - **🌐 Per-Account Proxies** — assign dedicated HTTP/HTTPS/SOCKS5 proxies per account.
-- **📱 Desktop + Android** — native Windows installer and Android APK, with encrypted LAN/WebDAV/self-hosted sync.
+- **📱 Desktop + Android** — native Windows installer and Android APK.
+
+## 📸 Screenshots
+
+| Headquarter | Group Chat (Desktop) | Muse Accounts (Android) |
+| :---: | :---: | :---: |
+| ![Headquarter main screen](docs/screenshots/headquarter-main.png) | ![Desktop group chat](docs/screenshots/desktop-group-chat.png) | ![Android Muse accounts](docs/screenshots/android-muse-accounts.png) |
+
+More screenshots are in [`docs/screenshots`](docs/screenshots).
+
+## ⬇️ Install / Download
+
+Download the latest Windows installer or Android APK from the [**Releases page**](https://github.com/itsmebillah/headquarter/releases/latest).
+
+1. Open the latest release.
+2. Download the installer for Windows, or the APK for Android.
+3. Install it, sign in to your AI accounts, and start chatting.
+
+## 🚀 How it works
+
+1. **Add your accounts** — sign in to Muse, ChatGPT, Gemini, Claude, and other supported AI services inside Headquarter; each account stays in its own isolated container.
+2. **Chat your way** — use accounts one by one, broadcast one prompt to many and compare answers, or bring them together in a group chat coordinated by the manager AI.
+3. **Stay in sync** — optionally sync your setup across your Windows PC and Android phone with encrypted LAN, WebDAV, or self-hosted sync.
+
+## 🔐 Privacy — your data stays yours
+
+Headquarter is local-first: your accounts, sessions, and data stay on your devices. Sync, relay, telemetry, diagnostics, and update checks only contact a server **you** configure (see [Server configuration](#-server-configuration) below); with nothing configured, they contact no server at all. There are no ads and no extra sign-up.
+
+## 🌍 English / বাংলা
+
+**English:** Headquarter by B-Tech lets you manage Muse, ChatGPT, Gemini, Claude, and more AI accounts in one app — with group chat, a manager AI, PC control, and sync across devices.
+
+**বাংলা:** B-Tech-এর Headquarter দিয়ে Muse, ChatGPT, Gemini, Claude সহ আরও অনেক AI অ্যাকাউন্ট একটিমাত্র অ্যাপেই পরিচালনা করুন — গ্রুপ চ্যাট, ম্যানেজার AI, পিসি কন্ট্রোল এবং সব ডিভাইসে সিঙ্কসহ।
+
+---
 
 ## 🔧 Server configuration
 
@@ -48,45 +94,21 @@ in `src/main.ts`).
 
 ## ⬇️ Download
 
-TODO: add links to your own releases here.
+Get the latest Windows and Android builds from the
+[Releases page](https://github.com/itsmebillah/headquarter/releases/latest).
 
-## 🛠️ Building from Source
-
-**Frontend (Node.js 22+)**
-
-```bash
-npm ci
-npm run build
-```
-
-**Windows Desktop App (Rust + MSVC Build Tools + WebView2)**
+## 🛠️ Build from source
 
 ```bash
-npm ci
-node scripts/fetch-sing-box.mjs --targets x86_64-pc-windows-msvc
-npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis --config src-tauri/tauri.desktop.conf.json
+npm install
+npm run tauri dev      # desktop dev
+npm run tauri build    # desktop release build
 ```
 
-**Android APK (JDK 17 + Android SDK/NDK + Rust `aarch64-linux-android`)**
+Android builds use the Tauri Android toolchain (`npm run tauri android build`).
 
-```bash
-npm ci
-npm run tauri -- android init --ci --skip-targets-install
-npm run tauri -- android build --apk --target aarch64
-```
+## 🙏 Credit
 
-**iOS IPA (macOS + Xcode + `xcodegen`)**
-
-```bash
-npm ci
-./scripts/build-ios-ipa.sh
-```
-
-## 🙏 Credit & License
-
-Headquarter is based on the Apache-2.0 licensed
-[ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager)
-by **ldjx7**. All original copyright and license notices are preserved — see
-[LICENSE](LICENSE) for full details.
-
-<sub>Headquarter is an independent open-source project and is not affiliated with or endorsed by Meta.</sub>
+Headquarter is a fork of
+[Claude-Session-Manager](https://github.com/Denialzz/claude-session-manager)
+by Denialzz. Thank you to the original author and contributors.
