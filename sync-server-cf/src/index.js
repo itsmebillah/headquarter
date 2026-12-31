@@ -186,11 +186,72 @@ async function readJsonBody(request, maxBytes) {
   }
 }
 
+const PING_PLATFORMS = new Set(["windows", "macos", "linux", "android", "ios", "unknown"]);
+const PING_VERSION_RE = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+const PING_DAILY_LIMIT_PER_IP = 20;
+
+function normalizePingInput(body) {
+  const version = typeof body.version === "string" ? body.version.trim() : "";
+  const platform = typeof body.platform === "string" ? body.platform.trim().toLowerCase() : "";
+  if (version.length > 32 || !PING_VERSION_RE.test(version)) return null;
+  if (!PING_PLATFORMS.has(platform)) return null;
+  return { version, platform };
+}
+
+function normalizePingCountry(raw) {
+  const country = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  return /^[A-Z]{2}$/.test(country) ? country : "ZZ";
+}
+
+function adminDashboardHtml() {
+  // Login page for the owner only. Credentials are kept in page memory
+  // for one stats request and are never stored in the browser.
+  // Transparency: the anonymous ping sends only app version + platform
+  // (country is derived by Cloudflare, IP is never stored). Account
+  // mail below comes only from accounts users themselves registered
+  // on this sync server; it is never collected from the ping.
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Headquarter Admin</title><style>
+body{font-family:system-ui,sans-serif;margin:24px;max-width:960px}
+table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #ccc;padding:6px;text-align:left}
+input,button{padding:8px;margin:4px 4px 4px 0}.muted{color:#555}</style></head><body>
+<h1>Headquarter Admin</h1>
+<p class="muted">Anonymous ping: app version + device platform only, country from Cloudflare, no IP or mail stored.
+Account mail is shown only for accounts registered on this server.</p>
+<form id="f"><input id="u" placeholder="Admin username / mail" autocomplete="username" required>
+<input id="p" type="password" placeholder="Password" autocomplete="current-password" required>
+<button>Login</button></form><p id="msg"></p><div id="out"></div>
+<script>
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const tbl=(title,heads,rows)=>"<h2>"+esc(title)+"</h2><table><tr>"+heads.map(h=>"<th>"+esc(h)+"</th>").join("")+"</tr>"+
+ rows.map(r=>"<tr>"+r.map(c=>"<td>"+esc(c)+"</td>").join("")+"</tr>").join("")+"</table>";
+document.getElementById("f").onsubmit=async e=>{e.preventDefault();
+ const msg=document.getElementById("msg");msg.textContent="Loading...";
+ try{const r=await fetch("/v1/admin/stats",{method:"POST",headers:{"Content-Type":"application/json"},
+ body:JSON.stringify({username:document.getElementById("u").value,password:document.getElementById("p").value})});
+ const d=await r.json();if(!r.ok)throw new Error(d.message||"Login failed");
+ msg.textContent="Users today: "+d.ping.today+" | Last 30 days: "+d.ping.total30d+" | Accounts: "+d.accounts.length;
+ document.getElementById("out").innerHTML=
+ tbl("Recent pings (time / device / area)",["Time","Device","Area","Version"],
+   d.ping.recent.map(x=>[new Date(x.atMs).toLocaleString(),x.platform,x.country,x.version]))+
+ tbl("By device",["Device","Count"],d.ping.byPlatform.map(x=>[x.platform,x.count]))+
+ tbl("By area",["Area","Count"],d.ping.byCountry.map(x=>[x.country,x.count]))+
+ tbl("Registered accounts (mail only if account opened)",["Account / mail","Created","Devices","Last seen"],
+   d.accounts.map(a=>[a.username,new Date(a.createdAtMs).toLocaleString(),a.deviceCount,
+     a.lastSeenMs?new Date(a.lastSeenMs).toLocaleString():"-"]))+
+ tbl("Account devices",["Account","Device","Platform","Last seen"],
+   d.accounts.flatMap(a=>a.devices.map(v=>[a.username,v.name,v.platform,new Date(v.lastSeenMs).toLocaleString()])));
+ }catch(err){msg.textContent=err.message}};
+</script></body></html>`;
+}
+
 export class SyncHubDO {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env || {};
     this.sql = ctx.storage.sql;
+    this.pingRate = new Map();
     this.schemaReady = false;
   }
 
@@ -261,6 +322,22 @@ export class SyncHubDO {
         chunk_index INTEGER NOT NULL,
         chunk_data BLOB NOT NULL,
         PRIMARY KEY(user_id, sha256, chunk_index)
+      );
+
+      CREATE TABLE IF NOT EXISTS anon_ping_daily (
+        day TEXT NOT NULL,
+        version TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        country TEXT NOT NULL,
+        count INTEGER NOT NULL,
+        PRIMARY KEY(day, version, platform, country)
+      );
+
+      CREATE TABLE IF NOT EXISTS anon_ping_recent (
+        at_ms INTEGER NOT NULL,
+        version TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        country TEXT NOT NULL
       );
     `);
     this.schemaReady = true;
@@ -422,6 +499,37 @@ export class SyncHubDO {
     }
   }
 
+  async authenticateAdmin(body, request) {
+    // Admin = ADMIN_USERNAME env if set, otherwise the first registered
+    // account (registration is first_only by default, i.e. the owner).
+    const normUser = normalizeUsername(body && body.username);
+    if (normUser.err) return { err: jsonError(401, "invalid_credentials", "Invalid username or password.") };
+    const clientIp = request.headers.get("cf-connecting-ip") || "unknown";
+    const rlKey = "admin:" + clientIp;
+    const now = Date.now();
+    const rlRow = this.sql.exec("SELECT failures, window_start_ms FROM login_attempts WHERE attempt_key = ?", rlKey).toArray()[0];
+    if (rlRow && now - rlRow.window_start_ms < 15 * 60 * 1000 && rlRow.failures >= 10) {
+      return { err: jsonError(429, "rate_limited", "Too many failed login attempts. Try again in 15 minutes.") };
+    }
+    const adminName = typeof this.env.ADMIN_USERNAME === "string" ? this.env.ADMIN_USERNAME.trim().toLowerCase() : "";
+    const rows = adminName
+      ? this.sql.exec("SELECT id, username, password_hash FROM users WHERE username = ?", adminName).toArray()
+      : this.sql.exec("SELECT id, username, password_hash FROM users ORDER BY created_at_ms ASC LIMIT 1").toArray();
+    const user = rows[0];
+    const ok = user && normUser.username === String(user.username) &&
+      await verifyPassword(typeof body.password === "string" ? body.password : "", String(user.password_hash));
+    if (!ok) {
+      if (!rlRow || now - rlRow.window_start_ms >= 15 * 60 * 1000) {
+        this.sql.exec("INSERT OR REPLACE INTO login_attempts (attempt_key, failures, window_start_ms) VALUES (?, 1, ?)", rlKey, now);
+      } else {
+        this.sql.exec("UPDATE login_attempts SET failures = failures + 1 WHERE attempt_key = ?", rlKey);
+      }
+      return { err: jsonError(401, "invalid_credentials", "Invalid username or password.") };
+    }
+    this.sql.exec("DELETE FROM login_attempts WHERE attempt_key = ?", rlKey);
+    return { userId: String(user.id), username: String(user.username) };
+  }
+
   async fetch(request) {
     this.ensureSchema();
 
@@ -450,6 +558,94 @@ export class SyncHubDO {
         registrationOpen,
         hasUsers,
         requiresInviteCode: Boolean(cfg.inviteCode),
+      });
+    }
+
+    if (path === "/admin" && method === "GET") {
+      return new Response(adminDashboardHtml(), {
+        status: 200,
+        headers: { ...CORS_HEADERS, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Type": "text/html; charset=utf-8" },
+      });
+    }
+
+    if (path === "/v1/ping" && method === "POST") {
+      // Anonymous daily user-count ping, openly documented on /admin:
+      // only app version + platform are accepted; country is derived
+      // server-side by Cloudflare (x-hq-country is overwritten by the
+      // outer worker). No install id, account, mail, token, locale,
+      // arch, or IP is stored. Client sends at most once per day and
+      // only while telemetry is enabled, so the daily total
+      // approximates active installs.
+      const parsed = await readJsonBody(request, 1024);
+      if (parsed.err) return parsed.err;
+      const input = normalizePingInput(parsed.data);
+      if (!input) return jsonError(400, "invalid_ping", "Invalid ping");
+      const country = normalizePingCountry(request.headers.get("x-hq-country"));
+      const now = Date.now();
+      const day = new Date(now).toISOString().slice(0, 10);
+      const clientIp = request.headers.get("cf-connecting-ip") || "unknown";
+      const rateKey = await sha256HexText(day + ":" + clientIp);
+      if (this.pingRate.size > 10000) this.pingRate.clear();
+      const rate = this.pingRate.get(rateKey);
+      if (rate && rate.day === day && rate.count >= PING_DAILY_LIMIT_PER_IP) {
+        return jsonError(429, "rate_limited", "Too many pings");
+      }
+      this.pingRate.set(rateKey, { day, count: rate && rate.day === day ? rate.count + 1 : 1 });
+      this.sql.exec(
+        "INSERT INTO anon_ping_daily (day, version, platform, country, count) VALUES (?, ?, ?, ?, 1) ON CONFLICT(day, version, platform, country) DO UPDATE SET count = count + 1",
+        day, input.version, input.platform, country
+      );
+      this.sql.exec(
+        "INSERT INTO anon_ping_recent (at_ms, version, platform, country) VALUES (?, ?, ?, ?)",
+        now, input.version, input.platform, country
+      );
+      this.sql.exec("DELETE FROM anon_ping_recent WHERE at_ms < ?", now - 30 * 24 * 60 * 60 * 1000);
+      return jsonResp(200, { ok: true });
+    }
+
+    if (path === "/v1/admin/stats" && method === "POST") {
+      const parsed = await readJsonBody(request, 16 * 1024);
+      if (parsed.err) return parsed.err;
+      const admin = await this.authenticateAdmin(parsed.data, request);
+      if (admin.err) return admin.err;
+      const today = new Date().toISOString().slice(0, 10);
+      const daily = this.sql.exec(
+        "SELECT day, version, platform, country, count FROM anon_ping_daily WHERE day >= date('now', '-30 days') ORDER BY day DESC, count DESC"
+      ).toArray();
+      const sumBy = (key) => {
+        const map = new Map();
+        for (const r of daily) map.set(String(r[key]), (map.get(String(r[key])) || 0) + Number(r.count || 0));
+        return [...map.entries()].map(([k, count]) => ({ [key]: k, count })).sort((a, b) => b.count - a.count);
+      };
+      const recent = this.sql.exec(
+        "SELECT at_ms, version, platform, country FROM anon_ping_recent ORDER BY at_ms DESC LIMIT 100"
+      ).toArray().map((r) => ({ atMs: Number(r.at_ms), version: String(r.version), platform: String(r.platform), country: String(r.country) }));
+      // Mail/username list: only accounts users registered themselves.
+      const accounts = this.sql.exec(
+        "SELECT id, username, created_at_ms FROM users ORDER BY created_at_ms ASC"
+      ).toArray().map((u) => {
+        const devices = this.sql.exec(
+          "SELECT name, platform, created_at_ms, last_seen_ms FROM devices WHERE user_id = ? ORDER BY last_seen_ms DESC", u.id
+        ).toArray().map((d) => ({ name: String(d.name), platform: String(d.platform), createdAtMs: Number(d.created_at_ms), lastSeenMs: Number(d.last_seen_ms) }));
+        return {
+          username: String(u.username),
+          createdAtMs: Number(u.created_at_ms),
+          deviceCount: devices.length,
+          lastSeenMs: devices.length ? devices[0].lastSeenMs : null,
+          devices,
+        };
+      });
+      return jsonResp(200, {
+        ok: true,
+        ping: {
+          today: daily.filter((r) => String(r.day) === today).reduce((n, r) => n + Number(r.count || 0), 0),
+          total30d: daily.reduce((n, r) => n + Number(r.count || 0), 0),
+          daily: daily.map((r) => ({ day: String(r.day), version: String(r.version), platform: String(r.platform), country: String(r.country), count: Number(r.count) })),
+          byPlatform: sumBy("platform"),
+          byCountry: sumBy("country"),
+          recent,
+        },
+        accounts,
       });
     }
 
@@ -1139,6 +1335,12 @@ export default {
     }
     const id = env.SYNC_HUB.idFromName("primary");
     const stub = env.SYNC_HUB.get(id);
+    const url = new URL(request.url);
+    if (url.pathname.replace(/\/+$/, "") === "/v1/ping" && request.method === "POST") {
+      const headers = new Headers(request.headers);
+      headers.set("x-hq-country", normalizePingCountry(request.cf && request.cf.country));
+      return stub.fetch(new Request(request, { headers }));
+    }
     return stub.fetch(request);
   },
 };
