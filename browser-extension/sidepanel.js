@@ -153,7 +153,7 @@ const I18N = {
 
 const RELOAD_SNAPSHOT_KEY = "headquarter_reload_snapshot";
 
-let lang = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en";
+let lang = "en"; // Headquarter ships English/Bangla only; extension has no Bangla strings yet, so never fall back to Chinese.
 let mode = "chat";
 let state = {
   connectionStatus: "disconnected",
@@ -170,7 +170,7 @@ let messages = []; // { id, role: 'user'|'assistant'|'error', label, text, steps
 const $ = (sel) => document.querySelector(sel);
 
 function tr(key) {
-  return I18N[lang][key] || I18N.zh[key] || key;
+  return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
 }
 
 function applyLanguage() {
