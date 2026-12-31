@@ -15,6 +15,10 @@
 
 **One app for all your AI accounts — group chat, a manager AI, PC control, and sync across devices, with no browser-tab chaos.**
 
+Headquarter is a free AI account manager and AI manager app for people who use multiple ChatGPT accounts, multiple Claude accounts, a Gemini account manager setup, or a Muse AI manager workflow in one AI workspace. As a multi AI workspace and virtual AI office — your AI office, AI department, or whole AI company, with a manager AI as the AI boss — it works as an AI dashboard and AI control center where you can switch AI accounts, use an AI limit switch when one account hits its limit, run an AI group chat or multi AI chat, and coordinate everything with an AI agent manager and AI team manager. It is one of those free AI tools that works as both a Windows AI app and an Android AI app — the AI headquarter (Headquarter AI) by Billah Group / B-Tech.
+
+
+
 [**⬇️ Download the latest release**](https://github.com/itsmebillah/headquarter/releases/latest) · [All releases](https://github.com/itsmebillah/headquarter/releases) · [Report an issue](https://github.com/itsmebillah/headquarter/issues)
 
 <sub>Free & open source · Built with <strong>Tauri 2</strong>, <strong>Rust</strong>, and <strong>React</strong> · Made in Bangladesh 🇧🇩</sub>
@@ -112,3 +116,7 @@ Android builds use the Tauri Android toolchain (`npm run tauri android build`).
 Headquarter is a fork of
 [Claude-Session-Manager](https://github.com/Denialzz/claude-session-manager)
 by Denialzz. Thank you to the original author and contributors.
+
+---
+
+**Keywords:** AI account manager, multiple ChatGPT accounts, multiple Claude accounts, Gemini account manager, Muse AI manager, AI group chat, multi AI chat, AI agent manager, switch AI accounts, AI limit switch, free AI tools, Windows AI app, Android AI app, AI headquarter, Headquarter AI, AI manager app, AI team manager, AI office, virtual AI office, AI workspace, multi AI workspace, AI dashboard, AI control center, AI boss, manager AI, AI department, AI company, Billah Group, B-Tech
