@@ -4222,6 +4222,7 @@ impl SessionManager {
     let Some(official_url) = crate::self_hosted_sync::official_server_url() else {
       return;
     };
+    let _ = crate::observability::send_anonymous_ping_once(&official_url).await;
     let (token_opt, is_pro, locale) = {
       let locked = self.inner.lock().await;
       let acct = &locked.store.cloud_account;

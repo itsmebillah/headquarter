@@ -628,6 +628,50 @@ pub fn os_info_label() -> String {
   format!("{} / {}", normalized_platform_name(), std::env::consts::ARCH)
 }
 
+const ANON_PING_FILE: &str = "last_anon_ping_day";
+
+fn anon_ping_payload() -> Value {
+  // Anonymous user-count ping, openly documented on the server /admin
+  // page: version + platform only. No install id, account, mail,
+  // token, locale, arch, or any personal data. Sent at most once a
+  // day and only while telemetry is enabled in settings.
+  json!({
+    "version": env!("CARGO_PKG_VERSION"),
+    "platform": normalized_platform_name(),
+  })
+}
+
+pub async fn send_anonymous_ping_once(base_url: &str) -> Result<bool, String> {
+  if !is_telemetry_enabled() {
+    return Ok(false);
+  }
+  let Some(st) = STATE.get() else {
+    return Ok(false);
+  };
+  let day = format_utc_timestamp_ms(now_ms())[..10].to_string();
+  let marker = st.app_data_dir.join(ANON_PING_FILE);
+  if fs::read_to_string(&marker).map(|s| s.trim() == day).unwrap_or(false) {
+    return Ok(false);
+  }
+  let clean_base = base_url.trim().trim_end_matches('/');
+  let url = format!("{clean_base}/v1/ping");
+  let client = crate::platform::new_reqwest_client_builder_with_alpn(true)
+    .timeout(Duration::from_secs(8))
+    .build()
+    .map_err(|e| format!("Failed: {e}"))?;
+  let resp = client
+    .post(&url)
+    .json(&anon_ping_payload())
+    .send()
+    .await
+    .map_err(|e| format!("Failed: {e}"))?;
+  if !resp.status().is_success() {
+    return Err(format!("HTTP {}", resp.status().as_u16()));
+  }
+  let _ = fs::write(&marker, &day);
+  Ok(true)
+}
+
 pub async fn flush_telemetry_once(
   base_url: &str,
   // Telemetry is anonymous usage events only: the access token is
@@ -735,6 +779,15 @@ pub async fn submit_diagnostic_report_to_server(
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn anon_ping_payload_has_no_personal_data() {
+    let payload = anon_ping_payload();
+    let obj = payload.as_object().expect("payload object");
+    let mut keys: Vec<&str> = obj.keys().map(|k| k.as_str()).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, vec!["platform", "version"]);
+  }
 
   #[test]
   fn sanitize_redacts_all_secret_categories_without_corrupting_normal_text() {
