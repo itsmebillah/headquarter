@@ -12,11 +12,7 @@ const PANEL_LANG_KEY = "headquarter_panel_lang";
 const KEEPALIVE_ALARM = "headquarter-bridge-keepalive";
 const DNR_RULE_IDS = [101, 102, 103];
 
-let currentLang = (chrome.i18n?.getUILanguage?.() || navigator.language || "")
-  .toLowerCase()
-  .startsWith("zh")
-  ? "zh"
-  : "en";
+let currentLang = "en"; // English/Bangla only; no Chinese fallback.
 
 function trBg(zh, en) {
   return currentLang === "en" ? en : zh;
@@ -26,7 +22,7 @@ void chrome.storage.local
   .get(PANEL_LANG_KEY)
   .then((res) => {
     const l = res?.[PANEL_LANG_KEY];
-    if (l === "zh" || l === "en") {
+    if (l === "en") {
       currentLang = l;
     }
   })
@@ -35,7 +31,7 @@ void chrome.storage.local
 chrome.storage?.onChanged?.addListener((changes, areaName) => {
   if (areaName !== "local") return;
   const nextLang = changes?.[PANEL_LANG_KEY]?.newValue;
-  if (nextLang === "zh" || nextLang === "en") {
+  if (nextLang === "en") {
     currentLang = nextLang;
   }
 });
