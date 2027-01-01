@@ -246,6 +246,44 @@ impl SessionManager {
     Ok(())
   }
 
+  pub async fn set_desktop_resizing(
+    &self,
+    app: &AppHandle,
+    active: bool,
+  ) -> Result<(), String> {
+    let mut locked = self.inner.lock().await;
+    if locked.desktop_resizing == active {
+      return Ok(());
+    }
+    locked.desktop_resizing = active;
+    #[cfg(desktop)]
+    {
+      let mut labels: Vec<String> = Vec::new();
+      if let Some(slot) = locked.active_slot.as_ref().filter(|s| s.committed) {
+        if let Some(entry) = locked.warm_pool.get(&slot.account_key) {
+          labels.push(entry.webview_label.clone());
+        }
+      }
+      if !locked.desktop_extra_blocked {
+        for (key, ..) in &locked.desktop_extra_webviews {
+          if let Some(entry) = locked.warm_pool.get(key) {
+            if !labels.contains(&entry.webview_label) {
+              labels.push(entry.webview_label.clone());
+            }
+          }
+        }
+      }
+      for label in labels {
+        if let Some(wv) = app.get_webview(&label) {
+          Self::set_right_webview_input_frozen(&wv, active);
+        }
+      }
+    }
+    #[cfg(not(desktop))]
+    let _ = app;
+    Ok(())
+  }
+
   pub async fn set_desktop_left_pane_width(
     &self,
     app: &AppHandle,
@@ -1440,6 +1478,99 @@ impl SessionManager {
     None
   }
 
+  #[cfg(any(desktop, test))]
+  pub(crate) fn is_muse_connector_oauth_url(url: &Url) -> bool {
+    if url.scheme() != "https" {
+      return false;
+    }
+    let Some(host) = url.host_str() else {
+      return false;
+    };
+    let host_lc = host.to_ascii_lowercase();
+    if crate::providers::host_matches(&host_lc, "accounts.google.com") {
+      return false;
+    }
+    let mut has_client_id = false;
+    let mut has_redirect_uri = false;
+    let mut has_response_type = false;
+    let mut has_scope = false;
+    let mut has_state = false;
+    let mut has_github_flow_param = false;
+    for (k, _) in url.query_pairs() {
+      match k.as_ref() {
+        "client_id" => has_client_id = true,
+        "redirect_uri" => has_redirect_uri = true,
+        "response_type" => has_response_type = true,
+        "scope" => has_scope = true,
+        "state" => {
+          has_state = true;
+          has_github_flow_param = true;
+        }
+        "setup_action" | "installation_id" | "return_to" => has_github_flow_param = true,
+        _ => {}
+      }
+    }
+    if (has_client_id && (has_redirect_uri || has_response_type || has_scope || has_state))
+      || (has_response_type && has_redirect_uri)
+    {
+      return true;
+    }
+    let path = url.path().to_ascii_lowercase();
+    let oauth_paths = [
+      "/oauth",
+      "/authorize",
+      "/consent",
+      "/connect/",
+      "/connectors/",
+      "/mcp/oauth",
+      "/sso",
+      "/login/oauth",
+      "/dialog/oauth",
+      "/installations",
+      "/login/device",
+      "/sessions/two-factor",
+      "/sessions/verified-device",
+    ];
+    if oauth_paths.iter().any(|kw| path.contains(kw)) {
+      return true;
+    }
+    if crate::providers::host_matches(&host_lc, "github.com") {
+      if path == "/login"
+        || path.starts_with("/login/")
+        || path == "/session"
+        || path.starts_with("/sessions/")
+        || path.starts_with("/settings/installations")
+        || path.starts_with("/settings/connections")
+        || (path.starts_with("/apps/") && path.contains("/installations"))
+        || (has_github_flow_param && (path.starts_with("/apps/") || path.starts_with("/login")))
+      {
+        return true;
+      }
+    }
+    let broker_and_auth_hosts = [
+      "pipedream.com",
+      "composio.dev",
+      "nango.dev",
+      "merge.dev",
+      "paragon.com",
+      "smithery.ai",
+      "login.microsoftonline.com",
+      "login.live.com",
+      "auth.atlassian.com",
+      "api.notion.com",
+      "accounts.spotify.com",
+      "okta.com",
+      "auth0.com",
+      "duosecurity.com",
+      "open.feishu.cn",
+      "open.larksuite.com",
+      "login.dingtalk.com",
+    ];
+    broker_and_auth_hosts
+      .iter()
+      .any(|domain| crate::providers::host_matches(&host_lc, domain))
+  }
+
   #[cfg(desktop)]
   pub(super) fn is_probable_auth_popup_url(url: &Url) -> bool {
     let host = url.host_str().unwrap_or("").to_ascii_lowercase();
@@ -1609,6 +1740,8 @@ impl SessionManager {
           if (!['http:','https:'].includes(url.protocol) || url.username || url.password) return;
           const host = url.hostname.toLowerCase();
           if (matches(host, 'accounts.google.com')) return;
+          if (/[?&](?:client_id|redirect_uri|response_type)=/i.test(url.search) || /\/(?:oauth|authorize|connect|connectors|sso|installations)\b/i.test(url.pathname)) return;
+          if ((host === 'github.com' || host.endsWith('.github.com')) && /^\/(?:apps\/[^/]+\/installations|login(?:\/|$)|sessions?(?:\/|$)|settings\/installations)/i.test(url.pathname)) return;
           const captcha = (host === 'google.com' || host === 'www.google.com') && url.pathname.startsWith('/recaptcha');
           if (url.protocol === 'https:' && !shims.includes(host) &&
               (captcha || allowed.some(domain => domain === '*' || matches(host, domain)))) return;
@@ -1699,6 +1832,7 @@ impl SessionManager {
     }
     let popup_timezone_js = timezone_js;
 
+    let muse_connector_nav_active = Arc::new(AtomicBool::new(false));
     let mut builder = builder
     .on_navigation(move |url| {
       if !alive_nav.load(Ordering::SeqCst) {
@@ -1750,7 +1884,10 @@ impl SessionManager {
       let can_blank = allow_blank_nav.load(Ordering::SeqCst);
       match classify_top_level_url(&spec_for_nav, url, can_blank) {
         NavigationDecision::AllowBlank => true,
-        NavigationDecision::AllowHttps => true,
+        NavigationDecision::AllowHttps => {
+          muse_connector_nav_active.store(false, Ordering::SeqCst);
+          true
+        }
         NavigationDecision::ExternalGoogleOAuth => {
           let mgr_ext = Arc::clone(&mgr_for_nav);
           let app_ext = app_for_nav.clone();
@@ -1764,6 +1901,14 @@ impl SessionManager {
           false
         }
         NavigationDecision::Deny => {
+          if key_for_nav.provider_id.is_muse()
+            && url.scheme() == "https"
+            && (muse_connector_nav_active.load(Ordering::SeqCst)
+              || Self::is_muse_connector_oauth_url(url))
+          {
+            muse_connector_nav_active.store(true, Ordering::SeqCst);
+            return true;
+          }
           if Self::has_explicit_download_hint(url) {
             return true;
           }
@@ -1800,6 +1945,7 @@ impl SessionManager {
         }
       }
       let decision = classify_top_level_url(&spec_for_popup, &url, true);
+      let is_connector_oauth_popup = Arc::new(AtomicBool::new(false));
       match decision {
         NavigationDecision::ExternalGoogleOAuth => {
           let mgr_ext = Arc::clone(&mgr_for_popup);
@@ -1814,7 +1960,9 @@ impl SessionManager {
           return tauri::webview::NewWindowResponse::Deny;
         }
         NavigationDecision::Deny => {
-          if !Self::has_explicit_download_hint(&url) {
+          if key_for_popup.provider_id.is_muse() && Self::is_muse_connector_oauth_url(&url) {
+            is_connector_oauth_popup.store(true, Ordering::SeqCst);
+          } else if !Self::has_explicit_download_hint(&url) {
             if matches!(url.scheme(), "https" | "http") {
               let _ = open::that_detached(url.as_str());
             }
@@ -1969,6 +2117,17 @@ impl SessionManager {
             false
           }
           NavigationDecision::Deny => {
+            if key_popup_nav.provider_id.is_muse()
+              && nav_url.scheme() == "https"
+              && (is_connector_oauth_popup.load(Ordering::SeqCst)
+                || Self::is_muse_connector_oauth_url(nav_url))
+            {
+              is_connector_oauth_popup.store(true, Ordering::SeqCst);
+              if let Some(pw) = app_popup_nav.get_webview_window(&popup_label_for_close) {
+                let _ = pw.set_title(&Self::format_popup_title(nav_url));
+              }
+              return true;
+            }
             let target = Self::unwrap_link_shim_url(nav_url).unwrap_or_else(|| nav_url.clone());
             if Self::is_probable_download_url(&target) {
               return true;
