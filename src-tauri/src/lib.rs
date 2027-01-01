@@ -1311,6 +1311,15 @@ async fn set_desktop_drawer_open(
 }
 
 #[tauri::command]
+async fn set_desktop_resizing(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  active: bool,
+) -> Result<(), String> {
+  mgr.set_desktop_resizing(&app, active).await
+}
+
+#[tauri::command]
 async fn set_desktop_left_pane_width(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -4187,6 +4196,7 @@ pub fn run() {
       focus_manager_webview,
       set_ui_zoom,
       set_desktop_drawer_open,
+      set_desktop_resizing,
       set_desktop_left_pane_width,
       set_app_theme,
       set_app_language,
