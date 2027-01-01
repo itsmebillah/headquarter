@@ -17,6 +17,13 @@ fn gemini_session_pair(header: &str) -> (Option<String>, Option<String>) {
   )
 }
 
+/// After the sign-in view closes, cookies may still be flushing to the
+/// profile store, so the watcher keeps checking for a few more rounds.
+#[cfg(any(mobile, test))]
+fn gemini_mobile_closed_rounds_exhausted(closed_rounds: u32) -> bool {
+  closed_rounds >= 6
+}
+
 impl SessionManager {
   pub(super) async fn read_multi_host_cookie_header(
     &self,
@@ -3204,9 +3211,11 @@ impl SessionManager {
           tauri::async_runtime::spawn(async move {
             let key = AccountKey { provider_id: ProviderId::gemini(), uuid: uuid_task.clone() };
             let mut last_header = String::new();
+            let mut poll: u32 = 0;
             let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(600);
             while tokio::time::Instant::now() < deadline {
               tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+              poll = poll.saturating_add(1);
               if app_task.get_webview_window(&label_task).is_none() {
                 break;
               }
@@ -3214,7 +3223,10 @@ impl SessionManager {
                 .read_multi_host_cookie_header(&app_task, &key, Vec::new())
                 .await
                 .unwrap_or_default();
-              if header.is_empty() || header == last_header {
+              // Retry an unchanged header periodically: one transient or
+              // not-yet-authenticated import must not stall sign-in forever
+              // while the popup already shows a signed-in Gemini page.
+              if header.is_empty() || (header == last_header && poll % 10 != 0) {
                 continue;
               }
               last_header = header.clone();
@@ -3586,6 +3598,7 @@ impl SessionManager {
         tauri::async_runtime::spawn(async move {
             let mut last_header = String::new();
             let mut cleared = false;
+            let mut closed_rounds: u32 = 0;
             for round in 0u32..300 {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 // A newer switch or sign-in owns the view now.
@@ -3622,14 +3635,29 @@ impl SessionManager {
                             return;
                         }
                         mgr.invalidate_windows_protocol_cookie_cache(&key);
-                        let _ = mgr.refresh_lightweight_account_status(&app_task, key.clone(), true).await;
-                        mgr.schedule_auth_cloud_push(&app_task);
-                        mgr.close_gemini_login_view(&app_task, seq).await;
-                        return;
+                        let refreshed = mgr.refresh_lightweight_account_status(&app_task, key.clone(), true).await;
+                        let is_authed = refreshed.as_ref().is_ok_and(|snap| {
+                            snap.accounts.iter().any(|a| {
+                                a.provider_id.is_gemini()
+                                    && a.uuid == key.uuid
+                                    && a.auth_state == AuthState::Authenticated
+                            })
+                        });
+                        if is_authed {
+                            mgr.schedule_auth_cloud_push(&app_task);
+                            mgr.close_gemini_login_view(&app_task, seq).await;
+                            return;
+                        }
+                        // Server check passed but the account is not marked
+                        // authenticated yet: keep watching instead of closing
+                        // back to the sign-in screen (sign-in loop).
                     }
                 }
                 if closed {
-                    break;
+                    closed_rounds = closed_rounds.saturating_add(1);
+                    if gemini_mobile_closed_rounds_exhausted(closed_rounds) {
+                        break;
+                    }
                 }
             }
             mgr.close_gemini_login_view(&app_task, seq).await;
@@ -3704,5 +3732,11 @@ mod gemini_mobile_login_tests {
     let b = gemini_session_pair("NID=2; __Secure-1PSID=a; __Secure-1PSIDTS=b");
     assert_eq!(a, b);
     assert_ne!(a, gemini_session_pair("__Secure-1PSID=a; __Secure-1PSIDTS=c"));
+  }
+
+  #[test]
+  fn closed_view_gets_cookie_flush_rounds() {
+    assert!(!gemini_mobile_closed_rounds_exhausted(5));
+    assert!(gemini_mobile_closed_rounds_exhausted(6));
   }
 }
