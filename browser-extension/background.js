@@ -45,6 +45,10 @@ let lastError = "";
 let currentConfig = { ...DEFAULT_CONFIG };
 let accounts = [];
 let activeTask = null;
+let taskWatchdogTimer = null;
+const TASK_FIRST_EVENT_TIMEOUT_MS = 90000;
+function clearTaskWatchdog(){ if(taskWatchdogTimer){clearTimeout(taskWatchdogTimer);taskWatchdogTimer=null;} }
+function armTaskWatchdog(taskId){ clearTaskWatchdog(); taskWatchdogTimer=setTimeout(()=>{ taskWatchdogTimer=null; if(activeTask&&activeTask.taskId===taskId&&activeTask.status==="running"&&!activeTask.streamText&&!(activeTask.steps||[]).length){ activeTask={...activeTask,status:"error",pendingApproval:null,pendingUserPrompt:null,error:trBg("Headquarter","No response from Headquarter Desktop. Please retry.")}; broadcastState(); } },TASK_FIRST_EVENT_TIMEOUT_MS); }
 let activeEngine = "";
 let extensionUpdate = null;
 let pendingReloadTimer = null;
@@ -974,6 +978,7 @@ async function cancelCurrentTask() {
 
 async function handleServerMessage(msg) {
   const type = msg?.type;
+  if (msg?.taskId && activeTask && activeTask.taskId === msg.taskId) clearTaskWatchdog();
   if (type === "auth_ok") {
     reconnectAttempt = 0;
     connectionStatus = "connected";
@@ -1291,6 +1296,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     const taskId = `task_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     void (async () => {
+     try {
       await cleanupAutomationSession();
       const tab = await resolveTargetTab();
       let initialSnapshot = null;
@@ -1324,8 +1330,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       broadcastState();
 
-      if (message.mode === "chat") {
-        sendWs({
+      const sent = message.mode === "chat" ? sendWs({
           type: "start_chat",
           taskId,
           providerId: message.providerId,
@@ -1333,9 +1338,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           prompt: message.prompt,
           history: Array.isArray(message.history) ? message.history : [],
           pageSnapshot: initialSnapshot,
-        });
-      } else {
-        sendWs({
+        }) : sendWs({
           type: "start_agent_task",
           taskId,
           providerId: message.providerId,
@@ -1344,8 +1347,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           tabId: tab?.id || null,
           includeScreenshot: Boolean(message.includeScreenshot),
         });
+      if (!sent) {
+        activeTask = null;
+        broadcastState();
+        sendResponse({ ok: false, error: trBg("Headquarter", "Not connected to Headquarter Desktop") });
+        return;
       }
+      armTaskWatchdog(taskId);
       sendResponse({ ok: true, taskId });
+     } catch (err) {
+      if (activeTask && activeTask.taskId === taskId) activeTask = null;
+      broadcastState();
+      sendResponse({ ok: false, error: String(err?.message || err) });
+     }
     })();
     return true;
   }

@@ -733,6 +733,8 @@ async function sendPrompt() {
       includePageContext: $("#opt-include-page").checked,
       includeScreenshot: $("#opt-include-shot").checked,
     });
+  } catch (err) {
+    res = { ok: false, error: String(err?.message || err) };
   } finally {
     sendingPrompt = false;
     renderBanner();
