@@ -369,7 +369,10 @@ pub fn classify_top_level_url(spec: &ProviderSpec, url: &Url, allow_blank: bool)
   let Some(host) = url.host_str() else {
     return NavigationDecision::Deny;
   };
-  if host_matches(host, "accounts.google.com") {
+  // Custom sites (e.g. Claude) must finish Google sign-in inside the account
+  // profile: a session created in the system browser never reaches this
+  // webview, so the site returns to its login page. Android already does this.
+  if !spec.info.is_custom && host_matches(host, "accounts.google.com") {
     return NavigationDecision::ExternalGoogleOAuth;
   }
   if spec
