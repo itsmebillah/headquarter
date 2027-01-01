@@ -71,6 +71,7 @@
     "allow-focus-manager-webview",
     "allow-set-ui-zoom",
     "allow-set-desktop-drawer-open",
+    "allow-set-desktop-resizing",
     "allow-set-desktop-left-pane-width",
     "allow-set-app-theme",
     "allow-set-app-language",
