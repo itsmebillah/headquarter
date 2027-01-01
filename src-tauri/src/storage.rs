@@ -476,6 +476,21 @@ pub struct ComputerUseSettings {
   pub local_brain_agent_keys: Vec<String>,
 }
 
+/// ElevenLabs voice settings. `api_keys` are the user's own keys, in
+/// rotation order: when one key's credits finish, the next is used.
+/// Stored with the other app settings (same pattern as the existing
+/// brain/gateway API keys); never logged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ElevenLabsConfig {
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub api_keys: Vec<String>,
+  #[serde(default, skip_serializing_if = "String::is_empty")]
+  pub voice_id: String,
+  #[serde(default, skip_serializing_if = "String::is_empty")]
+  pub model_id: String,
+}
+
 impl Default for ComputerUseSettings {
   fn default() -> Self {
     Self {
@@ -817,6 +832,8 @@ pub struct AppSettings {
   pub muse_video_cooldown_hours: u16,
   #[serde(default = "default_muse_video_max_switches")]
   pub muse_video_max_switches: u8,
+  #[serde(default)]
+  pub elevenlabs: ElevenLabsConfig,
 }
 
 pub fn default_muse_video_cooldown_hours() -> u16 { 24 }
@@ -862,6 +879,7 @@ impl Default for AppSettings {
       muse_video_auto_switch_enabled: false,
       muse_video_cooldown_hours: default_muse_video_cooldown_hours(),
       muse_video_max_switches: default_muse_video_max_switches(),
+      elevenlabs: ElevenLabsConfig::default(),
     }
   }
 }

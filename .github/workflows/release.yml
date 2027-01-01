@@ -253,6 +253,7 @@ jobs:
 
   publish:
     name: Publish Latest GitHub Release + latest.json
+    if: github.ref == 'refs/heads/main'
     needs: [version, windows, android]
     runs-on: ubuntu-latest
     steps:

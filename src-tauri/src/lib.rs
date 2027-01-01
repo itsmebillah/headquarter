@@ -3,6 +3,7 @@ mod brain_dispatch;
 mod browser_bridge;
 mod desktop_tools;
 mod doc_extract;
+mod elevenlabs;
 mod extensions;
 mod group_orchestrator;
 mod group_transport;
@@ -1308,6 +1309,15 @@ async fn set_desktop_drawer_open(
   open: bool,
 ) -> Result<(), String> {
   mgr.set_desktop_drawer_open(&app, open).await
+}
+
+#[tauri::command]
+async fn set_desktop_resizing(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  active: bool,
+) -> Result<(), String> {
+  mgr.set_desktop_resizing(&app, active).await
 }
 
 #[tauri::command]
@@ -3298,6 +3308,69 @@ async fn update_computer_use_settings(
 }
 
 #[tauri::command]
+async fn update_elevenlabs_settings(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  settings: storage::ElevenLabsConfig,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("AccountManageSettings".to_string());
+  }
+  mgr.update_elevenlabs_settings(&app, settings).await
+}
+
+#[tauri::command]
+async fn elevenlabs_list_voices(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<Vec<elevenlabs::ElevenLabsVoice>, String> {
+  if webview.label() != "manager" {
+    return Err("AccountManageSettings".to_string());
+  }
+  elevenlabs::list_voices(&mgr.elevenlabs_keys().await).await
+}
+
+#[tauri::command]
+async fn elevenlabs_check_keys(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<Vec<elevenlabs::ElevenLabsKeyStatus>, String> {
+  if webview.label() != "manager" {
+    return Err("AccountManageSettings".to_string());
+  }
+  elevenlabs::check_keys(&mgr.elevenlabs_keys().await).await
+}
+
+#[tauri::command]
+async fn elevenlabs_tts(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  text: String,
+  voice_id: String,
+  model_id: String,
+) -> Result<elevenlabs::ElevenLabsTtsResult, String> {
+  if webview.label() != "manager" {
+    return Err("AccountManageSettings".to_string());
+  }
+  elevenlabs::text_to_speech(&mgr.elevenlabs_keys().await, &text, &voice_id, &model_id).await
+}
+
+#[tauri::command]
+async fn elevenlabs_clone_voice(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  name: String,
+  description: String,
+  files: Vec<elevenlabs::ElevenLabsCloneFile>,
+) -> Result<elevenlabs::ElevenLabsCloneResult, String> {
+  if webview.label() != "manager" {
+    return Err("AccountManageSettings".to_string());
+  }
+  elevenlabs::clone_voice(&mgr.elevenlabs_keys().await, &name, &description, &files).await
+}
+
+#[tauri::command]
 async fn stop_desktop_control(
   app: AppHandle,
   webview: tauri::Webview,
@@ -4187,6 +4260,7 @@ pub fn run() {
       focus_manager_webview,
       set_ui_zoom,
       set_desktop_drawer_open,
+      set_desktop_resizing,
       set_desktop_left_pane_width,
       set_app_theme,
       set_app_language,
@@ -4236,6 +4310,11 @@ pub fn run() {
       get_desktop_queue_status,
       open_desktop_permission_settings,
       update_computer_use_settings,
+      update_elevenlabs_settings,
+      elevenlabs_list_voices,
+      elevenlabs_check_keys,
+      elevenlabs_tts,
+      elevenlabs_clone_voice,
       stop_desktop_control,
       resolve_desktop_approval,
       get_local_mcp_status,

@@ -122,6 +122,43 @@
     );
   }
 
+  #[test]
+  fn muse_connector_oauth_url_detection() {
+    for allowed in [
+      "https://api.notion.com/v1/oauth/authorize?client_id=abc&redirect_uri=https://muse.ai/cb&response_type=code",
+      "https://github.com/login/oauth/authorize?client_id=123&scope=repo",
+      "https://github.com/apps/meta-muse/installations/new?state=xyz",
+      "https://github.com/login?return_to=%2Fapps%2Fmeta-muse%2Finstallations%2Fnew",
+      "https://github.com/settings/installations/12345",
+      "https://github.com/sessions/two-factor/app",
+      "https://github.com/login/device",
+      "https://slack.com/oauth/v2/authorize?client_id=456&state=xyz",
+      "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=789&response_type=code&redirect_uri=https://muse.ai/cb",
+      "https://connect.pipedream.com/oauth/start",
+      "https://example.com/custom?response_type=code&redirect_uri=https://muse.ai/callback",
+    ] {
+      let u = Url::parse(allowed).unwrap();
+      assert!(
+        SessionManager::is_muse_connector_oauth_url(&u),
+        "expected allow: {allowed}"
+      );
+    }
+    for rejected in [
+      "http://github.com/login/oauth/authorize?client_id=123",
+      "https://accounts.google.com/o/oauth2/v2/auth?client_id=123&redirect_uri=https://muse.ai/cb",
+      "https://github.com/user/repo",
+      "https://github.com/settings/profile",
+      "https://example.com/post/hello-world",
+      "https://example.com/custom?client_id=abc",
+    ] {
+      let u = Url::parse(rejected).unwrap();
+      assert!(
+        !SessionManager::is_muse_connector_oauth_url(&u),
+        "expected reject: {rejected}"
+      );
+    }
+  }
+
   #[tokio::test]
   async fn group_chat_eligibility_and_member_validation() {
     let temp_dir = std::env::temp_dir().join(format!("maam-group-test-{}", Uuid::new_v4()));

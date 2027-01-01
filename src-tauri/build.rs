@@ -63,6 +63,7 @@ const APP_COMMANDS: &[&str] = &[
   "focus_manager_webview",
   "set_ui_zoom",
   "set_desktop_drawer_open",
+  "set_desktop_resizing",
   "set_desktop_left_pane_width",
   "set_app_theme",
   "set_app_language",

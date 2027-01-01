@@ -1,6 +1,78 @@
 use super::*;
 
 impl SessionManager {
+  pub(super) fn normalize_synced_cookie_specs(
+    specs: &[platform::ImportedCookieSpec],
+  ) -> Vec<platform::ImportedCookieSpec> {
+    let mut out = Vec::with_capacity(specs.len());
+    let mut seen: std::collections::HashMap<(String, String, String), usize> =
+      std::collections::HashMap::new();
+    for raw in specs {
+      let name = raw.name.trim();
+      if name.is_empty()
+        || name
+          .bytes()
+          .any(|b| b <= 0x20 || b == 0x7f || matches!(b, b';' | b'=' | b','))
+      {
+        continue;
+      }
+      let value = raw.value.replace(['\r', '\n', '\0'], "");
+      let mut domain = raw.domain.trim().to_ascii_lowercase();
+      if domain.is_empty() || domain.bytes().any(|b| b <= 0x20 || b == 0x7f) {
+        continue;
+      }
+      let mut path = raw.path.trim().to_string();
+      if path.is_empty() || !path.starts_with('/') {
+        path = "/".to_string();
+      }
+      let mut secure = raw.secure;
+      let same_site = match raw
+        .same_site
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+      {
+        "strict" => Some("Strict".to_string()),
+        "none" => Some("None".to_string()),
+        "lax" => Some("Lax".to_string()),
+        _ => None,
+      };
+      if same_site.as_deref() == Some("None") {
+        secure = true;
+      }
+      if name.starts_with("__Host-") {
+        domain = domain.trim_start_matches('.').to_string();
+        path = "/".to_string();
+        secure = true;
+      } else if name.starts_with("__Secure-") {
+        secure = true;
+      }
+      if domain.is_empty() {
+        continue;
+      }
+      let spec = platform::ImportedCookieSpec {
+        name: name.to_string(),
+        value,
+        domain: domain.clone(),
+        path: path.clone(),
+        secure,
+        http_only: raw.http_only,
+        same_site,
+        max_age_secs: raw.max_age_secs,
+      };
+      let key = (name.to_string(), domain, path);
+      if let Some(&idx) = seen.get(&key) {
+        out[idx] = spec;
+      } else {
+        seen.insert(key, out.len());
+        out.push(spec);
+      }
+    }
+    out
+  }
+
   #[allow(dead_code)]
   pub(super) fn collect_provider_cookie_urls(spec: &ProviderSpec) -> Vec<Url> {
     let mut urls = Vec::new();
@@ -1492,7 +1564,11 @@ impl SessionManager {
 
     let mut cookie_ok_keys: HashSet<AccountKey> = HashSet::new();
 
-    for (key, spec, profile_dir, specs) in pending_cookie_writes {
+    for (key, spec, profile_dir, raw_specs) in pending_cookie_writes {
+      let specs = Self::normalize_synced_cookie_specs(&raw_specs);
+      if specs.is_empty() {
+        continue;
+      }
       let incoming_ts = accepted_cookie_ts
         .get(&(key.provider_id.clone(), key.uuid.clone()))
         .copied()

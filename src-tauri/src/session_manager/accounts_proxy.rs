@@ -2315,6 +2315,12 @@ impl SessionManager {
     }
     if provider_id.is_gemini() {
       crate::protocol_gemini::clear_persisted_state(&profile_dir, &uuid);
+      // A freshly imported sign-in must not be verified against the
+      // pre-login cached cookie header (stale-cache sign-in loop).
+      #[cfg(any(windows, mobile))]
+      {
+        self.invalidate_windows_protocol_cookie_cache(&key);
+      }
     }
     if provider_id.is_hark() {
       self.clear_pending_hark_login(&uuid);

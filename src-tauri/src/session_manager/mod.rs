@@ -53,7 +53,9 @@ const LEFT_PANE_WIDTH: f64 = 340.0;
 const DESKTOP_WEBVIEW_TOP_OFFSET: f64 = 52.0;
 #[cfg(desktop)]
 const DESKTOP_RIGHT_DRAWER_WIDTH: f64 = 258.0;
-#[cfg(desktop)]
+#[cfg(windows)]
+const GROUP_MAX_CONCURRENT_WORKERS: usize = 2;
+#[cfg(all(desktop, not(windows)))]
 const GROUP_MAX_CONCURRENT_WORKERS: usize = 6;
 #[cfg(desktop)]
 const MAX_CONCURRENT_PREWARMS: usize = 3;
@@ -90,6 +92,7 @@ mod auth_providers;
 mod bridges_im;
 mod cloud_sync;
 mod direct_chat;
+mod elevenlabs;
 #[cfg(has_local_extensions)]
 pub(crate) use direct_chat::ResolvedBrainTarget;
 mod group_chat;
@@ -519,6 +522,8 @@ pub(crate) struct InnerState {
   modal_active: bool,
   #[cfg_attr(not(desktop), allow(dead_code))]
   desktop_drawer_open: bool,
+  #[cfg_attr(not(desktop), allow(dead_code))]
+  desktop_resizing: bool,
   #[cfg_attr(not(desktop), allow(dead_code))]
   desktop_left_pane_width: f64,
   #[cfg_attr(not(desktop), allow(dead_code))]
@@ -1298,7 +1303,7 @@ impl SessionManager {
       #[cfg(desktop)]
       group_worker_semaphore: Arc::new(tokio::sync::Semaphore::new(GROUP_MAX_CONCURRENT_WORKERS)),
       #[cfg(windows)]
-      windows_cookie_read_semaphore: Arc::new(tokio::sync::Semaphore::new(2)),
+      windows_cookie_read_semaphore: Arc::new(tokio::sync::Semaphore::new(1)),
       protocol_cookie_read_lock: tokio::sync::Mutex::new(()),
       windows_protocol_cookie_cache: std::sync::Mutex::new(HashMap::new()),
       #[cfg(any(desktop, target_os = "android"))]
@@ -1361,6 +1366,7 @@ impl SessionManager {
         notice: loaded.startup_notice,
         modal_active: false,
         desktop_drawer_open: false,
+        desktop_resizing: false,
         desktop_left_pane_width: LEFT_PANE_WIDTH,
         desktop_top_offset: DESKTOP_WEBVIEW_TOP_OFFSET,
         desktop_right_inset: 0.0,
@@ -2964,10 +2970,50 @@ impl SessionManager {
   }
 
   pub(crate) fn emit_snapshot(&self, app: &AppHandle, snap: &ManagerSnapshot) {
-    let _ = app.emit("manager-state-changed", snap);
+    let _ = app.emit_to("manager", "manager-state-changed", snap);
+  }
+
+  pub(crate) fn emit_group_message_patch(
+    app: &AppHandle,
+    group_id: &str,
+    message: &GroupChatMessage,
+  ) -> bool {
+    #[derive(Clone, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct GroupMessagePatchEvent<'a> {
+      group_id: &'a str,
+      message: &'a GroupChatMessage,
+    }
+    app
+      .emit_to(
+        "manager",
+        "manager-group-message-patch",
+        GroupMessagePatchEvent { group_id, message },
+      )
+      .is_ok()
   }
 
   fn emit_stream_text(app: &AppHandle, key: &str, id: &str, content: &str) -> bool {
+    static LAST_STREAM_EMIT_MS: std::sync::OnceLock<
+      std::sync::Mutex<HashMap<(String, String), u64>>,
+    > = std::sync::OnceLock::new();
+    const STREAM_EMIT_MIN_INTERVAL_MS: u64 = 60;
+    if content.len() > 16 {
+      let now = now_ms();
+      let map = LAST_STREAM_EMIT_MS.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
+      if let Ok(mut guard) = map.lock() {
+        let entry_key = (key.to_string(), id.to_string());
+        if let Some(prev) = guard.get(&entry_key) {
+          if now.saturating_sub(*prev) < STREAM_EMIT_MIN_INTERVAL_MS {
+            return true;
+          }
+        }
+        guard.insert(entry_key, now);
+        if guard.len() > 64 {
+          guard.retain(|_, ts| now.saturating_sub(*ts) < 60_000);
+        }
+      }
+    }
     app.emit_to("manager", "manager-stream-text", (key, id, content)).is_ok()
   }
 
@@ -4045,7 +4091,9 @@ impl SessionManager {
               let _ = acc_wv.show();
             }
             platform::raise_desktop_webview_to_front(&acc_wv);
-            Self::set_right_webview_input_frozen(&acc_wv, false);
+            if !locked.desktop_resizing {
+              Self::set_right_webview_input_frozen(&acc_wv, false);
+            }
           }
         }
       }
@@ -4101,7 +4149,9 @@ impl SessionManager {
             let _ = wv.show();
           }
           platform::raise_desktop_webview_to_front(&wv);
-          Self::set_right_webview_input_frozen(&wv, false);
+          if !locked.desktop_resizing {
+            Self::set_right_webview_input_frozen(&wv, false);
+          }
         }
       }
     }

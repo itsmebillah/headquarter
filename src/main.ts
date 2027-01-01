@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { escapeHtml, getLanguage, setLanguage, t, tBackend, tHtml } from "./i18n";
+import { bindElevenLabsTab, renderElevenLabsTab } from "./elevenlabs";
 import "./auto_update";
 
 function localizeProviderName(prov: Pick<ProviderInfo, "name"> | null | undefined): string {
@@ -533,7 +534,7 @@ async function refreshProxyHealth(providerId: ProviderId): Promise<void> {
 
 const ICON_PROXY_STATUS = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M2.3 8h11.4"/><path d="M8 2a8.6 8.6 0 0 1 2.4 6A8.6 8.6 0 0 1 8 14a8.6 8.6 0 0 1-2.4-6A8.6 8.6 0 0 1 8 2z"/></svg>`;
 
-type SettingsTab = "general" | "appearance" | "automation" | "notifications" | "integrations" | "network";
+type SettingsTab = "general" | "appearance" | "automation" | "notifications" | "voice" | "integrations" | "network";
 
 type ModalMode =
   | { kind: "none" }
@@ -9126,6 +9127,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       { id: "appearance", label: t("Appearance") },
       { id: "automation", label: t("AI & Sync") },
       { id: "notifications", label: t("Notifications") },
+      { id: "voice", label: t("Voice (ElevenLabs)") },
       ...(!isMobile ? [{ id: "integrations" as const, label: t("Integrations") }] : []),
       { id: "network" as const, label: t("Network & Debug") },
     ];
@@ -9681,6 +9683,8 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         ? automationTabHtml
         : activeTab === "notifications"
         ? notificationsTabHtml
+        : activeTab === "voice"
+        ? renderElevenLabsTab(state.settings)
         : activeTab === "integrations" && !isMobile
         ? integrationsTabHtml
         : activeTab === "network"
@@ -15102,7 +15106,18 @@ function scanTextMentions<T extends { alias: string; providerShort?: string; key
   text: string,
   members: T[]
 ): Array<{ start: number; end: number; isAll: boolean; member?: T }> {
-  const tokenEntries: Array<{ token: string; member: T }> = [];
+  if (!text || text.indexOf("@") === -1) {
+    return [];
+  }
+  const tokenEntries: Array<{ token: string; lower: string; member: T }> = [];
+  let maxTokenLen = 12;
+  const pushEntry = (token: string, member: T) => {
+    const lower = token.toLowerCase();
+    tokenEntries.push({ token, lower, member });
+    if (token.length > maxTokenLen) {
+      maxTokenLen = token.length;
+    }
+  };
   for (const m of members) {
     const trimmed = m.alias.trim();
     if (!trimmed) continue;
@@ -15111,54 +15126,60 @@ function scanTextMentions<T extends { alias: string; providerShort?: string; key
       if (m.key) {
         const shortId = m.key.uuid.slice(0, 6);
         if (shortId) {
-          tokenEntries.push({ token: `${trimmed}(${tag}#${shortId})`, member: m });
-          tokenEntries.push({ token: `${trimmed}#${shortId}`, member: m });
+          pushEntry(`${trimmed}(${tag}#${shortId})`, m);
+          pushEntry(`${trimmed}#${shortId}`, m);
         }
       }
-      tokenEntries.push({ token: `${trimmed}(${tag})`, member: m });
-      tokenEntries.push({ token: `${tag}:${trimmed}`, member: m });
+      pushEntry(`${trimmed}(${tag})`, m);
+      pushEntry(`${tag}:${trimmed}`, m);
     }
-    tokenEntries.push({ token: trimmed, member: m });
+    pushEntry(trimmed, m);
+  }
+  for (const kw of ALL_MENTION_KEYWORDS) {
+    if (kw.length > maxTokenLen) maxTokenLen = kw.length;
   }
   tokenEntries.sort((a, b) => b.token.length - a.token.length);
   const hits: Array<{ start: number; end: number; isAll: boolean; member?: T }> = [];
   let i = 0;
   while (i < text.length) {
-    if (text[i] !== "@" || (i > 0 && isAsciiWordChar(text[i - 1]))) {
+    const atIdx = text.indexOf("@", i);
+    if (atIdx === -1) break;
+    i = atIdx;
+    if (i > 0 && isAsciiWordChar(text[i - 1])) {
       i += 1;
       continue;
     }
-    const rest = text.slice(i + 1);
-    const openChar = rest[0];
+    const nextStart = i + 1;
+    const openChar = text[nextStart];
     if (openChar === "'" || openChar === "'") {
       const closeChar = openChar === "'" ? "'" : "'";
-      const closeIdx = rest.indexOf(closeChar, 1);
-      if (closeIdx > 1 && closeIdx <= 81) {
-        const inner = rest.slice(1, closeIdx);
+      const closePos = text.indexOf(closeChar, nextStart + 1);
+      if (closePos > nextStart + 1 && closePos - nextStart <= 81) {
+        const inner = text.slice(nextStart + 1, closePos);
         if (!inner.includes("\n")) {
           const innerLower = inner.toLowerCase();
           if (ALL_MENTION_KEYWORDS.includes(innerLower)) {
-            hits.push({ start: i, end: i + 1 + closeIdx + 1, isAll: true });
-            i += 1 + closeIdx + 1;
+            hits.push({ start: i, end: closePos + 1, isAll: true });
+            i = closePos + 1;
             continue;
           }
-          const bracketMatch = tokenEntries.find((item) => item.token.toLowerCase() === innerLower);
+          const bracketMatch = tokenEntries.find((item) => item.lower === innerLower);
           if (bracketMatch) {
-            hits.push({ start: i, end: i + 1 + closeIdx + 1, isAll: false, member: bracketMatch.member });
-            i += 1 + closeIdx + 1;
+            hits.push({ start: i, end: closePos + 1, isAll: false, member: bracketMatch.member });
+            i = closePos + 1;
             continue;
           }
         }
       }
     }
-    const restLower = rest.toLowerCase();
+    const windowLower = text.slice(nextStart, nextStart + maxTokenLen + 2).toLowerCase();
     let matched = false;
     for (const kw of ALL_MENTION_KEYWORDS) {
-      if (restLower.startsWith(kw)) {
-        const after = rest[kw.length];
+      if (windowLower.startsWith(kw)) {
+        const after = text[nextStart + kw.length];
         if (!isAsciiWordChar(after)) {
-          hits.push({ start: i, end: i + 1 + kw.length, isAll: true });
-          i += 1 + kw.length;
+          hits.push({ start: i, end: nextStart + kw.length, isAll: true });
+          i = nextStart + kw.length;
           matched = true;
           break;
         }
@@ -15167,12 +15188,12 @@ function scanTextMentions<T extends { alias: string; providerShort?: string; key
     if (matched) continue;
     for (const item of tokenEntries) {
       const alias = item.token;
-      if (restLower.startsWith(alias.toLowerCase())) {
-        const after = rest[alias.length];
+      if (windowLower.startsWith(item.lower)) {
+        const after = text[nextStart + alias.length];
         const lastAliasChar = alias[alias.length - 1];
         if (!(isAsciiWordChar(lastAliasChar) && isAsciiWordChar(after))) {
-          hits.push({ start: i, end: i + 1 + alias.length, isAll: false, member: item.member });
-          i += 1 + alias.length;
+          hits.push({ start: i, end: nextStart + alias.length, isAll: false, member: item.member });
+          i = nextStart + alias.length;
           matched = true;
           break;
         }
@@ -15413,6 +15434,46 @@ function renderMarkdownBlocks(segment: string, memberAliases: string[]): string 
     out.push(`<p class="md-p">${renderInlineMarkdown(pLines.join("\n"), memberAliases)}</p>`);
   }
   return out.join("");
+}
+
+const COMPLETED_MARKDOWN_CACHE_MAX = 300;
+const completedMarkdownHtmlCache = new Map<string, string>();
+
+function hashTextFast(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function renderCachedMessageTextWithMentions(
+  msg: { id: string; status?: string },
+  content: string,
+  memberAliases: string[]
+): string {
+  const isVolatile =
+    msg.status === "streaming" || msg.status === "sending" || msg.status === "queued";
+  if (isVolatile || content.length === 0) {
+    return renderMessageTextWithMentions(content, memberAliases);
+  }
+  const cacheKey = `${msg.id}\0${content.length}\0${hashTextFast(content)}\0${memberAliases.join(",")}`;
+  const cached = completedMarkdownHtmlCache.get(cacheKey);
+  if (cached !== undefined) {
+    completedMarkdownHtmlCache.delete(cacheKey);
+    completedMarkdownHtmlCache.set(cacheKey, cached);
+    return cached;
+  }
+  const rendered = renderMessageTextWithMentions(content, memberAliases);
+  completedMarkdownHtmlCache.set(cacheKey, rendered);
+  if (completedMarkdownHtmlCache.size > COMPLETED_MARKDOWN_CACHE_MAX) {
+    const oldestKey = completedMarkdownHtmlCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      completedMarkdownHtmlCache.delete(oldestKey);
+    }
+  }
+  return rendered;
 }
 
 function renderMessageTextWithMentions(content: string, memberAliases: string[]): string {
@@ -15756,6 +15817,269 @@ function renderGroupLiveStatusSlotHtml(state: ManagerSnapshot, group: GroupChatR
   return renderGroupTaskSummaryBarHtml(state, group) + renderGroupRoundStatusBarHtml(state, group);
 }
 
+function renderSingleGroupMessageHtml(
+  state: ManagerSnapshot,
+  activeGroup: GroupChatRecord,
+  memberAliases: string[],
+  groupAliasCounts: Map<string, number>,
+  msg: GroupChatMessage,
+  showTimeDivider: boolean
+): string {
+  const timeDividerHtml = showTimeDivider
+    ? `<div class="chat-time-divider"><span>${escapeHtml(formatChatDividerTime(msg.createdAtMs))}</span></div>`
+    : "";
+  if (msg.role === "user") {
+    const targetSummary =
+      !msg.content.includes("@") &&
+      msg.targets.length > 0 &&
+      msg.targets.length < activeGroup.members.length
+        ? `<div class="group-msg-targets">@${msg.targets
+            .map((t) => {
+              const meta = resolveMemberMeta(state, t);
+              const isDup =
+                (groupAliasCounts.get(meta.alias.trim().toLowerCase()) ?? 0) > 1;
+              return isDup
+                ? `${meta.alias}(${memberProviderTag(t.providerId)})`
+                : meta.alias;
+            })
+            .map(escapeHtml)
+            .join(" · @")}</div>`
+        : "";
+    const quotedRefMsg = msg.replyToId
+      ? activeGroup.messages.find((m) => m.id === msg.replyToId)
+      : undefined;
+    const quotedRefHtml = quotedRefMsg?.content.trim()
+      ? (() => {
+          const qSender =
+            quotedRefMsg.role === "user"
+              ? t("Me")
+              : resolveGroupMessageSenderName(state, quotedRefMsg);
+          const qSnippet = quotedRefMsg.content.replace(/\s+/g, " ").trim().slice(0, 120);
+          return `<div class="group-msg-quote-ref"><span class="group-msg-quote-sender">${escapeHtml(qSender)}: </span>${escapeHtml(qSnippet)}</div>`;
+        })()
+      : "";
+    const userMediaHtml = renderMessageMediaHtml(msg.media ?? []);
+    const userTextHtml = msg.content.trim()
+      ? `<div class="group-msg-text md-rendered">${renderCachedMessageTextWithMentions(msg, msg.content, memberAliases)}</div>`
+      : !userMediaHtml
+        ? `<div class="group-msg-text md-rendered"></div>`
+        : "";
+    const quoteUserBtnHtml = msg.content.trim()
+      ? `<button class="group-pin-icon-btn" data-quote-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Quote reply")}" aria-label="${tHtml("Quote reply")}" type="button">${ICON_QUOTE}</button>`
+      : "";
+    return `
+      ${timeDividerHtml}
+      <div class="group-msg user" data-msg-id="${escapeHtml(msg.id)}">
+        <div class="group-msg-user-col">
+          <div class="group-bubble user">
+            ${targetSummary}
+            ${quotedRefHtml}
+            ${userTextHtml}
+            ${userMediaHtml}
+            <div class="group-save-ctx-wrap">
+              <button class="group-pin-icon-btn" data-resend-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Resend message")}" aria-label="${tHtml("Resend message")}" type="button" ${groupSending ? "disabled" : ""}>${ICON_REFRESH}</button>
+              ${quoteUserBtnHtml}
+              <button class="group-pin-icon-btn" data-copy-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Copy message")}" aria-label="${tHtml("Copy message")}" type="button">${ICON_COPY}</button>
+              <button class="group-pin-icon-btn" data-save-note-group-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Save to notebook")}" aria-label="${tHtml("Save to notebook")}" type="button">${ICON_NOTEBOOK_SM}</button>
+              <button class="group-pin-icon-btn" data-pin-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Save to shared context")}" aria-label="${tHtml("Save to shared context")}" type="button">${ICON_PIN}</button>
+            </div>
+          </div>
+        </div>
+        ${renderUserAvatarHtml()}
+      </div>
+    `;
+  }
+
+  const senderKey = msg.sender;
+  const meta = senderKey ? resolveMemberMeta(state, senderKey) : null;
+  const senderDisplayName = resolveGroupMessageSenderName(state, msg);
+  const isRunning = (message: GroupChatMessage) =>
+    message.status === "queued" || message.status === "sending" || message.status === "streaming";
+  const unconfirmed = Boolean(msg.task?.submissionUnconfirmed);
+  const isDot = senderKey?.providerId === "dot";
+  const waitingDispatch = msg.task?.awaitDispatch && isRunning(msg);
+  const isCommanderSummary = msg.task?.kind === "commander_summary";
+  const canContinueCommander = msg.status === "done" && msg.task?.hasDispatch &&
+    !activeGroup.messages.some((other) =>
+      other.task?.userMsgId === msg.task?.userMsgId &&
+      (other.hopDepth ?? 0) === (msg.hopDepth ?? 0) + 1 &&
+      (other.task?.kind === "commander_summary" || isRunning(other))
+    );
+  const canSummarizeAgain = msg.status === "done" && isCommanderSummary &&
+    !activeGroup.messages.some((other) =>
+      other.task?.userMsgId === msg.task?.userMsgId &&
+      other.hopDepth === msg.hopDepth && isRunning(other)
+    );
+  const jumpAttrs = senderKey
+    ? meta?.isExternal
+      ? `data-open-ext-agent-id="${escapeHtml(senderKey.uuid)}"`
+      : `data-jump-provider="${escapeHtml(senderKey.providerId)}" data-jump-uuid="${escapeHtml(senderKey.uuid)}"`
+    : "";
+  const statusPill =
+    msg.status === "queued"
+      ? `<span class="group-status-pill queued">${tHtml("Queued")}</span>`
+      : msg.status === "sending"
+        ? `<span class="group-status-pill sending">${tHtml("Thinking...")}</span>`
+        : msg.status === "streaming"
+          ? `<span class="group-status-pill streaming">${waitingDispatch ? tHtml("Waiting for assignments") : tHtml("Typing...")}</span>`
+          : msg.status === "waiting_approval"
+            ? `<span class="group-status-pill warn">${tHtml("Needs Interaction")}</span>`
+            : msg.status === "needs_auth"
+              ? `<span class="group-status-pill warn">${tHtml("Sign in again")}</span>`
+              : msg.status === "error"
+                ? `<span class="group-status-pill err">${unconfirmed ? tHtml("Awaiting delivery confirmation") : tHtml("Blocked")}</span>`
+                : "";
+  const stagePill = msg.stageLabel
+    ? `<span class="group-stage-pill">${escapeHtml(msg.stageLabel)}</span>`
+    : "";
+
+  const mediaItems = msg.media ?? [];
+  const mediaHtml = renderMessageMediaHtml(mediaItems);
+
+  const hasNoteActions = (msg.noteActions?.length ?? 0) > 0;
+  const displayGroupContent = hasNoteActions
+    ? stripNoteActionBlocksForDisplay(msg.content)
+    : msg.content;
+  const noteActionsHtml = renderAiNoteActionsHtml(
+    state,
+    "group",
+    activeGroup.id,
+    msg
+  );
+  const bodyContent =
+    displayGroupContent.trim() || mediaHtml
+      ? `${displayGroupContent.trim() ? `<div class="group-msg-text md-rendered">${renderCachedMessageTextWithMentions(msg, displayGroupContent, memberAliases)}</div>` : ""}${mediaHtml}`
+      : hasNoteActions
+        ? ""
+        : msg.status === "queued"
+          ? `<div class="group-msg-pending">${tHtml("Queued behind other members...")}</div>`
+          : msg.status === "sending"
+            ? `<div class="group-msg-pending">${tHtml("Preparing a reply...")}</div>`
+            : msg.status === "streaming"
+              ? `<div class="group-msg-pending">${tHtml("Writing a reply...")}</div>`
+              : "";
+
+  const canSyncReply = Boolean(
+    senderKey &&
+      !meta?.isExternal &&
+      !isRunning(msg) && msg.status !== "waiting_approval" &&
+      (isDot ? msg.task?.dotReceipt && unconfirmed
+        : !isMobilePlatform(state.platform) && senderKey.providerId !== "cue")
+  );
+  const isSyncing = syncingMsgIds.has(msg.id);
+  const syncBtnHtml = canSyncReply
+    ? `<button class="group-pin-icon-btn ${isSyncing ? "is-spinning" : ""}" data-sync-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Sync latest reply without resending")}" aria-label="${tHtml("Sync latest reply")}" type="button" ${isSyncing ? "disabled" : ""}>${ICON_REFRESH}</button>`
+    : "";
+  const pinBtnHtml = msg.content.trim()
+    ? `<button class="group-pin-icon-btn" data-pin-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Save to shared context")}" aria-label="${tHtml("Save to shared context")}" type="button">${ICON_PIN}</button>`
+    : "";
+  const quoteBtnHtml = msg.content.trim()
+    ? `<button class="group-pin-icon-btn" data-quote-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Quote reply")}" aria-label="${tHtml("Quote reply")}" type="button">${ICON_QUOTE}</button>`
+    : "";
+  const copyBtnHtml = msg.content.trim()
+    ? `${quoteBtnHtml}<button class="group-pin-icon-btn" data-copy-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Copy message")}" aria-label="${tHtml("Copy message")}" type="button">${ICON_COPY}</button><button class="group-pin-icon-btn" data-save-note-group-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Save to notebook")}" aria-label="${tHtml("Save to notebook")}" type="button">${ICON_NOTEBOOK_SM}</button>`
+    : "";
+  const pinHoverAction =
+    syncBtnHtml || pinBtnHtml || copyBtnHtml
+      ? `<div class="group-save-ctx-wrap ${isSyncing ? "is-active" : ""}">${copyBtnHtml}${syncBtnHtml}${pinBtnHtml}</div>`
+      : "";
+
+  const groupApprovalCard =
+    msg.status === "waiting_approval" && msg.pendingApproval
+      ? (() => {
+          const ap = msg.pendingApproval;
+          const inputMode = ap.inputMode;
+          const draftInputVal = groupApprovalInputDrafts[msg.id] ?? "";
+          const defaultPh =
+            inputMode === "password"
+              ? t("Enter password or passphrase (never saved to history)")
+              : t("Enter text to continue");
+          const inputHtml = inputMode
+            ? `<input id="group-approval-input-${escapeHtml(msg.id)}" class="modal-input group-approval-input" type="${inputMode === "password" ? "password" : "text"}" data-group-approval-input="${escapeHtml(msg.id)}" placeholder="${escapeHtml(ap.inputPlaceholder ? tBackend(ap.inputPlaceholder) : defaultPh)}" value="${escapeHtml(draftInputVal)}" autocomplete="off" />`
+            : "";
+          return `
+            <div class="direct-approval-card">
+              <div class="direct-approval-title">${inputMode ? tHtml("Input Required to Continue") : tHtml("Approval required")}</div>
+              <div class="direct-approval-summary">${escapeHtml(tBackend(ap.summary))}</div>
+              ${inputHtml}
+              <div class="direct-approval-actions">
+                ${ap.options
+                  .map(
+                    (opt) =>
+                      `<button class="btn mini-test-btn ${opt.destructive ? "danger-outline" : "primary"}" data-group-approve-msg-id="${escapeHtml(msg.id)}" data-group-approve-decision="${escapeHtml(opt.decision)}" type="button">${tHtml(opt.label)}</button>`
+                  )
+                  .join("")}
+                ${senderKey && !meta?.isExternal ? `<button class="btn mini-test-btn" type="button" ${jumpAttrs}>${tHtml("Open WebView")}</button>` : ""}
+              </div>
+            </div>
+          `;
+        })()
+      : "";
+
+  const authCard =
+    msg.status === "needs_auth"
+      ? `
+        <div class="group-auth-card">
+          <span>${escapeHtml(msg.error ? tBackend(msg.error) : t("Approval is required. Open the account to approve, then retry."))}</span>
+          <div class="group-error-ops">
+            <button class="mini-btn primary-text" data-retry-msg-id="${escapeHtml(msg.id)}"${unconfirmed ? " data-force-retry" : ""} type="button">${tHtml("Retry")}</button>
+            ${canSyncReply ? `<button class="mini-btn" data-sync-msg-id="${escapeHtml(msg.id)}" type="button" ${isSyncing ? "disabled" : ""}>${isSyncing ? t("Syncing...") : t("Sync reply")}</button>` : ""}
+            ${senderKey ? `<button class="mini-btn warn-btn" type="button" ${jumpAttrs}>${tHtml("Open account to approve →")}</button>` : ""}
+          </div>
+        </div>
+      `
+      : msg.status === "error" && msg.error
+        ? `
+          <div class="group-error-box">
+            <span>${escapeHtml((() => {
+              const cleaned = tBackend(msg.error).replace(/\b(\w+)( \1\b)+/gi, "$1").trim();
+              const meaningless =
+                cleaned.length < 12 ||
+                /^(muse|hark|cue|dot|gemini|chatgpt)( muse| hark| cue| dot| gemini| chatgpt)*$/i.test(cleaned);
+              if (!meaningless) return cleaned;
+              return unconfirmed
+                ? t("Delivery could not be confirmed. Syncing the reply automatically, no need to press anything.")
+                : t("Message could not be delivered. Please retry.");
+            })())}</span>
+            <div class="group-error-ops">
+              <button class="mini-btn primary-text" data-retry-msg-id="${escapeHtml(msg.id)}"${unconfirmed ? " data-force-retry" : ""} type="button">${tHtml("Retry")}</button>
+              ${canSyncReply ? `<button class="mini-btn" data-sync-msg-id="${escapeHtml(msg.id)}" type="button" ${isSyncing ? "disabled" : ""}>${isSyncing ? t("Syncing...") : t("Sync reply")}</button>` : ""}
+              ${senderKey ? `<button class="mini-btn" type="button" ${jumpAttrs}>${meta?.isExternal ? t("Check settings") : t("View")}</button>` : ""}
+            </div>
+          </div>
+        `
+        : "";
+
+  return `
+    ${timeDividerHtml}
+    <div class="group-msg assistant" data-msg-id="${escapeHtml(msg.id)}">
+      <button class="group-msg-avatar-btn" type="button" title="${meta?.isExternal ? t("Edit settings for '{0}'", escapeHtml(senderDisplayName)) : t("Open the session for '{0}'", escapeHtml(senderDisplayName))}" ${jumpAttrs}>
+        ${renderMemberAvatarNode(state, meta?.acc, senderDisplayName, "", meta?.ext?.kind)}
+      </button>
+      <div class="group-msg-col">
+        <div class="group-msg-head">
+          <span class="group-msg-name">${escapeHtml(senderDisplayName)}</span>
+          ${meta ? `<span class="group-provider-tag">${escapeHtml(meta.providerShort)}</span>` : ""}
+          ${msg.autoRoutedChannel ? `<span class="group-auto-pill" title="${tHtml("Pick an account automatically by quota")}">${tHtml("Auto-select account")}</span>` : ""}
+          ${stagePill}
+          ${statusPill}
+        </div>
+        <div class="group-bubble assistant ${msg.status === "needs_auth" || msg.status === "waiting_approval" ? "needs-auth" : msg.status === "error" ? "has-error" : ""}">
+          ${bodyContent}
+          ${noteActionsHtml}
+          ${groupApprovalCard}
+          ${authCard}
+          ${canContinueCommander || canSummarizeAgain ? `<div class="group-error-ops">
+            ${canContinueCommander ? `<button class="mini-btn primary-text" data-retry-msg-id="${escapeHtml(msg.id)}" data-continue-commander type="button">${tHtml("Continue coordination")}</button>` : ""}
+            ${canSummarizeAgain ? `<button class="mini-btn" data-retry-msg-id="${escapeHtml(msg.id)}" type="button">${tHtml("Summarize again")}</button>` : ""}
+          </div>` : ""}
+          ${pinHoverAction}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderGroupMessagesHtml(
   state: ManagerSnapshot,
   activeGroup: GroupChatRecord,
@@ -15787,261 +16111,24 @@ function renderGroupMessagesHtml(
           .map((msg: GroupChatMessage) => {
             const showTimeDivider = shouldShowChatTimeDivider(prevGroupMsgMs, msg.createdAtMs);
             prevGroupMsgMs = msg.createdAtMs;
-            const timeDividerHtml = showTimeDivider
-              ? `<div class="chat-time-divider"><span>${escapeHtml(formatChatDividerTime(msg.createdAtMs))}</span></div>`
-              : "";
-            if (msg.role === "user") {
-              const targetSummary =
-                !msg.content.includes("@") &&
-                msg.targets.length > 0 &&
-                msg.targets.length < activeGroup.members.length
-                  ? `<div class="group-msg-targets">@${msg.targets
-                      .map((t) => {
-                        const meta = resolveMemberMeta(state, t);
-                        const isDup =
-                          (groupAliasCounts.get(meta.alias.trim().toLowerCase()) ?? 0) > 1;
-                        return isDup
-                          ? `${meta.alias}(${memberProviderTag(t.providerId)})`
-                          : meta.alias;
-                      })
-                      .map(escapeHtml)
-                      .join(" · @")}</div>`
-                  : "";
-              const quotedRefMsg = msg.replyToId
-                ? activeGroup.messages.find((m) => m.id === msg.replyToId)
-                : undefined;
-              const quotedRefHtml = quotedRefMsg?.content.trim()
-                ? (() => {
-                    const qSender =
-                      quotedRefMsg.role === "user"
-                        ? t("Me")
-                        : resolveGroupMessageSenderName(state, quotedRefMsg);
-                    const qSnippet = quotedRefMsg.content.replace(/\s+/g, " ").trim().slice(0, 120);
-                    return `<div class="group-msg-quote-ref"><span class="group-msg-quote-sender">${escapeHtml(qSender)}: </span>${escapeHtml(qSnippet)}</div>`;
-                  })()
-                : "";
-              const userMediaHtml = renderMessageMediaHtml(msg.media ?? []);
-              const userTextHtml = msg.content.trim()
-                ? `<div class="group-msg-text md-rendered">${renderMessageTextWithMentions(msg.content, memberAliases)}</div>`
-                : !userMediaHtml
-                  ? `<div class="group-msg-text md-rendered"></div>`
-                  : "";
-              const quoteUserBtnHtml = msg.content.trim()
-                ? `<button class="group-pin-icon-btn" data-quote-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Quote reply")}" aria-label="${tHtml("Quote reply")}" type="button">${ICON_QUOTE}</button>`
-                : "";
-              return `
-                ${timeDividerHtml}
-                <div class="group-msg user" data-msg-id="${escapeHtml(msg.id)}">
-                  <div class="group-msg-user-col">
-                    <div class="group-bubble user">
-                      ${targetSummary}
-                      ${quotedRefHtml}
-                      ${userTextHtml}
-                      ${userMediaHtml}
-                      <div class="group-save-ctx-wrap">
-                        <button class="group-pin-icon-btn" data-resend-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Resend message")}" aria-label="${tHtml("Resend message")}" type="button" ${groupSending ? "disabled" : ""}>${ICON_REFRESH}</button>
-                        ${quoteUserBtnHtml}
-                        <button class="group-pin-icon-btn" data-copy-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Copy message")}" aria-label="${tHtml("Copy message")}" type="button">${ICON_COPY}</button>
-                        <button class="group-pin-icon-btn" data-save-note-group-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Save to notebook")}" aria-label="${tHtml("Save to notebook")}" type="button">${ICON_NOTEBOOK_SM}</button>
-                        <button class="group-pin-icon-btn" data-pin-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Save to shared context")}" aria-label="${tHtml("Save to shared context")}" type="button">${ICON_PIN}</button>
-                      </div>
-                    </div>
-                  </div>
-                  ${renderUserAvatarHtml()}
-                </div>
-              `;
-            }
-
-            const senderKey = msg.sender;
-            const meta = senderKey ? resolveMemberMeta(state, senderKey) : null;
-            const senderDisplayName = resolveGroupMessageSenderName(state, msg);
-            const isRunning = (message: GroupChatMessage) =>
-              message.status === "queued" || message.status === "sending" || message.status === "streaming";
-            const unconfirmed = Boolean(msg.task?.submissionUnconfirmed);
-            const isDot = senderKey?.providerId === "dot";
-            const waitingDispatch = msg.task?.awaitDispatch && isRunning(msg);
-            const isCommanderSummary = msg.task?.kind === "commander_summary";
-            const canContinueCommander = msg.status === "done" && msg.task?.hasDispatch &&
-              !activeGroup.messages.some((other) =>
-                other.task?.userMsgId === msg.task?.userMsgId &&
-                (other.hopDepth ?? 0) === (msg.hopDepth ?? 0) + 1 &&
-                (other.task?.kind === "commander_summary" || isRunning(other))
-              );
-            const canSummarizeAgain = msg.status === "done" && isCommanderSummary &&
-              !activeGroup.messages.some((other) =>
-                other.task?.userMsgId === msg.task?.userMsgId &&
-                other.hopDepth === msg.hopDepth && isRunning(other)
-              );
-            const jumpAttrs = senderKey
-              ? meta?.isExternal
-                ? `data-open-ext-agent-id="${escapeHtml(senderKey.uuid)}"`
-                : `data-jump-provider="${escapeHtml(senderKey.providerId)}" data-jump-uuid="${escapeHtml(senderKey.uuid)}"`
-              : "";
-            const statusPill =
-              msg.status === "queued"
-                ? `<span class="group-status-pill queued">${tHtml("Queued")}</span>`
-                : msg.status === "sending"
-                  ? `<span class="group-status-pill sending">${tHtml("Thinking...")}</span>`
-                  : msg.status === "streaming"
-                    ? `<span class="group-status-pill streaming">${waitingDispatch ? tHtml("Waiting for assignments") : tHtml("Typing...")}</span>`
-                    : msg.status === "waiting_approval"
-                      ? `<span class="group-status-pill warn">${tHtml("Needs Interaction")}</span>`
-                      : msg.status === "needs_auth"
-                        ? `<span class="group-status-pill warn">${tHtml("Sign in again")}</span>`
-                        : msg.status === "error"
-                          ? `<span class="group-status-pill err">${unconfirmed ? tHtml("Awaiting delivery confirmation") : tHtml("Blocked")}</span>`
-                          : "";
-            const stagePill = msg.stageLabel
-              ? `<span class="group-stage-pill">${escapeHtml(msg.stageLabel)}</span>`
-              : "";
-
-            const mediaItems = msg.media ?? [];
-            const mediaHtml = renderMessageMediaHtml(mediaItems);
-
-            const hasNoteActions = (msg.noteActions?.length ?? 0) > 0;
-            const displayGroupContent = hasNoteActions
-              ? stripNoteActionBlocksForDisplay(msg.content)
-              : msg.content;
-            const noteActionsHtml = renderAiNoteActionsHtml(
+            return renderSingleGroupMessageHtml(
               state,
-              "group",
-              activeGroup.id,
-              msg
+              activeGroup,
+              memberAliases,
+              groupAliasCounts,
+              msg,
+              showTimeDivider
             );
-            const bodyContent =
-              displayGroupContent.trim() || mediaHtml
-                ? `${displayGroupContent.trim() ? `<div class="group-msg-text md-rendered">${renderMessageTextWithMentions(displayGroupContent, memberAliases)}</div>` : ""}${mediaHtml}`
-                : hasNoteActions
-                  ? ""
-                  : msg.status === "queued"
-                    ? `<div class="group-msg-pending">${tHtml("Queued behind other members...")}</div>`
-                    : msg.status === "sending"
-                      ? `<div class="group-msg-pending">${tHtml("Preparing a reply...")}</div>`
-                      : msg.status === "streaming"
-                        ? `<div class="group-msg-pending">${tHtml("Writing a reply...")}</div>`
-                        : "";
-
-            const canSyncReply = Boolean(
-              senderKey &&
-                !meta?.isExternal &&
-                !isRunning(msg) && msg.status !== "waiting_approval" &&
-                (isDot ? msg.task?.dotReceipt && unconfirmed
-                  : !isMobilePlatform(state.platform) && senderKey.providerId !== "cue")
-            );
-            const isSyncing = syncingMsgIds.has(msg.id);
-            const syncBtnHtml = canSyncReply
-              ? `<button class="group-pin-icon-btn ${isSyncing ? "is-spinning" : ""}" data-sync-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Sync latest reply without resending")}" aria-label="${tHtml("Sync latest reply")}" type="button" ${isSyncing ? "disabled" : ""}>${ICON_REFRESH}</button>`
-              : "";
-            const pinBtnHtml = msg.content.trim()
-              ? `<button class="group-pin-icon-btn" data-pin-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Save to shared context")}" aria-label="${tHtml("Save to shared context")}" type="button">${ICON_PIN}</button>`
-              : "";
-            const quoteBtnHtml = msg.content.trim()
-              ? `<button class="group-pin-icon-btn" data-quote-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Quote reply")}" aria-label="${tHtml("Quote reply")}" type="button">${ICON_QUOTE}</button>`
-              : "";
-            const copyBtnHtml = msg.content.trim()
-              ? `${quoteBtnHtml}<button class="group-pin-icon-btn" data-copy-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Copy message")}" aria-label="${tHtml("Copy message")}" type="button">${ICON_COPY}</button><button class="group-pin-icon-btn" data-save-note-group-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Save to notebook")}" aria-label="${tHtml("Save to notebook")}" type="button">${ICON_NOTEBOOK_SM}</button>`
-              : "";
-            const pinHoverAction =
-              syncBtnHtml || pinBtnHtml || copyBtnHtml
-                ? `<div class="group-save-ctx-wrap ${isSyncing ? "is-active" : ""}">${copyBtnHtml}${syncBtnHtml}${pinBtnHtml}</div>`
-                : "";
-
-            const groupApprovalCard =
-              msg.status === "waiting_approval" && msg.pendingApproval
-                ? (() => {
-                    const ap = msg.pendingApproval;
-                    const inputMode = ap.inputMode;
-                    const draftInputVal = groupApprovalInputDrafts[msg.id] ?? "";
-                    const defaultPh =
-                      inputMode === "password"
-                        ? t("Enter password or passphrase (never saved to history)")
-                        : t("Enter text to continue");
-                    const inputHtml = inputMode
-                      ? `<input id="group-approval-input-${escapeHtml(msg.id)}" class="modal-input group-approval-input" type="${inputMode === "password" ? "password" : "text"}" data-group-approval-input="${escapeHtml(msg.id)}" placeholder="${escapeHtml(ap.inputPlaceholder ? tBackend(ap.inputPlaceholder) : defaultPh)}" value="${escapeHtml(draftInputVal)}" autocomplete="off" />`
-                      : "";
-                    return `
-                      <div class="direct-approval-card">
-                        <div class="direct-approval-title">${inputMode ? tHtml("Input Required to Continue") : tHtml("Approval required")}</div>
-                        <div class="direct-approval-summary">${escapeHtml(tBackend(ap.summary))}</div>
-                        ${inputHtml}
-                        <div class="direct-approval-actions">
-                          ${ap.options
-                            .map(
-                              (opt) =>
-                                `<button class="btn mini-test-btn ${opt.destructive ? "danger-outline" : "primary"}" data-group-approve-msg-id="${escapeHtml(msg.id)}" data-group-approve-decision="${escapeHtml(opt.decision)}" type="button">${tHtml(opt.label)}</button>`
-                            )
-                            .join("")}
-                          ${senderKey && !meta?.isExternal ? `<button class="btn mini-test-btn" type="button" ${jumpAttrs}>${tHtml("Open WebView")}</button>` : ""}
-                        </div>
-                      </div>
-                    `;
-                  })()
-                : "";
-
-            const authCard =
-              msg.status === "needs_auth"
-                ? `
-                  <div class="group-auth-card">
-                    <span>${escapeHtml(msg.error ? tBackend(msg.error) : t("Approval is required. Open the account to approve, then retry."))}</span>
-                    <div class="group-error-ops">
-                      <button class="mini-btn primary-text" data-retry-msg-id="${escapeHtml(msg.id)}"${unconfirmed ? " data-force-retry" : ""} type="button">${tHtml("Retry")}</button>
-                      ${canSyncReply ? `<button class="mini-btn" data-sync-msg-id="${escapeHtml(msg.id)}" type="button" ${isSyncing ? "disabled" : ""}>${isSyncing ? t("Syncing...") : t("Sync reply")}</button>` : ""}
-                      ${senderKey ? `<button class="mini-btn warn-btn" type="button" ${jumpAttrs}>${tHtml("Open account to approve →")}</button>` : ""}
-                    </div>
-                  </div>
-                `
-                : msg.status === "error" && msg.error
-                  ? `
-                    <div class="group-error-box">
-                      <span>${escapeHtml((() => {
-                        const cleaned = tBackend(msg.error).replace(/\b(\w+)( \1\b)+/gi, "$1").trim();
-                        const meaningless =
-                          cleaned.length < 12 ||
-                          /^(muse|hark|cue|dot|gemini|chatgpt)( muse| hark| cue| dot| gemini| chatgpt)*$/i.test(cleaned);
-                        if (!meaningless) return cleaned;
-                        return unconfirmed
-                          ? t("Delivery could not be confirmed. Syncing the reply automatically, no need to press anything.")
-                          : t("Message could not be delivered. Please retry.");
-                      })())}</span>
-                      <div class="group-error-ops">
-                        <button class="mini-btn primary-text" data-retry-msg-id="${escapeHtml(msg.id)}"${unconfirmed ? " data-force-retry" : ""} type="button">${tHtml("Retry")}</button>
-                        ${canSyncReply ? `<button class="mini-btn" data-sync-msg-id="${escapeHtml(msg.id)}" type="button" ${isSyncing ? "disabled" : ""}>${isSyncing ? t("Syncing...") : t("Sync reply")}</button>` : ""}
-                        ${senderKey ? `<button class="mini-btn" type="button" ${jumpAttrs}>${meta?.isExternal ? t("Check settings") : t("View")}</button>` : ""}
-                      </div>
-                    </div>
-                  `
-                  : "";
-
-            return `
-              ${timeDividerHtml}
-              <div class="group-msg assistant" data-msg-id="${escapeHtml(msg.id)}">
-                <button class="group-msg-avatar-btn" type="button" title="${meta?.isExternal ? t("Edit settings for '{0}'", escapeHtml(senderDisplayName)) : t("Open the session for '{0}'", escapeHtml(senderDisplayName))}" ${jumpAttrs}>
-                  ${renderMemberAvatarNode(state, meta?.acc, senderDisplayName, "", meta?.ext?.kind)}
-                </button>
-                <div class="group-msg-col">
-                  <div class="group-msg-head">
-                    <span class="group-msg-name">${escapeHtml(senderDisplayName)}</span>
-                    ${meta ? `<span class="group-provider-tag">${escapeHtml(meta.providerShort)}</span>` : ""}
-                    ${msg.autoRoutedChannel ? `<span class="group-auto-pill" title="${tHtml("Pick an account automatically by quota")}">${tHtml("Auto-select account")}</span>` : ""}
-                    ${stagePill}
-                    ${statusPill}
-                  </div>
-                  <div class="group-bubble assistant ${msg.status === "needs_auth" || msg.status === "waiting_approval" ? "needs-auth" : msg.status === "error" ? "has-error" : ""}">
-                    ${bodyContent}
-                    ${noteActionsHtml}
-                    ${groupApprovalCard}
-                    ${authCard}
-                    ${canContinueCommander || canSummarizeAgain ? `<div class="group-error-ops">
-                      ${canContinueCommander ? `<button class="mini-btn primary-text" data-retry-msg-id="${escapeHtml(msg.id)}" data-continue-commander type="button">${tHtml("Continue coordination")}</button>` : ""}
-                      ${canSummarizeAgain ? `<button class="mini-btn" data-retry-msg-id="${escapeHtml(msg.id)}" type="button">${tHtml("Summarize again")}</button>` : ""}
-                    </div>` : ""}
-                    ${pinHoverAction}
-                  </div>
-                </div>
-              </div>
-            `;
           })
           .join(""));
+}
+
+function resolveEffectiveActiveGroup(state: ManagerSnapshot): GroupChatRecord | undefined {
+  return (
+    (state.activeGroupId
+      ? state.groupChats.find((g) => g.id === state.activeGroupId)
+      : undefined) ?? state.groupChats[0]
+  );
 }
 
 function renderGroupRightStage(state: ManagerSnapshot): string {
@@ -18736,9 +18823,13 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       if (ev.button !== 0 || modal.kind !== "none") return;
       ev.preventDefault();
       ev.stopPropagation();
-      el.setPointerCapture(ev.pointerId);
+      const pointerId = ev.pointerId;
+      try {
+        el.setPointerCapture(pointerId);
+      } catch {}
       el.classList.add("dragging");
       document.body.classList.add("wx-col-resizing");
+      void invoke<void>("set_desktop_resizing", { active: true }).catch(() => {});
       const startX = ev.clientX;
       const startRail = desktopSidebarLayout.railWidth;
       const startList = desktopSidebarLayout.listWidth;
@@ -18747,12 +18838,22 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         applyDesktopSidebarDom(false);
         syncDesktopLeftPaneWidthToBackend(false);
       };
+      let cleaned = false;
       const handleUp = () => {
+        if (cleaned) return;
+        cleaned = true;
         el.classList.remove("dragging");
         document.body.classList.remove("wx-col-resizing");
         el.removeEventListener("pointermove", handleMove);
         el.removeEventListener("pointerup", handleUp);
         el.removeEventListener("pointercancel", handleUp);
+        window.removeEventListener("blur", handleUp);
+        try {
+          if (el.hasPointerCapture(pointerId)) {
+            el.releasePointerCapture(pointerId);
+          }
+        } catch {}
+        void invoke<void>("set_desktop_resizing", { active: false }).catch(() => {});
         saveDesktopSidebarLayout();
         applyDesktopSidebarDom(false);
         syncDesktopLeftPaneWidthToBackend(true);
@@ -18761,6 +18862,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       el.addEventListener("pointermove", handleMove);
       el.addEventListener("pointerup", handleUp);
       el.addEventListener("pointercancel", handleUp);
+      window.addEventListener("blur", handleUp);
     });
   };
 
@@ -20733,6 +20835,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       if (bodyEl) bodyEl.scrollTop = 0;
     });
   });
+
+  bindElevenLabsTab(state.settings, rerenderPreservingScroll);
 
   document.querySelector<HTMLSelectElement>("#modal-language-select")?.addEventListener("change", (event) => {
     const value = (event.currentTarget as HTMLSelectElement).value;
@@ -28418,8 +28522,40 @@ async function bootstrap(): Promise<void> {
     activeComposerPasteHandler(ev);
   });
 
-  const STREAM_RENDER_INTERVAL_MS = 100;
+  const getStreamRenderIntervalMs = (contentLen: number): number => {
+    const base = contentLen <= 4000 ? 100 : contentLen <= 15000 ? 180 : 320;
+    return streamRenderStates.size >= 4 ? Math.max(base, 180) : base;
+  };
+  let snapshotRenderRaf: number | null = null;
+  let snapshotRenderTimer: number | null = null;
+  let lastSnapshotRenderMs = 0;
+  const SNAPSHOT_RENDER_MIN_INTERVAL_MS = 120;
+  const flushCoalescedSnapshotRender = (): void => {
+    snapshotRenderRaf = null;
+    snapshotRenderTimer = null;
+    lastSnapshotRenderMs = Date.now();
+    render();
+    restoreScrollPosition();
+  };
+  const scheduleCoalescedSnapshotRender = (): void => {
+    if (snapshotRenderRaf !== null || snapshotRenderTimer !== null) return;
+    const elapsed = Date.now() - lastSnapshotRenderMs;
+    if (elapsed >= SNAPSHOT_RENDER_MIN_INTERVAL_MS) {
+      snapshotRenderRaf = requestAnimationFrame(flushCoalescedSnapshotRender);
+    } else {
+      snapshotRenderTimer = window.setTimeout(() => {
+        snapshotRenderTimer = null;
+        if (snapshotRenderRaf === null) {
+          snapshotRenderRaf = requestAnimationFrame(flushCoalescedSnapshotRender);
+        }
+      }, SNAPSHOT_RENDER_MIN_INTERVAL_MS - elapsed);
+    }
+  };
   const streamRenderStates = new Map<string, { timer: number | null; lastPaintMs: number }>();
+  const rafDirtyStreams = new Map<string, { key: string; id: string }>();
+  let streamBatchRaf: number | null = null;
+  let groupPatchStatusRaf: number | null = null;
+  const groupPatchScrollContainers = new Set<HTMLElement>();
   const clearPendingStreamRenders = (): void => {
     for (const st of streamRenderStates.values()) {
       if (st.timer !== null) {
@@ -28428,9 +28564,14 @@ async function bootstrap(): Promise<void> {
       }
     }
     streamRenderStates.clear();
+    rafDirtyStreams.clear();
+    if (streamBatchRaf !== null) {
+      cancelAnimationFrame(streamBatchRaf);
+      streamBatchRaf = null;
+    }
   };
-  const paintStreamMessageNow = (key: string, id: string): void => {
-    if (!snapshot) return;
+  const paintStreamMessageDomOnly = (key: string, id: string): HTMLElement | null => {
+    if (!snapshot) return null;
     const group = snapshot.groupChats.find((entry) => `group:${entry.id}` === key);
     const chat = group
       ? undefined
@@ -28440,25 +28581,76 @@ async function bootstrap(): Promise<void> {
     const message =
       (group ?? chat)?.messages.find((entry) => entry.id === id) ??
       chat?.archivedTopics?.flatMap((topic) => topic.messages).find((entry) => entry.id === id);
-    if (!message || !["streaming", "queued", "sending"].includes(message.status)) return;
+    if (!message || !["streaming", "queued", "sending"].includes(message.status)) return null;
+    if (group ? groupSearchQuery : directSearchQuery) return null;
     const container = document.querySelector<HTMLElement>(
       `.group-messages[data-chat-scroll-key="${CSS.escape(key)}"]`
     );
-    if (!container) return;
-    const body = container.querySelector<HTMLElement>(
-      `.group-msg[data-msg-id="${CSS.escape(id)}"] .group-msg-text`
+    if (!container) return null;
+    const msgEl = container.querySelector<HTMLElement>(
+      `.group-msg[data-msg-id="${CSS.escape(id)}"]`
     );
-    if (!body || (group ? groupSearchQuery : directSearchQuery)) {
-      if (imeComposing) pendingRenderAfterComposition = true;
-      else rerenderPreservingScroll();
-      return;
+    if (!msgEl) return null;
+    let body = msgEl.querySelector<HTMLElement>(".group-msg-text");
+    if (!body) {
+      const pending = msgEl.querySelector<HTMLElement>(".group-msg-pending");
+      if (!pending) return null;
+      body = document.createElement("div");
+      body.className = "group-msg-text md-rendered";
+      pending.replaceWith(body);
     }
-    const atBottom = chatScrollStates[key]?.atBottom ?? true;
     body.innerHTML = renderMessageTextWithMentions(
       message.content,
       group ? computeGroupMemberAliasesForRender(snapshot, group) : []
     );
-    if (atBottom) setChatScrollTopProgrammatically(container, container.scrollHeight, true);
+    return (chatScrollStates[key]?.atBottom ?? true) ? container : null;
+  };
+  const flushDirtyStreamBatch = (): void => {
+    streamBatchRaf = null;
+    const containersToScroll = new Set<HTMLElement>();
+    const items = Array.from(rafDirtyStreams.values());
+    rafDirtyStreams.clear();
+    for (const { key, id } of items) {
+      const container = paintStreamMessageDomOnly(key, id);
+      if (container) containersToScroll.add(container);
+    }
+    for (const container of containersToScroll) {
+      setChatScrollTopProgrammatically(container, container.scrollHeight, true);
+    }
+  };
+  const enqueueStreamPaint = (key: string, id: string): void => {
+    rafDirtyStreams.set(`${key}:${id}`, { key, id });
+    if (streamBatchRaf === null) {
+      streamBatchRaf = requestAnimationFrame(flushDirtyStreamBatch);
+    }
+  };
+  const scheduleGroupPatchStatusFlush = (scrollContainer?: HTMLElement | null): void => {
+    if (scrollContainer) groupPatchScrollContainers.add(scrollContainer);
+    if (groupPatchStatusRaf !== null) return;
+    groupPatchStatusRaf = requestAnimationFrame(() => {
+      groupPatchStatusRaf = null;
+      if (snapshot && modal.kind === "none" && viewMode === "groups") {
+        const activeGroup = resolveEffectiveActiveGroup(snapshot);
+        if (activeGroup) {
+          const liveSlot = document.querySelector<HTMLElement>("#group-live-status-slot");
+          if (liveSlot) {
+            liveSlot.innerHTML = renderGroupLiveStatusSlotHtml(snapshot, activeGroup);
+          }
+          const stopWrap = document.querySelector<HTMLElement>(".wx-toolbar-stop-wrap");
+          if (stopWrap) {
+            stopWrap.innerHTML = renderGroupStopButtonHtml(activeGroup);
+          }
+          bindGroupLiveStatusEvents();
+        }
+      }
+      const containers = Array.from(groupPatchScrollContainers);
+      groupPatchScrollContainers.clear();
+      for (const container of containers) {
+        if (container.isConnected) {
+          setChatScrollTopProgrammatically(container, container.scrollHeight, true);
+        }
+      }
+    });
   };
 
   await Promise.allSettled([
@@ -28478,19 +28670,20 @@ async function bootstrap(): Promise<void> {
     message.content = content;
     const stateKey = `${key}:${id}`;
     const now = Date.now();
+    const minInterval = getStreamRenderIntervalMs(content.length);
     let st = streamRenderStates.get(stateKey);
     if (!st) {
       st = { timer: null, lastPaintMs: 0 };
       streamRenderStates.set(stateKey, st);
     }
     const elapsed = now - st.lastPaintMs;
-    if (elapsed >= STREAM_RENDER_INTERVAL_MS) {
+    if (elapsed >= minInterval) {
       if (st.timer !== null) {
         window.clearTimeout(st.timer);
         st.timer = null;
       }
       st.lastPaintMs = now;
-      paintStreamMessageNow(key, id);
+      enqueueStreamPaint(key, id);
     } else if (st.timer === null) {
       st.timer = window.setTimeout(() => {
         const cur = streamRenderStates.get(stateKey);
@@ -28498,12 +28691,78 @@ async function bootstrap(): Promise<void> {
           cur.timer = null;
           cur.lastPaintMs = Date.now();
         }
-        paintStreamMessageNow(key, id);
-      }, STREAM_RENDER_INTERVAL_MS - elapsed);
+        enqueueStreamPaint(key, id);
+      }, minInterval - elapsed);
     }
       }, { target: "manager" }),
       3000,
       "listen:manager-stream-text"
+    ),
+    withBootTimeout(
+      listen<{ groupId: string; message: GroupChatMessage }>("manager-group-message-patch", ({ payload: { groupId, message } }) => {
+    if (!snapshot) return;
+    const group = snapshot.groupChats.find((g) => g.id === groupId);
+    if (!group) return;
+    const idx = group.messages.findIndex((m) => m.id === message.id);
+    if (idx >= 0) {
+      group.messages[idx] = message;
+    } else {
+      group.messages.push(message);
+    }
+    const streamKey = `group:${groupId}:${message.id}`;
+    const pendingSt = streamRenderStates.get(streamKey);
+    if (pendingSt?.timer !== null && pendingSt?.timer !== undefined) {
+      window.clearTimeout(pendingSt.timer);
+    }
+    streamRenderStates.delete(streamKey);
+    rafDirtyStreams.delete(streamKey);
+
+    const canPatchInPlace =
+      modal.kind === "none" &&
+      !hasActiveExtensionModal() &&
+      viewMode === "groups" &&
+      resolveEffectiveActiveGroup(snapshot)?.id === groupId &&
+      !groupSearchQuery.trim() &&
+      !findDesktopExtensionTab(desktopTab)?.fullWidthStage;
+    if (canPatchInPlace && idx >= 0) {
+      const scrollKey = `group:${groupId}`;
+      const container = document.querySelector<HTMLElement>(
+        `.group-messages[data-chat-scroll-key="${CSS.escape(scrollKey)}"]`
+      );
+      const existingEl = container?.querySelector<HTMLElement>(
+        `.group-msg[data-msg-id="${CSS.escape(message.id)}"]`
+      );
+      if (container && existingEl) {
+        const atBottom = chatScrollStates[scrollKey]?.atBottom ?? true;
+        const memberAliases = computeGroupMemberAliasesForRender(snapshot, group);
+        const groupAliasCounts = new Map<string, number>();
+        for (const m of group.members) {
+          const meta = resolveMemberMeta(snapshot, m);
+          const k = meta.alias.trim().toLowerCase();
+          groupAliasCounts.set(k, (groupAliasCounts.get(k) ?? 0) + 1);
+        }
+        const tpl = document.createElement("div");
+        tpl.innerHTML = renderSingleGroupMessageHtml(
+          snapshot,
+          group,
+          memberAliases,
+          groupAliasCounts,
+          message,
+          false
+        );
+        const nextEl = tpl.querySelector<HTMLElement>(".group-msg");
+        if (nextEl) {
+          existingEl.replaceWith(nextEl);
+          bindGroupMessageRegionEvents(snapshot, nextEl);
+          scheduleGroupPatchStatusFlush(atBottom ? container : null);
+          return;
+        }
+      }
+    }
+    scheduleCoalescedSnapshotRender();
+      }, { target: "manager" }),
+      3000,
+      "listen:manager-group-message-patch"
     ),
     withBootTimeout(
       listen<ManagerSnapshot>("manager-state-changed", (event) => {
@@ -28612,8 +28871,7 @@ async function bootstrap(): Promise<void> {
     if (snapshot!.activeAccount || !snapshot!.switchingAccount) {
       optimisticSwitching = null;
     }
-    render();
-    restoreScrollPosition();
+    scheduleCoalescedSnapshotRender();
       }),
       3000,
       "listen:manager-state-changed"
@@ -28823,7 +29081,10 @@ async function bootstrap(): Promise<void> {
       groupRoundExpanded = !groupRoundExpanded;
       const liveSlot = document.querySelector<HTMLElement>("#group-live-status-slot");
       const grp = snapshot?.groupChats.find((g) => g.id === snapshot?.activeGroupId);
-      if (liveSlot && snapshot && grp) liveSlot.innerHTML = renderGroupLiveStatusSlotHtml(snapshot, grp);
+      if (liveSlot && snapshot && grp) {
+        liveSlot.innerHTML = renderGroupLiveStatusSlotHtml(snapshot, grp);
+        bindGroupLiveStatusEvents();
+      }
       return;
     }
     const historyButton = target?.closest<HTMLButtonElement>("button[data-history-owner]");
