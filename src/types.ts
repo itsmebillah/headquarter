@@ -353,6 +353,13 @@ export interface AppSettings {
   museVideoAutoSwitchEnabled?: boolean;
   museVideoCooldownHours?: number;
   museVideoMaxSwitches?: number;
+  elevenlabs?: ElevenLabsConfig;
+}
+
+export interface ElevenLabsConfig {
+  apiKeys: string[];
+  voiceId: string;
+  modelId: string;
 }
 
 export type AppearanceDensity = "comfortable" | "compact";

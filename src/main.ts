@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { escapeHtml, getLanguage, setLanguage, t, tBackend, tHtml } from "./i18n";
+import { bindElevenLabsTab, renderElevenLabsTab } from "./elevenlabs";
 import "./auto_update";
 
 function localizeProviderName(prov: Pick<ProviderInfo, "name"> | null | undefined): string {
@@ -533,7 +534,7 @@ async function refreshProxyHealth(providerId: ProviderId): Promise<void> {
 
 const ICON_PROXY_STATUS = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M2.3 8h11.4"/><path d="M8 2a8.6 8.6 0 0 1 2.4 6A8.6 8.6 0 0 1 8 14a8.6 8.6 0 0 1-2.4-6A8.6 8.6 0 0 1 8 2z"/></svg>`;
 
-type SettingsTab = "general" | "appearance" | "automation" | "notifications" | "integrations" | "network";
+type SettingsTab = "general" | "appearance" | "automation" | "notifications" | "voice" | "integrations" | "network";
 
 type ModalMode =
   | { kind: "none" }
@@ -9126,6 +9127,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       { id: "appearance", label: t("Appearance") },
       { id: "automation", label: t("AI & Sync") },
       { id: "notifications", label: t("Notifications") },
+      { id: "voice", label: t("Voice (ElevenLabs)") },
       ...(!isMobile ? [{ id: "integrations" as const, label: t("Integrations") }] : []),
       { id: "network" as const, label: t("Network & Debug") },
     ];
@@ -9681,6 +9683,8 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         ? automationTabHtml
         : activeTab === "notifications"
         ? notificationsTabHtml
+        : activeTab === "voice"
+        ? renderElevenLabsTab(state.settings)
         : activeTab === "integrations" && !isMobile
         ? integrationsTabHtml
         : activeTab === "network"
@@ -20831,6 +20835,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       if (bodyEl) bodyEl.scrollTop = 0;
     });
   });
+
+  bindElevenLabsTab(state.settings, rerenderPreservingScroll);
 
   document.querySelector<HTMLSelectElement>("#modal-language-select")?.addEventListener("change", (event) => {
     const value = (event.currentTarget as HTMLSelectElement).value;
