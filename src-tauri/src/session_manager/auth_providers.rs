@@ -3157,7 +3157,6 @@ impl SessionManager {
       }
 
       let _ = std::fs::create_dir_all(&profile_dir);
-      let login_url = crate::protocol_gemini::desktop_browser_login::GEMINI_BROWSER_LOGIN_URL;
       let proxy_url = {
         let locked = self.inner.lock().await;
         locked
@@ -3167,6 +3166,39 @@ impl SessionManager {
           .find(|a| a.provider_id.is_gemini() && a.uuid == uuid)
           .and_then(|acc| Self::resolve_account_effective_proxy(&locked.store, acc).ok().flatten())
       };
+      let mut monitor =
+        crate::protocol_gemini::desktop_browser_login::SystemBrowserLoginMonitor::capture_baseline()
+          .await;
+      let login_url =
+        crate::protocol_gemini::desktop_browser_login::GEMINI_BROWSER_LOGIN_URL.to_string();
+
+      // The system browser is the default sign-in route. Google rejects
+      // embedded webviews ("This browser or app may not be secure"), so the
+      // in-app window below is only a fallback when the browser cannot open.
+      let mut bridge_tab_id: Option<i64> = None;
+      let mut bridge_open_notice: Option<String> = None;
+      if self.browser_bridge.has_connected_client() {
+        match self.browser_bridge.gemini_open_login(&login_url).await {
+          Ok(tid) => {
+            bridge_tab_id = Some(tid);
+          }
+          Err(err) => {
+            bridge_open_notice = Some(err);
+          }
+        }
+      }
+
+      let mut external_open_err: Option<String> = None;
+      if bridge_tab_id.is_none() {
+        let open_url = login_url.clone();
+        match tokio::task::spawn_blocking(move || platform::open_external_browser(&open_url)).await {
+          Ok(Ok(())) => {}
+          Ok(Err(err)) => external_open_err = Some(err),
+          Err(err) => external_open_err = Some(format!("BrowserFailed: {err}")),
+        }
+      }
+
+      if external_open_err.is_some() {
       let mut popup_builder = tauri::WebviewWindowBuilder::new(
         app,
         &label,
@@ -3252,34 +3284,12 @@ impl SessionManager {
           return Ok(snap);
         }
         Err(_inapp_err) => {
-          // External browser is the explicit fallback when an in-app window cannot be created.
+          // Both routes failed: report the system browser error below.
         }
       }
-
-      let mut monitor =
-        crate::protocol_gemini::desktop_browser_login::SystemBrowserLoginMonitor::capture_baseline()
-          .await;
-      let login_url =
-        crate::protocol_gemini::desktop_browser_login::GEMINI_BROWSER_LOGIN_URL.to_string();
-
-      let mut bridge_tab_id: Option<i64> = None;
-      let mut bridge_open_notice: Option<String> = None;
-      if self.browser_bridge.has_connected_client() {
-        match self.browser_bridge.gemini_open_login(&login_url).await {
-          Ok(tid) => {
-            bridge_tab_id = Some(tid);
-          }
-          Err(err) => {
-            bridge_open_notice = Some(err);
-          }
-        }
+      if let Some(err) = external_open_err.clone() {
+        return Err(err);
       }
-
-      if bridge_tab_id.is_none() {
-        let open_url = login_url.clone();
-        tokio::task::spawn_blocking(move || platform::open_external_browser(&open_url))
-          .await
-          .map_err(|e| format!("BrowserFailed: {e}"))??;
       }
 
       let can_auto_monitor = bridge_tab_id.is_some()
