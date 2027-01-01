@@ -1,4 +1,4 @@
-name: Build & Release (Windows + Android)
+name: Build & Release (Windows + macOS + Android)
 
 on:
   workflow_dispatch:
@@ -111,6 +111,66 @@ jobs:
             out/Headquarter_*_x64.msi
             out/Headquarter_*_x64-setup.exe
             out/Headquarter_*_x64-portable.zip
+          if-no-files-found: error
+
+  macos:
+    name: macOS Universal (DMG)
+    needs: version
+    runs-on: macos-14
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+      - name: Stamp version ${{ needs.version.outputs.version }}
+        env:
+          VER: ${{ needs.version.outputs.version }}
+        shell: bash
+        run: |
+          node -e '
+          const fs = require("fs");
+          const ver = process.env.VER;
+          for (const p of ["package.json", "src-tauri/tauri.conf.json"]) {
+            const j = JSON.parse(fs.readFileSync(p, "utf8"));
+            j.version = ver;
+            fs.writeFileSync(p, JSON.stringify(j, null, 2) + "\n");
+          }
+          const cargo = fs.readFileSync("src-tauri/Cargo.toml", "utf8");
+          fs.writeFileSync("src-tauri/Cargo.toml", cargo.replace(/^version = "[^"]+"/m, `version = "${ver}"`));
+          '
+      - run: npm ci
+      - name: Fetch sing-box sidecar binaries (arm64 + x64, universal)
+        run: node scripts/fetch-sing-box.mjs --targets aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Build Headquarter (Tauri, universal DMG)
+        run: npm run tauri -- build --target universal-apple-darwin --bundles dmg --config src-tauri/tauri.desktop.conf.json
+      - name: Collect macOS package
+        env:
+          VER: ${{ needs.version.outputs.version }}
+        shell: bash
+        run: |
+          mkdir -p out
+          dmg=$(find src-tauri/target/universal-apple-darwin/release/bundle/dmg -maxdepth 1 -type f -name '*.dmg' | head -n 1)
+          if [ -z "$dmg" ]; then
+            echo "::error::No DMG found under src-tauri/target/universal-apple-darwin/release/bundle/dmg"
+            exit 1
+          fi
+          cp "$dmg" "out/Headquarter_${VER}_universal.dmg"
+          ls -lh out
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: headquarter-macos-universal
+          path: out/Headquarter_*_universal.dmg
           if-no-files-found: error
 
   android:
@@ -253,7 +313,7 @@ jobs:
 
   publish:
     name: Publish Latest GitHub Release + latest.json
-    needs: [version, windows, android]
+    needs: [version, windows, macos, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -390,6 +450,7 @@ jobs:
             echo "| Windows x64 (MSI Installer) | \`Headquarter_${VER}_x64.msi\` |"
             echo "| Windows x64 (Portable ZIP) | \`Headquarter_${VER}_x64-portable.zip\` |"
             echo "| Windows x64 (NSIS Setup) | \`Headquarter_${VER}_x64-setup.exe\` |"
+            echo "| macOS 14+ (Universal Apple Silicon + Intel DMG) | \`Headquarter_${VER}_universal.dmg\` |"
             echo "| Android (Universal ARM64 + ARMv7a) | \`Headquarter_${VER}_android.apk\` |"
           } > release_body.md
           if gh release view "$TAG" >/dev/null 2>&1; then
