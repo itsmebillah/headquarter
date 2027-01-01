@@ -93,6 +93,18 @@
   }
 
   #[test]
+  fn custom_provider_keeps_google_oauth_in_profile() {
+    let mut spec = resolve_provider(&ProviderId::muse()).unwrap();
+    spec.info.is_custom = true;
+    spec.allowed_hosts = vec!["claude.ai".to_string(), "*".to_string()];
+    let google_oauth = Url::parse("https://accounts.google.com/o/oauth2/v2/auth").unwrap();
+    assert_eq!(
+      classify_top_level_url(&spec, &google_oauth, false),
+      NavigationDecision::AllowHttps
+    );
+  }
+
+  #[test]
   fn builtin_provider_navigation_policy() {
     let muse = resolve_provider(&ProviderId::muse()).unwrap();
     let google_oauth = Url::parse("https://accounts.google.com/o/oauth2/v2/auth").unwrap();
